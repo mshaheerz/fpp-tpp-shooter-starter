@@ -5,7 +5,8 @@ import type { Player } from '../Player'
 import type { CharacterPool } from '../ai/CharacterPool'
 import type { NavGrid } from '../ai/NavGrid'
 import type { DamageSystem } from '../ai/DamageSystem'
-import { Enemy } from '../ai/Enemy'
+import type { EnemyEvents } from '../ai/Enemy'
+import { EnemySquad } from '../ai/EnemySquad'
 import { dlog } from '../debug/log'
 import { spawnRegisteredEnemy, isSpawnSafe } from '../setup/enemyLifecycle'
 
@@ -38,27 +39,12 @@ export interface TdmDeps {
   player: Player
   damage: DamageSystem
   getNav: () => NavGrid
-  getCurrentMapId: () => string
-  onEnemyFire: (muzzle: Vector3, dir: Vector3) => void
+  getPlayerSpawn: () => Vector3
+  enemyEvents: EnemyEvents
 }
 
 const COUNTDOWN_TIME = 3
 const ROUND_END_TIME = 3.5
-const _v = new Vector3()
-
-// Per-map spawn points (safer locations away from buildings)
-const PLAYER_SPAWNS: Record<string, Vector3> = {
-  shootRange: new Vector3(-8, 1, 0), // west side clear area
-  suburbanStreet: new Vector3(0, 1, 0), // center of road
-  industrialYard: new Vector3(0, 1, 0), // central yard
-  ghostCity: new Vector3(0, 1, 0),
-  deathmatch1: new Vector3(0, 1, 0),
-  deathmatch2: new Vector3(0, 1, 0),
-}
-
-function getPlayerSpawn(mapId: string): Vector3 {
-  return PLAYER_SPAWNS[mapId] ?? new Vector3(0, 1, 0)
-}
 
 /**
  * Team Deathmatch orchestrator. Round-based, NO respawn within a round: when one
@@ -72,9 +58,8 @@ function getPlayerSpawn(mapId: string): Vector3 {
  */
 export class TdmMatch {
   private readonly damage: DamageSystem
-  private enemies: Enemy[] = []
+  readonly squad: EnemySquad
   private cfg: TdmConfig
-  private mapId: string = 'shootRange'
 
   phase: MatchPhase = 'countdown'
   round = 1
@@ -83,16 +68,17 @@ export class TdmMatch {
   private timer = COUNTDOWN_TIME
   private banner = ''
 
+  /** Fired when a round or the match moves on, e.g. for sounds. */
+  onPhaseChange?: (phase: MatchPhase, playerWon: boolean) => void
   /** Fired when the match is fully decided; caller returns to the menu. */
   onMatchOver?: (playerWon: boolean) => void
 
-  constructor(private deps: TdmDeps, cfg: TdmConfig, mapId?: string) {
+  constructor(private deps: TdmDeps, cfg: TdmConfig) {
     this.cfg = cfg
     this.damage = deps.damage
+    this.squad = new EnemySquad({ player: deps.player, damage: deps.damage, events: deps.enemyEvents })
     // Player is already registered by main; ensure team is correct.
     deps.player.team = 'blue'
-    // Resolve the map for per-map spawn points: explicit override, else current.
-    this.mapId = mapId ?? deps.getCurrentMapId()
     this.startRound()
   }
 
@@ -104,7 +90,7 @@ export class TdmMatch {
       botRoundWins: this.botRoundWins,
       roundsToWin: this.cfg.roundsToWin,
       botsAlive: this.damage.aliveOnTeam('red'),
-      botsTotal: this.enemies.length,
+      botsTotal: this.squad.members.length,
       banner: this.banner,
       timer: Math.max(0, this.timer),
     }
@@ -112,21 +98,15 @@ export class TdmMatch {
 
   /** Spawn bots + player for a fresh round and begin the countdown. */
   private startRound() {
-    this.clearEnemies()
+    this.squad.clear()
     const nav = this.deps.getNav()
     const player = this.deps.player
 
-    // Respawn the player at a safe location away from obstacles.
-    const targetSpawn = getPlayerSpawn(this.mapId)
-    let pSpawn = nav.nearestWalkable(targetSpawn, 20, _v) // search 20m radius
-    if (!pSpawn) pSpawn = nav.nearestWalkable(targetSpawn, 50, _v) // expand search if needed
-    if (!pSpawn) pSpawn = nav.randomWalkable() // last resort: any walkable point
-    if (!pSpawn) pSpawn = targetSpawn // final fallback
-    player.respawn(_v.set(pSpawn.x, pSpawn.y + 1.5, pSpawn.z))
+    player.respawn(this.deps.getPlayerSpawn())
 
     // Spawn bots away from the player.
     for (let i = 0; i < this.cfg.bots; i++) {
-      const spawn = this.pickBotSpawn(nav, player.position, this.enemies.map(e => e.position))
+      const spawn = this.pickBotSpawn(nav, player.position, this.squad.members.map((e) => e.position))
       const e = spawnRegisteredEnemy(
         {
           physics: this.deps.physics,
@@ -136,7 +116,9 @@ export class TdmMatch {
         },
         spawn,
       )
-      this.enemies.push(e)
+      // Without this, a round could stall with nobody finding each other.
+      e.hunting = true
+      this.squad.add(e)
     }
 
     this.phase = 'countdown'
@@ -190,84 +172,43 @@ export class TdmMatch {
     return new Vector3(Math.cos(angle) * r, 5, Math.sin(angle) * r)
   }
 
-  private clearEnemies() {
-    for (const e of this.enemies) {
-      this.damage.unregister(e)
-      e.dispose()
-    }
-    this.enemies = []
-  }
-
   update(dt: number) {
-    switch (this.phase) {
-      case 'countdown':
-        this.timer -= dt
-        if (this.timer <= 0) {
-          this.phase = 'active'
-          this.banner = ''
-        }
-        // Freeze AI during countdown (enemies just stand).
-        for (const e of this.enemies) e.update(dt)
-        return
+    this.squad.update(dt, this.deps.getNav(), this.phase === 'active')
+    if (this.phase === 'active') {
+      this.checkRoundEnd()
+      return
+    }
 
-      case 'active':
-        this.tickCombat(dt)
-        this.checkRoundEnd()
-        return
-
-      case 'roundEnd':
-        this.timer -= dt
-        for (const e of this.enemies) e.update(dt)
-        if (this.timer <= 0) {
-          if (this.playerRoundWins >= this.cfg.roundsToWin || this.botRoundWins >= this.cfg.roundsToWin) {
-            this.phase = 'matchEnd'
-            const playerWon = this.playerRoundWins > this.botRoundWins
-            this.banner = playerWon ? 'You win the match!' : 'You lost the match'
-            this.timer = ROUND_END_TIME
-          } else {
-            this.round++
-            this.startRound()
-          }
-        }
-        return
-
-      case 'matchEnd':
-        this.timer -= dt
-        for (const e of this.enemies) e.update(dt)
-        if (this.timer <= 0) {
-          const playerWon = this.playerRoundWins > this.botRoundWins
-          this.onMatchOver?.(playerWon)
-        }
-        return
+    this.timer -= dt
+    if (this.timer > 0) return
+    if (this.phase === 'countdown') {
+      this.banner = ''
+      this.setPhase('active')
+    } else if (this.phase === 'roundEnd') {
+      if (Math.max(this.playerRoundWins, this.botRoundWins) >= this.cfg.roundsToWin) {
+        this.banner = this.playerWon ? 'You win the match' : 'You lost the match'
+        this.timer = ROUND_END_TIME
+        this.setPhase('matchEnd')
+      } else {
+        this.round++
+        this.startRound()
+      }
+    } else {
+      this.onMatchOver?.(this.playerWon)
     }
   }
 
-  private tickCombat(dt: number) {
-    const player = this.deps.player
-    const nav = this.deps.getNav()
-    for (const e of this.enemies) {
-      if (e.alive) {
-        const prevState = e.aiState
-        e.think(
-          {
-            nav,
-            target: player,
-            targetPos: player.position,
-            dealDamage: (dmg) => {
-              dlog(`[TDM] Enemy ${e.id} dealt ${dmg} damage to player`)
-              this.damage.applyDamage(player, dmg, e.team)
-            },
-            onFire: this.deps.onEnemyFire,
-          },
-          dt,
-        )
-        if (prevState !== e.aiState) {
-          const dist = Math.sqrt((e.position.x - player.position.x) ** 2 + (e.position.z - player.position.z) ** 2)
-          dlog(`[TDM] Enemy ${e.id} state: ${prevState} → ${e.aiState} (distance: ${dist.toFixed(1)}m)`)
-        }
-      }
-      e.update(dt)
-    }
+  private get playerWon(): boolean {
+    return this.playerRoundWins > this.botRoundWins
+  }
+
+  private setPhase(phase: MatchPhase) {
+    this.phase = phase
+    this.onPhaseChange?.(phase, phase === 'roundEnd' ? this.deps.player.alive : this.playerWon)
+  }
+
+  interpolate(alpha: number) {
+    this.squad.interpolate(alpha)
   }
 
   private checkRoundEnd() {
@@ -281,15 +222,15 @@ export class TdmMatch {
       this.banner = 'Round lost'
     } else {
       this.playerRoundWins++
-      this.banner = 'Round won!'
+      this.banner = 'Round won'
     }
-    this.phase = 'roundEnd'
     this.timer = ROUND_END_TIME
+    this.setPhase('roundEnd')
   }
 
   /** Tear the match down (leaving TDM / changing map). Removes enemies but
    *  leaves the player registered in the shared damage system. */
   dispose() {
-    this.clearEnemies()
+    this.squad.clear()
   }
 }

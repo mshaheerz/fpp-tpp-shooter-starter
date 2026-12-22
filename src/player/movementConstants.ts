@@ -15,11 +15,18 @@ export const RUN_SPEED = 5.5
 export const GROUND_ACCEL = 25
 export const AIR_ACCEL = 8
 export const FRICTION = 6.0
-export const JUMP_VELOCITY = 4.2
+/** Heavier than real gravity, so jumps feel quick instead of floaty. */
+export const PLAYER_GRAVITY_SCALE = 1.6
+/** How high (m) the feet rise when Space is held. */
+export const JUMP_HEIGHT = 1.1
+export const JUMP_VELOCITY = Math.sqrt(2 * 9.81 * PLAYER_GRAVITY_SCALE * JUMP_HEIGHT)
 export const COYOTE_TIME = 0.12
 export const JUMP_BUFFER_TIME = 0.12
-export const VARIABLE_JUMP_CUTOFF = 0.6
+/** Share of the take-off speed kept when Space is only tapped. */
+export const JUMP_TAP_SPEED = 0.75
 export const MAX_FALL_SPEED = -53
+/** Below this height (m) a player has left the map and is put back. */
+export const FALL_OUT_Y = -10
 
 // ── Stair / step-up assist ─────────────────────────────────────────────────
 // The player is a velocity-driven dynamic capsule (no Rapier autostep), so it
@@ -35,17 +42,21 @@ export const STEP_FORWARD_MARGIN = 0.12
 export const STEP_SMOOTH_RATE = 12
 export const STEP_SMOOTH_MIN_SPEED = 1.5
 
+// ── Ledge grab / climb ─────────────────────────────────────────────────────
+// Heights are relative to the capsule center unless noted.
 export const LEDGE_CHEST_OFFSET = 0.35
-export const LEDGE_FORWARD_REACH = 0.5
-export const LEDGE_TOP_PROBE_ABOVE = 0.55
-export const LEDGE_TOP_PROBE_DEPTH = 1.0
+/** Where to feel for a wall: chest first, then lower for waist-high walls. */
+export const LEDGE_WALL_PROBES = [LEDGE_CHEST_OFFSET, -0.15, -0.6]
+export const LEDGE_FORWARD_REACH = 0.6
 export const LEDGE_WALL_NORMAL_MAX_Y = 0.35
 export const LEDGE_STAND_CLEARANCE = (CAPSULE_HALF_HEIGHT + CAPSULE_RADIUS) * 2 + 0.05
 export const LEDGE_SHIMMY_OBSTACLE_REACH = CAPSULE_RADIUS + 0.1
-export const LEDGE_TOP_MIN_RELATIVE = 0.0
+/** Lowest and highest wall top that can be grabbed. */
+export const LEDGE_TOP_MIN_RELATIVE = -0.7
 export const LEDGE_TOP_MAX_RELATIVE = 0.85
 export const LEDGE_REGRAB_COOLDOWN = 0.35
-export const LEDGE_HAND_TO_HIPS = 1.05
-export const LEDGE_WALL_GAP = CAPSULE_RADIUS + 0.02
-export const LEDGE_CLIMB_DURATION_DEFAULT = 1.6
-export const LEDGE_SHIMMY_SPEED = 0.5
+/** Rate the body eases into its place on the wall instead of snapping. */
+export const LEDGE_SETTLE_RATE = 14
+/** Holding W this long (s) while hanging climbs up. */
+export const LEDGE_HOLD_TO_CLIMB = 0.3
+export const LEDGE_SHIMMY_SPEED = 0.4

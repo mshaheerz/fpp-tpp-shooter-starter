@@ -30,6 +30,11 @@ export function findBoneByAnySuffix(root: Object3D, suffixes: string[]): Bone | 
   return found
 }
 
+/** The three spine bones from the hips up; null for any the rig doesn't have. */
+export function findSpine(root: Object3D): Array<Bone | null> {
+  return ['Spine', 'Spine1', 'Spine2'].map((name) => findBoneByAnySuffix(root, [name, `mixamorig${name}`]))
+}
+
 export interface PlaceholderHumanoid {
   root: Group
   /** Weapon attach point at the right hand (a weapon parented here points forward). */

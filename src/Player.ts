@@ -6,7 +6,7 @@ import type { CameraRig } from './Camera'
 import type { Combatant, Team } from './ai/DamageSystem'
 import { dlog } from './debug/log'
 import { updateCrouch } from './player/crouch'
-import { DEFAULT_CLIMB_DURATION, PlayerMode, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
+import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
 import { tryStepUp } from './player/stepUp'
 import {
   AIR_ACCEL,
@@ -20,13 +20,14 @@ import {
   GROUND_CHECK_DIST,
   GROUND_NORMAL_Y_MIN,
   JUMP_BUFFER_TIME,
+  JUMP_TAP_SPEED,
   JUMP_VELOCITY,
   MAX_FALL_SPEED,
+  PLAYER_GRAVITY_SCALE,
   PLAYER_MAX_HP,
   RUN_SPEED,
   STEP_SMOOTH_MIN_SPEED,
   STEP_SMOOTH_RATE,
-  VARIABLE_JUMP_CUTOFF,
   WALK_SPEED,
 } from './player/movementConstants'
 
@@ -45,10 +46,15 @@ const _temp = new Vector3()
  */
 export class Player implements Combatant {
   readonly body: RAPIER.RigidBody
-  private readonly collider: RAPIER.Collider
+  readonly collider: RAPIER.Collider
   readonly position = new Vector3()
+  /** `position` blended between physics steps, for the camera and character. */
+  readonly renderPosition = new Vector3()
+  private readonly previousPosition = new Vector3()
   readonly velocity = new Vector3()
   grounded = false
+  /** In the air because of a jump, as opposed to a fall or a step down. */
+  jumping = false
   private coyoteTimer = 0
   private jumpBuffer = 0
   /** Visual-only lag after a stair step-up: the body snaps up by this much, and
@@ -58,14 +64,17 @@ export class Player implements Combatant {
 
   // ── Combatant (health / team) ──────────────────────────────────────────────
   readonly id = 'player'
+  readonly name = 'You'
   team: Team = 'blue'
   maxHp = PLAYER_MAX_HP
   hp = PLAYER_MAX_HP
   alive = true
   /** Fired when damaged (HUD flash / damage indicator). */
-  onDamaged?: (amount: number, fromTeam: Team) => void
+  onDamaged?: (amount: number, source?: Combatant) => void
   /** Fired the frame the player dies. */
   onDeath?: () => void
+  /** Fired when the player starts a new life or round. */
+  onRespawn?: () => void
   /** Rapier collider handle of the capsule — registered with the DamageSystem
    *  so enemy bullets that hit it route to the player. */
   get colliderHandle(): number {
@@ -95,27 +104,16 @@ export class Player implements Combatant {
   mode: PlayerMode = 'normal'
   /** Outward-facing wall normal at the grabbed ledge (horizontal, length 1). */
   readonly ledgeWallNormal = new Vector3()
-  /** World position of the grabbed ledge edge (used as the hand anchor). */
+  /** Point on the wall face, at the height of its top. */
   readonly ledgeAnchor = new Vector3()
+  readonly ledgeError = new Vector3()
   /** Yaw the character should hold while hanging (facing the wall). */
   ledgeYaw = 0
-  /** Increases each frame while shimmying so callers can pick L/R clip. */
+  /** Movement along the ledge this step: 1 is left, -1 is right. */
   ledgeShimmyDir: -1 | 0 | 1 = 0
-  /** True for one frame on the tick the player grabs a ledge. */
-  ledgeJustGrabbed = false
-  /** True for one frame on the tick the player starts the pull-up. */
-  climbJustStarted = false
-  climbTimer = 0
-  climbDuration = DEFAULT_CLIMB_DURATION
-  /** World position the capsule will be teleported to when the climb finishes. */
-  climbTargetPos = new Vector3()
+  /** Seconds into the climb clip while climbing, or spent holding W on a ledge. */
+  ledgeTimer = 0
   regrabCooldown = 0
-
-  /** Tell the player how long the ledge_climb_up clip is (seconds). Call this
-   *  once after the character finishes loading its manifest. */
-  setClimbDuration(seconds: number) {
-    if (Number.isFinite(seconds) && seconds > 0.1) this.climbDuration = seconds
-  }
 
   constructor(readonly physics: PhysicsSystem, spawn = new Vector3(0, 5, 0)) {
     const { body, collider } = physics.createCapsule(
@@ -126,6 +124,7 @@ export class Player implements Combatant {
     this.body = body
     this.collider = collider
     this.position.copy(spawn)
+    body.setGravityScale(PLAYER_GRAVITY_SCALE, true)
 
     // Visual placeholder; hidden in FPP at runtime.
     const geom = new CapsuleGeometry(CAPSULE_RADIUS, CAPSULE_HALF_HEIGHT * 2, 6, 12)
@@ -187,20 +186,20 @@ export class Player implements Combatant {
     this.debugMesh.geometry = geom
   }
 
+  /** Blend the last two physics steps; `alpha` is how far we are into the next one. */
+  interpolate(alpha: number) {
+    this.renderPosition.lerpVectors(this.previousPosition, this.position, alpha)
+  }
+
   update(dt: number, input: InputManager, camera: CameraRig) {
-    // Reset one-frame flags from the previous tick.
-    this.ledgeJustGrabbed = false
-    this.climbJustStarted = false
+    this.previousPosition.copy(this.position)
     this.ledgeShimmyDir = 0
     if (this.regrabCooldown > 0) {
       this.regrabCooldown = Math.max(0, this.regrabCooldown - dt)
     }
 
-    if (updateClimbing(this, dt)) {
-      return
-    }
-
-    if (updateHanging(this, input, dt)) {
+    if (updateClimbing(this, dt) || updateHanging(this, input, dt)) {
+      this.jumping = false
       return
     }
 
@@ -223,7 +222,10 @@ export class Player implements Combatant {
       GROUND_CHECK_DIST + 0.05,
       this.body,
     )
-    this.grounded = !!groundHit && groundHit.normal.y >= GROUND_NORMAL_Y_MIN
+    // The ray still reaches the floor on the first ticks of a jump.
+    const takingOff = this.jumping && this.velocity.y > 0.5
+    this.grounded = !takingOff && !!groundHit && groundHit.normal.y >= GROUND_NORMAL_Y_MIN
+    if (this.grounded) this.jumping = false
 
     // Update coyote timer and jump buffer timers
     if (this.grounded) {
@@ -231,7 +233,7 @@ export class Player implements Combatant {
     } else {
       this.coyoteTimer += dt
     }
-    if (input.wasPressed('Space')) this.jumpBuffer = JUMP_BUFFER_TIME
+    if (input.wasPressedInStep('Space')) this.jumpBuffer = JUMP_BUFFER_TIME
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
 
     // 3) Build wish-direction in world space from camera yaw.
@@ -265,9 +267,6 @@ export class Player implements Combatant {
     this.moveDir.copy(_wishDir)
 
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight')
-    // ADS should not change gameplay speed; keep locomotion feel consistent
-    // whether the player is aiming or firing.
-    const aiming = (camera as { ads?: boolean }).ads === true
     // Crouching disables sprint too — you can't run while ducked.
     let wishSpeed = (sprinting && !this.crouching ? RUN_SPEED : WALK_SPEED) * (wLen > 0 ? 1 : 0)
     if (this.crouching) wishSpeed *= CROUCH_SPEED_SCALE
@@ -283,22 +282,24 @@ export class Player implements Combatant {
         _hVel.multiplyScalar(newSpeed / speed)
       }
       this.accelerate(_hVel, _wishDir, wishSpeed, GROUND_ACCEL, dt)
-      // Jump (consume buffer): allow within coyote window after leaving ground.
-      // Crouching suppresses the jump (you must stand first).
-      if (!this.crouching && this.jumpBuffer > 0 && (this.grounded || this.coyoteTimer <= COYOTE_TIME)) {
-        this.velocity.y = JUMP_VELOCITY
-        this.grounded = false
-        this.jumpBuffer = 0
-      }
     } else {
       // Air control: weaker accel, no friction.
       this.accelerate(_hVel, _wishDir, wishSpeed, AIR_ACCEL, dt)
     }
 
+    // Jump (consume buffer): allow within coyote window after leaving ground.
+    // Crouching suppresses the jump (you must stand first).
+    if (!this.crouching && !this.jumping && this.jumpBuffer > 0 && this.coyoteTimer <= COYOTE_TIME) {
+      this.velocity.y = JUMP_VELOCITY
+      this.grounded = false
+      this.jumping = true
+      this.jumpBuffer = 0
+    }
+
     // 4) Commit horizontal velocity back to the body; let gravity handle vy.
     // Variable jump height: if player released jump early, clamp upward vel
-    if (!input.isDown('Space') && this.velocity.y > VARIABLE_JUMP_CUTOFF) {
-      this.velocity.y = Math.min(this.velocity.y, JUMP_VELOCITY * 0.6)
+    if (this.jumping && !input.isDown('Space')) {
+      this.velocity.y = Math.min(this.velocity.y, JUMP_VELOCITY * JUMP_TAP_SPEED)
     }
     // Clamp fall speed
     if (this.velocity.y < MAX_FALL_SPEED) this.velocity.y = MAX_FALL_SPEED
@@ -339,10 +340,20 @@ export class Player implements Combatant {
       !this.grounded &&
       this.velocity.y <= 1.5 &&
       this.regrabCooldown <= 0 &&
-      camera
+      !input.isDown('KeyS')
     ) {
       tryGrabLedge(this, t, _wishDir)
     }
+  }
+
+  /** Use instead of `update()` while dead: the body only falls to the ground. */
+  updateDead() {
+    this.previousPosition.copy(this.position)
+    const { y } = this.body.linvel()
+    this.body.setLinvel({ x: 0, y, z: 0 }, true)
+    const t = this.body.translation()
+    this.position.set(t.x, t.y, t.z)
+    this.velocity.set(0, y, 0)
   }
 
   /** PM_Accelerate-style step: only add up to (wishspeed - dotvel) along wishDir. */
@@ -399,6 +410,7 @@ export class Player implements Combatant {
     this.body.setTranslation({ x, y, z }, true)
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.position.set(x, y, z)
+    this.previousPosition.copy(this.position)
     this.velocity.set(0, 0, 0)
   }
 
@@ -417,6 +429,7 @@ export class Player implements Combatant {
     this.velocity.set(v.x, vy, v.z)
     this.body.setLinvel({ x: v.x, y: vy, z: v.z }, true)
     this.grounded = false
+    this.jumping = true
   }
 
   // ── Combatant implementation ────────────────────────────────────────────────
@@ -425,16 +438,26 @@ export class Player implements Combatant {
     return out.copy(this.position)
   }
 
-  takeDamage(amount: number, fromTeam: Team): boolean {
+  takeDamage(amount: number, _fromTeam: Team, source?: Combatant): boolean {
     if (!this.alive || amount <= 0) return false
     this.hp = Math.max(0, this.hp - amount)
-    this.onDamaged?.(amount, fromTeam)
+    this.onDamaged?.(amount, source)
     if (this.hp <= 0) {
       this.alive = false
+      this.jumping = false
+      releaseLedge(this)
       this.onDeath?.()
       return true
     }
     return false
+  }
+
+  /** Put the player on the map, keeping health and ammo, e.g. after falling out. */
+  placeAt(pos: Vector3) {
+    this.jumping = false
+    this.stepSmoothOffset = 0
+    releaseLedge(this)
+    this.teleport(pos.x, pos.y, pos.z)
   }
 
   /** Reset health + teleport to a spawn point for a new round. */
@@ -443,14 +466,13 @@ export class Player implements Combatant {
     this.alive = true
     this.crouching = false
     this.crouchT = 0
-    this.mode = 'normal'
     // Make sure velocity is zero
     try {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     } catch {}
-    this.body.setGravityScale(1, true)
-    this.teleport(pos.x, pos.y, pos.z)
+    this.placeAt(pos)
+    this.onRespawn?.()
     dlog(`[Player] Respawned at (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)}) - HP: ${this.hp}/${this.maxHp}`)
   }
 }

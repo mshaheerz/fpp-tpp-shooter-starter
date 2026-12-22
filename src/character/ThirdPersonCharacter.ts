@@ -1,21 +1,33 @@
-import { Group, Object3D, Vector3, MathUtils, Quaternion, Euler } from 'three'
+import { Group, Object3D, Vector3 } from 'three'
 import { CharacterAnimator, type LocomotionState } from './CharacterAnimator'
 import { loadCharacterAssets } from './characterAssets'
 import type { CharacterDefinition } from './characterRegistry'
-import { findBoneByAnySuffix, buildPlaceholderHumanoid } from './rigHelpers'
-import { RUN_SPEED_THRESHOLD, MOVE_SPEED_THRESHOLD, YAW_LERP_RATE } from './locomotionConstants'
-import { bindRifleLocomotionWithExtras } from './locomotionBindings'
-import { wrapAngle } from '../common/math'
+import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from './rigHelpers'
+import {
+  AIRBORNE_ANIM_DELAY,
+  HANG_LEAN,
+  JUMP_LAND_TIME,
+  LEG_YAW_LERP_RATE,
+  YAW_LERP_RATE,
+} from './locomotionConstants'
+import { bindStance, type WeaponStance } from './locomotionBindings'
+import { pickGroundMove, type GroundMove } from './groundMove'
+import { SpineAim } from './SpineAim'
+import { clamp, wrapAngle } from '../common/math'
+import { JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
 
 // Three.js's GLTFLoader replaces ':' with '' in bone names by default, so the
 // Mixamo bones come through as `mixamorigRightHand` / `mixamorigSpine1` etc.
 // `findBoneByAnySuffix` accepts both forms.
 
-const _euler = new Euler(0, 0, 0, 'YXZ')
-const _q = new Quaternion()
-const _q2 = new Quaternion()
-const _forward = new Vector3()
-
+export interface LedgePose {
+  mode: 'hanging' | 'climbing'
+  yaw: number
+  /** 1 moves to the left, -1 to the right. */
+  shimmy: -1 | 0 | 1
+  /** Seconds into the climb clip. */
+  time: number
+}
 
 /**
  * Visual-only TPP character. Follows the physics capsule transform and applies
@@ -23,10 +35,11 @@ const _forward = new Vector3()
  *
  *   - `load(definition)` loads the configured base mesh + animation GLBs; the
  *     first clip in each animation file is registered under its logical name.
- *   - `update(playerPos, vel, grounded, dt)` copies position, slerps yaw toward
- *     movement direction, picks a locomotion state, and steps the mixer.
- *   - `applySpineAim(pitch)` runs AFTER `mixer.update()` and adds rotation to
- *     Spine1+Spine2 toward the camera pitch so the rifle points at the crosshair.
+ *   - `update(...)` copies position, turns the body toward the camera's aim,
+ *     picks a locomotion state, and steps the mixer.
+ *   - `applySpineAim(pitch)` runs AFTER `mixer.update()`. It bends the spine to
+ *     the camera pitch and twists it back from the legs, which turn toward the
+ *     movement direction, so the rifle points at the crosshair.
  *
  * If no manifest is provided OR a load fails, a chunky placeholder humanoid is
  * built from primitives so the rest of the game still functions.
@@ -36,19 +49,24 @@ export class ThirdPersonCharacter {
   readonly object = new Group()
   /** Resolved attach point for weapon parenting. Always non-null after construction. */
   rightHand: Object3D
-  spine1: Object3D | null = null
-  spine2: Object3D | null = null
   /** Head bone, hidden in FPP so the camera doesn't render the inside of our own skull. */
   head: Object3D | null = null
   animator: CharacterAnimator
   /** Logical state, updated each frame from velocity. */
   locomotion: LocomotionState = 'idle'
-  /** Last state held while grounded. Used to keep the upper-body stance during
+  /** Last movement while grounded. Used to keep the upper-body stance during
    *  the airborne window (so the rifle hold doesn't snap to bind pose). */
-  private lastGroundedState: LocomotionState = 'idle'
+  private lastMove: GroundMove = { state: 'idle', speed: 0, legYaw: 0 }
+  private airTime = 0
+  /** The jump being shown; see `CharacterAnimator.setJump` for `progress`. */
+  private jump: { state: 'jump' | 'jumpRun'; progress: number } | null = null
+  private wasClimbing = false
+  private spineAim: SpineAim
 
+  /** Direction the upper body faces. */
   private yaw = 0
-  private placeholder = true
+  /** How far the legs are turned from `yaw`. */
+  private legYaw = 0
   /** Distance from the GLB's local origin DOWN to the lowest point (the feet).
    *  Equals `-bbox.min.y` after the model is loaded and uniformly scaled.
    *  Placeholder humanoid has its feet at local y=0 → 0. */
@@ -58,9 +76,10 @@ export class ThirdPersonCharacter {
     // Build a placeholder humanoid by default. `load()` replaces it.
     const ph = buildPlaceholderHumanoid({ skin: 0xd9c39a, cloth: 0x556b2f, withSpine: true })
     this.object.add(ph.root)
+    // Turn first, then lean, so hanging leans toward the wall.
+    this.object.rotation.order = 'YXZ'
     this.rightHand = ph.rightHand
-    this.spine1 = ph.spine ?? null
-    this.spine2 = ph.spine ?? null
+    this.spineAim = new SpineAim([ph.spine ?? null])
     this.animator = new CharacterAnimator(ph.root)
   }
 
@@ -75,14 +94,9 @@ export class ThirdPersonCharacter {
     // Replace placeholder.
     this.object.clear()
     this.object.add(baseRoot)
-    this.placeholder = false
-
-    // Find bones (spine1/spine2/head are needed for additive aim + FPP head hide,
-    // which the pool's rigs don't need — so this stays here, not in the loader).
     const hand = findBoneByAnySuffix(baseRoot, ['RightHand', 'mixamorigRightHand'])
     if (hand) this.rightHand = hand
-    this.spine1 = findBoneByAnySuffix(baseRoot, ['Spine1', 'mixamorigSpine1'])
-    this.spine2 = findBoneByAnySuffix(baseRoot, ['Spine2', 'mixamorigSpine2'])
+    this.spineAim = new SpineAim(findSpine(baseRoot))
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
     // Fresh animator bound to the new skinned mesh root; load the shared clips.
@@ -94,87 +108,19 @@ export class ThirdPersonCharacter {
     this.animator.setLocomotion('idle')
   }
 
-  /**
-   * Swap the locomotion clip set. Called on weapon change so the character
-   * stance matches (rifle hold vs pistol hold vs unarmed).
-   *
-   * Falls back per-state when a weapon-specific clip is missing — e.g. if
-   * `pistol_jump` is absent, jump uses the rifle `jump`. Keeps the system
-   * resilient to incomplete asset sets.
-   */
-  useAnimationSet(set: 'rifle' | 'pistol' | 'knife') {
-    const has = (n: string) => this.animator.hasClip(n)
-    // Pick the additive air clip that matches the weapon stance.
-    const airClip =
-      set === 'pistol' && has('pistol_jump_air')
-        ? 'pistol_jump_air'
-        : has('jump_air')
-          ? 'jump_air'
-          : null
-    if (airClip) this.animator.bindAirAdditive(airClip)
-    // Ledge bindings are shared across weapon sets — when hanging, the rifle
-    // hold is irrelevant; both hands are on the ledge. Fall back to the hang
-    // clip if a shimmy clip is missing.
-    const ledgeBindings: Record<string, string> = has('ledge_idle')
-      ? {
-          ledge: 'ledge_idle',
-          ledgeShimmyL: has('ledge_shimmy_left') ? 'ledge_shimmy_left' : 'ledge_idle',
-          ledgeShimmyR: has('ledge_shimmy_right') ? 'ledge_shimmy_right' : 'ledge_idle',
-        }
-      : {}
-    if (set === 'knife' && has('knife_idle')) {
-      // Knife pack only ships an idle + a stab. Everything else falls back to
-      // the rifle locomotion clips — the character keeps moving naturally,
-      // and the stab is delivered via a one-shot overlay from the weapon FSM.
-      this.animator.bindLocomotion({
-        idle: 'knife_idle',
-        walk: 'walk_forward',
-        run: 'run_forward',
-        strafeL: 'strafe_left',
-        strafeR: 'strafe_right',
-        back: 'walk_backward',
-        runBack: has('run_backward') ? 'run_backward' : 'walk_backward',
-        jump: 'jump',
-        fall: has('falling_to_landing') ? 'falling_to_landing' : 'jump',
-        land: 'jump',
-        crouchIdle: has('crouch_idle') ? 'crouch_idle' : 'knife_idle',
-        crouchWalk: has('crouch_walk_forward') ? 'crouch_walk_forward' : 'walk_forward',
-        crouchStrafeL: has('crouch_strafe_left') ? 'crouch_strafe_left' : 'strafe_left',
-        crouchStrafeR: has('crouch_strafe_right') ? 'crouch_strafe_right' : 'strafe_right',
-        ...ledgeBindings,
-      })
-      return
-    }
-    if (set === 'pistol' && has('pistol_idle')) {
-      this.animator.bindLocomotion({
-        idle: 'pistol_idle',
-        walk: has('pistol_walk_forward') ? 'pistol_walk_forward' : 'walk_forward',
-        run: has('pistol_run_forward') ? 'pistol_run_forward' : 'run_forward',
-        strafeL: has('pistol_strafe_left') ? 'pistol_strafe_left' : 'strafe_left',
-        strafeR: has('pistol_strafe_right') ? 'pistol_strafe_right' : 'strafe_right',
-        back: has('pistol_walk_backward') ? 'pistol_walk_backward' : 'walk_backward',
-        runBack: has('pistol_run_backward') ? 'pistol_run_backward' : 'run_backward',
-        jump: has('pistol_jump') ? 'pistol_jump' : 'jump',
-        fall: has('falling_to_landing') ? 'falling_to_landing' : 'jump',
-        land: has('pistol_jump') ? 'pistol_jump' : 'jump',
-        crouchIdle: has('pistol_crouch_idle') ? 'pistol_crouch_idle' : (has('crouch_idle') ? 'crouch_idle' : 'pistol_idle'),
-        crouchWalk: has('crouch_walk_forward') ? 'crouch_walk_forward' : (has('pistol_walk_forward') ? 'pistol_walk_forward' : 'walk_forward'),
-        crouchStrafeL: has('crouch_strafe_left') ? 'crouch_strafe_left' : (has('pistol_strafe_left') ? 'pistol_strafe_left' : 'strafe_left'),
-        crouchStrafeR: has('crouch_strafe_right') ? 'crouch_strafe_right' : (has('pistol_strafe_right') ? 'pistol_strafe_right' : 'strafe_right'),
-        ...ledgeBindings,
-      })
-      return
-    }
-    bindRifleLocomotionWithExtras(this.animator, ledgeBindings)
+  /** Match the character's movement clips to the held weapon. */
+  useAnimationSet(stance: WeaponStance) {
+    bindStance(this.animator, stance)
   }
 
   update(
     playerPos: Vector3,
     velocity: Vector3,
     grounded: boolean,
+    jumping: boolean,
     cameraYaw: number,
     dt: number,
-    ledge?: { mode: 'hanging' | 'climbing'; yaw: number; shimmy: -1 | 0 | 1 },
+    ledge?: LedgePose,
     capsuleBottom = 0.9,
     crouching = false,
   ) {
@@ -182,11 +128,14 @@ export class ThirdPersonCharacter {
     // and locomotion-from-velocity logic doesn't apply — we want the character
     // to face the wall and play a dedicated state. We still pin the mesh to
     // the capsule transform so the rest of the camera/anchor code keeps working.
+    this.spineAim.restore()
     if (ledge) {
-      const CAPSULE_BOTTOM = 0.9
+      // The spine isn't twisted here, so carry on from where the legs point.
+      this.yaw = wrapAngle(this.yaw + this.legYaw)
+      this.legYaw = 0
       this.object.position.set(
         playerPos.x,
-        playerPos.y - CAPSULE_BOTTOM + this.feetOffset,
+        playerPos.y - capsuleBottom + this.feetOffset,
         playerPos.z,
       )
       // Slerp yaw toward the ledge facing instead of snapping — the snap
@@ -197,21 +146,29 @@ export class ThirdPersonCharacter {
       this.yaw += dyaw * Math.min(1, LEDGE_YAW_RATE * dt)
       this.object.rotation.y = this.yaw
 
-      // Pick the locomotion state. While climbing the playOverlay covers the
-      // body fully, but we still keep the ledge state underneath so when the
-      // overlay finishes we fade back into the hang/standing pose cleanly.
-      let next: LocomotionState = 'ledge'
-      if (ledge.mode === 'hanging') {
-        if (ledge.shimmy < 0) next = 'ledgeShimmyL'
-        else if (ledge.shimmy > 0) next = 'ledgeShimmyR'
-      }
+      // Lean in while hanging so the hands reach the edge.
+      const lean = ledge.mode === 'hanging' ? HANG_LEAN : 0
+      this.object.rotation.x += (lean - this.object.rotation.x) * (1 - Math.exp(-LEDGE_YAW_RATE * dt))
+
+      this.animator.releaseArms()
+      const climbing = ledge.mode === 'climbing'
+      if (climbing && !this.wasClimbing) this.animator.playOverlay('ledge_climb_up', false, 1, ledge.time)
+      else if (!climbing) this.animator.cancelOverlay()
+      this.wasClimbing = climbing
+
+      // Under the climb clip goes the pose it ends in: standing on top.
+      let next: LocomotionState = climbing ? 'idle' : 'ledge'
+      if (ledge.shimmy !== 0) next = ledge.shimmy > 0 ? 'ledgeShimmyL' : 'ledgeShimmyR'
       this.locomotion = next
-      this.animator.setLocomotion(next)
-      // Air-additive jump leg-tuck makes no sense on a ledge — kill it.
-      this.animator.setAir(false)
+      this.jump = null
+      this.airTime = 0
+      this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
+      this.animator.setLocomotion(next, ledge.shimmy !== 0 ? LEDGE_SHIMMY_SPEED : null)
       this.animator.update(dt)
       return
     }
+    this.wasClimbing = false
+    this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
 
     // (rest of the normal-mode update follows)
     // Place the character so its feet sit at the capsule bottom.
@@ -228,108 +185,82 @@ export class ThirdPersonCharacter {
       playerPos.z,
     )
 
-    // Yaw: character must face AWAY from the camera (we want to see their back).
-    // Mixamo exports characters facing +Z; camera looks down -Z when cam.yaw=0,
-    // so a character at rotation.y=π has its +Z rotated to -Z (face away). The
-    // movement-direction case naturally produces this: pressing W with cam.yaw=0
-    // yields velocity (0,0,-speed) → atan2(0,-speed)=π. So when MOVING, use
-    // atan2(vx,vz); when IDLE, use cameraYaw + π for the same effect.
-    const speedSq = velocity.x * velocity.x + velocity.z * velocity.z
-    let targetYaw = this.yaw
-    if (speedSq > MOVE_SPEED_THRESHOLD * MOVE_SPEED_THRESHOLD) {
-      targetYaw = Math.atan2(velocity.x, velocity.z)
-    } else {
-      targetYaw = cameraYaw + Math.PI
-    }
-    
-    // Wrap-aware lerp.
-    const delta = wrapAngle(targetYaw - this.yaw)
-    this.yaw += delta * Math.min(1, YAW_LERP_RATE * dt)
-    this.object.rotation.y = this.yaw
+    // The upper body faces where the camera aims, so the gun stays on the
+    // crosshair. Mixamo rigs face +Z and the camera looks down -Z, hence the
+    // half turn.
+    const delta = wrapAngle(cameraYaw + Math.PI - this.yaw)
+    this.yaw += delta * (1 - Math.exp(-YAW_LERP_RATE * dt))
 
-    // Locomotion state from velocity (in character local space).
-    // Three.js rotation +Y by θ sends +X→(cos θ,0,sin θ) and +Z→(sin θ,0,cos θ).
-    _forward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw))
-    const fwdSpeed = velocity.x * _forward.x + velocity.z * _forward.z
-    const rightX = Math.cos(this.yaw)
-    const rightZ = Math.sin(this.yaw)
-    const rightSpeed = velocity.x * rightX + velocity.z * rightZ
-    const horizSpeed = Math.sqrt(speedSq)
-    let next: LocomotionState
-    if (!grounded) {
-      // Airborne: keep whatever ground locomotion was active. Mixamo's full-body
-      // jump clip fights the rifle hold and snaps the arms to bind-pose
-      // (T-pose-ish) plus spins the head 360° because of a quaternion sign
-      // flip on the Head track. Reusing the ground stance during the airborne
-      // window keeps the upper body holding the gun — the capsule rising and
-      // falling gives the visual sense of the jump on its own. This is the
-      // same trick most modern FPS games use (Apex, Valorant, etc).
-      next = this.lastGroundedState
-    } else if (crouching) {
-      // Crouched: no sprint (CROUCH_SPEED_SCALE caps speed), no crouch-back clip,
-      // so any forward/back movement uses the single crouch-walk. Strafes get
-      // their own left/right crouch clips.
-      if (horizSpeed < MOVE_SPEED_THRESHOLD) {
-        next = 'crouchIdle'
-      } else if (Math.abs(rightSpeed) > Math.abs(fwdSpeed)) {
-        next = rightSpeed > 0 ? 'crouchStrafeR' : 'crouchStrafeL'
-      } else {
-        next = 'crouchWalk'
-      }
-      this.lastGroundedState = next
-    } else {
-      if (horizSpeed < MOVE_SPEED_THRESHOLD) {
-        next = 'idle'
-      } else if (Math.abs(rightSpeed) > Math.abs(fwdSpeed)) {
-        next = rightSpeed > 0 ? 'strafeR' : 'strafeL'
-      } else if (fwdSpeed < -MOVE_SPEED_THRESHOLD) {
-        // Backwards: sprint variant if moving fast enough.
-        next = horizSpeed > RUN_SPEED_THRESHOLD ? 'runBack' : 'back'
-      } else if (horizSpeed > RUN_SPEED_THRESHOLD) {
-        next = 'run'
-      } else {
-        next = 'walk'
-      }
-      // Remember the last grounded state so airborne can fall back to it.
-      this.lastGroundedState = next
-    }
-    this.locomotion = next
-    this.animator.setLocomotion(next)
-    // Layer the additive jump (legs only) while airborne so the user actually
-    // sees a jump — legs tuck, then extend — while the locomotion-driven upper
-    // body keeps holding the gun.
-    this.animator.setAir(!grounded)
+    const move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
+    this.updateJump(velocity, grounded, jumping, move, dt)
+    this.lastMove = move
+    this.locomotion = this.jump?.state ?? move.state
 
+    // The whole model turns with the legs; `applySpineAim` twists the chest back.
+    const legYaw = this.jump?.state === 'jump' ? 0 : move.legYaw
+    this.legYaw += (legYaw - this.legYaw) * (1 - Math.exp(-LEG_YAW_LERP_RATE * dt))
+    this.object.rotation.y = this.yaw + this.legYaw
+
+    if (this.jump) this.animator.setJump(this.jump.state, this.jump.progress)
+    else this.animator.setLocomotion(move.state, move.speed)
     this.animator.update(dt)
   }
 
   /**
-   * Add upper-body aim by additively rotating spine bones toward the camera pitch.
-   * Must be called AFTER `update()` so the additive rotation isn't overwritten
-   * by the next mixer pass.
+   * Step the jump pose from the real vertical speed, so take-off, peak and
+   * touchdown match the physics however high the jump is. A fall without a jump
+   * starts at the peak.
    */
-  applySpineAim(pitch: number) {
-    // Mixamo's Spine1 / Spine2 have their local +X pointing to the character's
-    // LEFT side, so a positive X-rotation tilts the chest forward/down. The
-    // camera's `pitch` is positive when looking UP — so we need a NEGATIVE
-    // sign on the rotation to make "look up" bend the chest up.
-    const split = MathUtils.clamp(pitch, -Math.PI / 3, Math.PI / 3) * 0.5
-    if (this.spine1) {
-      _euler.set(-split, 0, 0, 'YXZ')
-      _q.setFromEuler(_euler)
-      _q2.copy(this.spine1.quaternion).multiply(_q)
-      this.spine1.quaternion.copy(_q2)
+  private updateJump(velocity: Vector3, grounded: boolean, jumping: boolean, move: GroundMove, dt: number) {
+    this.airTime = grounded ? 0 : this.airTime + dt
+
+    if (!grounded) {
+      // Brief contact loss on steps and slopes shouldn't trigger the pose.
+      if (!this.jump && (jumping || this.airTime > AIRBORNE_ANIM_DELAY)) {
+        this.jump = { state: this.lastMove.state === 'run' ? 'jumpRun' : 'jump', progress: jumping ? 0 : 0.5 }
+      }
+      if (this.jump) {
+        const target = clamp((JUMP_VELOCITY - velocity.y) / (2 * JUMP_VELOCITY), 0, 1)
+        this.jump.progress = Math.max(this.jump.progress, target)
+      }
+      return
     }
-    if (this.spine2 && this.spine2 !== this.spine1) {
-      _euler.set(-split, 0, 0, 'YXZ')
-      _q.setFromEuler(_euler)
-      _q2.copy(this.spine2.quaternion).multiply(_q)
-      this.spine2.quaternion.copy(_q2)
-    }
+
+    // Standing still, absorb the landing; when moving, go straight on.
+    if (!this.jump) return
+    this.jump.progress = Math.max(1, this.jump.progress) + dt / JUMP_LAND_TIME
+    if (this.jump.state === 'jumpRun' || move.speed !== 0 || this.jump.progress >= 2) this.jump = null
   }
 
-  get isPlaceholder(): boolean {
-    return this.placeholder
+  /**
+   * Point the upper body at the crosshair: bend the spine to the camera pitch,
+   * then undo the leg turn. Must be called AFTER `update()` so the next mixer
+   * pass doesn't overwrite it.
+   */
+  applySpineAim(pitch: number) {
+    this.spineAim.apply(this.object.rotation.y, pitch, -this.legYaw)
+  }
+
+  /** Fall over and stay down until `revive()`. */
+  die() {
+    this.animator.playDeath('death')
+  }
+
+  /** Get back up at once, for a new life. */
+  revive() {
+    this.animator.revive()
+    this.jump = null
+    this.airTime = 0
+    this.legYaw = 0
+    this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
+  }
+
+  /** Use instead of `update()` while dead: lie where the body is, facing the same way. */
+  updateDead(playerPos: Vector3, capsuleBottom: number, dt: number) {
+    this.spineAim.restore()
+    this.object.position.set(playerPos.x, playerPos.y - capsuleBottom + this.feetOffset, playerPos.z)
+    this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
+    this.animator.update(dt)
   }
 
   /**

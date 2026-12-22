@@ -3,8 +3,9 @@ import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { CharacterAnimator } from '../character/CharacterAnimator'
 import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import type { CharacterDefinition } from '../character/characterRegistry'
-import { findBoneByAnySuffix, buildPlaceholderHumanoid } from '../character/rigHelpers'
-import { bindRifleLocomotion } from '../character/locomotionBindings'
+import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from '../character/rigHelpers'
+import { bindStance } from '../character/locomotionBindings'
+import { SpineAim } from '../character/SpineAim'
 
 /**
  * A single cloned character instance for an enemy: its own scene object, bones,
@@ -17,6 +18,7 @@ export interface CharacterRig {
   readonly animator: CharacterAnimator
   /** Weapon attach bone (right hand) — non-null (placeholder proxy if no rig). */
   readonly rightHand: Object3D
+  readonly spineAim: SpineAim
   /** Distance from object origin down to feet (capsule-bottom placement). */
   readonly feetOffset: number
   /** True if this is the primitive placeholder (no Mixamo assets). */
@@ -48,10 +50,6 @@ export class CharacterPool {
     this.ready = true
   }
 
-  get usingPlaceholder(): boolean {
-    return !this.assets
-  }
-
   /** Produce a new independent rig (cloned mesh + own animator). */
   spawnRig(): CharacterRig {
     if (!this.assets) return this.spawnPlaceholderRig()
@@ -62,7 +60,7 @@ export class CharacterPool {
 
     const animator = new CharacterAnimator(object)
     for (const [name, clip] of this.assets.clips) animator.addClip(name, clip)
-    bindRifleLocomotion(animator)
+    bindStance(animator, 'rifle')
     animator.setLocomotion('idle')
     // Force an immediate update on the mixer so the rig starts in the idle pose
     // instead of T-pose for the first frame.
@@ -72,6 +70,7 @@ export class CharacterPool {
       object,
       animator,
       rightHand,
+      spineAim: new SpineAim(findSpine(object)),
       feetOffset: this.assets.feetOffset,
       placeholder: false,
     }
@@ -86,6 +85,7 @@ export class CharacterPool {
       object: ph.root,
       animator,
       rightHand: ph.rightHand,
+      spineAim: new SpineAim([]),
       feetOffset: 0,
       placeholder: true,
     }

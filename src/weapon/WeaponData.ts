@@ -1,7 +1,22 @@
-import { Matrix4, Euler, Vector3, Quaternion } from 'three'
-import type { AnimMarker } from '../animation/AnimationSystem'
-
 export type WeaponId = 'ak47' | 'pistol' | 'knife'
+
+type Vec3 = readonly [number, number, number]
+
+/** How a weapon is sized and held. See `weaponModel.ts` for the model's axes. */
+export interface WeaponMount {
+  /** Real length in metres, whatever the character's scale. */
+  length: number
+  /** Point on the model that sits in the palm (model units: 1 = full length). */
+  grip: Vec3
+  /** Where muzzle flashes and bullets start (model units). */
+  muzzle: Vec3
+  /** Where spent shells leave the weapon (model units). */
+  eject: Vec3
+  /** Palm centre relative to the wrist, in metres. +Y points to the fingers. */
+  palm: Vec3
+  /** Rotation in the hand (XYZ Euler, radians). */
+  rotation: Vec3
+}
 
 export interface WeaponStats {
   id: WeaponId
@@ -22,37 +37,11 @@ export interface WeaponStats {
   cameraShake: number
   reloadTime: number
   switchTime: number
-  /** Local transform when attached to the camera (FPP). */
-  fppOffset: Matrix4
-  /** Local transform when attached to the character's right-hand bone (TPP). */
-  tppOffset: Matrix4
-  /** Marker timeline driving the FPP-arm/character firing animation. */
-  fireMarkers: AnimMarker[]
-  reloadMarkers: AnimMarker[]
+  mount: WeaponMount
 }
 
-const mat4 = (pos: [number, number, number], euler: [number, number, number], scale = 1): Matrix4 => {
-  const out = new Matrix4()
-  out.compose(
-    new Vector3(...pos),
-    new Quaternion().setFromEuler(new Euler(...euler, 'XYZ')),
-    new Vector3(scale, scale, scale),
-  )
-  return out
-}
-
-// Per-weapon TPP attach matrix.
-//
-// WeaponRenderer normalizes every loaded weapon to longest-axis = 1 unit, so
-// the `scale` value below is the actual desired length in METERS:
-//   AK   ≈ 0.90 m
-//   pistol ≈ 0.22 m
-//   knife  ≈ 0.30 m
-//
-// Orientation: use per-weapon tuned Euler angles (similar approach as YAZH).
-// Keep these independent per model; different source GLBs have different
-// authored forward/up axes.
-// Position offsets fine-tune the grip location into the palm.
+// The rotations point the barrel along the character's aim in the Mixamo aim,
+// fire and strafe poses. Tune them live with the weapon debugger (`?debug`).
 export const WEAPONS: Record<WeaponId, WeaponStats> = {
   ak47: {
     id: 'ak47',
@@ -67,13 +56,14 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     cameraShake: 0.05,
     reloadTime: 2.4,
     switchTime: 0.4,
-    fppOffset: mat4([0, 0, 0], [0, 0, 0], 1),
-    tppOffset: mat4([0, 0.13, 0.03], [3.1416, 0.3665, -1.5184], 0.2),
-    fireMarkers: [
-      { time: 0.02, event: 'flash' },
-      { time: 0.05, event: 'eject' },
-    ],
-    reloadMarkers: [{ time: 1.2, event: 'reloadInsert' }],
+    mount: {
+      length: 0.7,
+      grip: [-0.42, -0.02, 0],
+      muzzle: [0.5, 0.11, 0],
+      eject: [-0.1, 0.13, 0.03],
+      palm: [0, 0.08, 0.03],
+      rotation: [3.11, 0.1, -1.67],
+    },
   },
   pistol: {
     id: 'pistol',
@@ -88,13 +78,14 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     cameraShake: 0.04,
     reloadTime: 1.6,
     switchTime: 0.3,
-    fppOffset: mat4([0, 0, 0], [0, 0, 0], 1),
-    tppOffset: mat4([0, 0.02, -0.05], [0, -3.5081, 1.6232], 0.27),
-    fireMarkers: [
-      { time: 0.02, event: 'flash' },
-      { time: 0.06, event: 'eject' },
-    ],
-    reloadMarkers: [{ time: 0.9, event: 'reloadInsert' }],
+    mount: {
+      length: 0.21,
+      grip: [-0.32, 0, 0],
+      muzzle: [0.5, 0.22, 0],
+      eject: [0.1, 0.28, 0.05],
+      palm: [0, 0.08, 0.03],
+      rotation: [-2.94, 0.01, -1.65],
+    },
   },
   knife: {
     id: 'knife',
@@ -103,7 +94,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     magSize: 0,
     reserve: 0,
     // Cooldown between successive stabs in melee mode. Paired with the
-    // playOverlay() speed=1.8 multiplier in WeaponLogicSystem so the next
+    // playArmAction() speed=1.8 multiplier in WeaponLogicSystem so the next
     // stab triggers near the end of the previous one's outward motion.
     rpm: 150,
     damage: 60,
@@ -112,14 +103,13 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     cameraShake: 0.02,
     reloadTime: 0,
     switchTime: 0.3,
-    fppOffset: mat4([0, 0, 0], [0, 0, 0], 1),
-    tppOffset: mat4([0.04, 0.13, 0.06], [-0.1047, -0.5323, 1.213], 0.3),
-    fireMarkers: [],
-    reloadMarkers: [],
+    mount: {
+      length: 0.3,
+      grip: [-0.28, 0, 0],
+      muzzle: [0.5, 0, 0],
+      eject: [0, 0, 0],
+      palm: [0.01, 0.08, 0.03],
+      rotation: [-0.105, -0.532, 1.213],
+    },
   },
-}
-
-// Hot-reload weapon stats during development.
-if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
-  ;(import.meta as any).hot.accept()
 }

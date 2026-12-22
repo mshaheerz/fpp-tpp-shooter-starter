@@ -15,11 +15,19 @@ import {
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import { getCharacterDefinition } from '../character/characterRegistry'
+import { findBoneByAnySuffix } from '../character/rigHelpers'
+import { WEAPONS } from '../weapon/WeaponData'
+import { createWeaponModel, mountWeapon } from '../weapon/weaponModel'
+
+/** Resting angle of the soldier, turned a little toward the menu. */
+const REST_ANGLE = -0.45
+/** Radians turned per dragged pixel. */
+const DRAG_SPEED = 0.01
 
 /**
- * A small self-contained 3D viewer for the loadout menu. Renders the currently
- * selected character into its own canvas with a slow turntable rotation and the
- * idle animation playing, so picking a character shows the *actual* rig.
+ * A small self-contained 3D viewer for the main menu. Renders the currently
+ * selected character into its own canvas, standing idle with a rifle. Dragging
+ * turns the character.
  *
  * It owns a dedicated `WebGLRenderer` separate from the game renderer. The loop
  * only runs between `start()` and `stop()`, so it costs nothing during gameplay
@@ -32,7 +40,7 @@ export class CharacterPreview {
   private renderer: WebGLRenderer | null = null
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(32, 1, 0.1, 100)
-  /** Spins for the turntable effect; the model is parented here. */
+  /** Turned by dragging; the model is parented here. */
   private readonly turntable = new Group()
   private canvas: HTMLCanvasElement | null = null
 
@@ -49,16 +57,17 @@ export class CharacterPreview {
   private running = false
   private rafId = 0
   private lastTime = 0
+  private angle = REST_ANGLE
 
   constructor() {
     this.scene.background = null
     this.scene.add(this.turntable)
 
-    const hemi = new HemisphereLight(0xdfe8f5, 0x222018, 1.15)
+    const hemi = new HemisphereLight(0xe4eefc, 0x4a5262, 1.7)
     this.scene.add(hemi)
 
-    // Warm key light from front-left, cool rim from back-right for shape.
-    const key = new DirectionalLight(0xfff1d6, 2.1)
+    // Daylight from the front right, with a cool rim from behind for shape.
+    const key = new DirectionalLight(0xfff4e0, 2.8)
     key.position.set(2.5, 3.5, 3)
     this.scene.add(key)
     const rim = new DirectionalLight(0x8fb6ff, 1.4)
@@ -74,6 +83,11 @@ export class CharacterPreview {
     this.renderer.setClearColor(new Color(0x000000), 0)
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
     this.resize()
+
+    canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId))
+    canvas.addEventListener('pointermove', (event) => {
+      if (canvas.hasPointerCapture(event.pointerId)) this.angle += event.movementX * DRAG_SPEED
+    })
   }
 
   /** Match the renderer + camera to the canvas's CSS box. */
@@ -127,6 +141,10 @@ export class CharacterPreview {
     model.position.y = -bottomOf(model)
     this.turntable.add(model)
     this.current = model
+    this.angle = REST_ANGLE
+
+    const hand = findBoneByAnySuffix(model, ['RightHand'])
+    if (hand) void createWeaponModel('ak47').then((gun) => mountWeapon(gun, hand, WEAPONS.ak47.mount))
 
     const clip = assets.clips.get('idle') ?? assets.clips.values().next().value ?? null
     if (clip) {
@@ -138,7 +156,7 @@ export class CharacterPreview {
     this.frameCamera(model)
   }
 
-  /** Position the camera to centre the model's torso/head in view. */
+  /** Fit the model from the knees up, so it stands large in the menu. */
   private frameCamera(model: Object3D) {
     const box = new Box3().setFromObject(model)
     const size = new Vector3()
@@ -147,10 +165,9 @@ export class CharacterPreview {
     box.getCenter(center)
 
     const height = Math.max(0.5, size.y)
-    // Aim a touch above centre (toward chest/face), pull back to fit the height.
-    const target = new Vector3(center.x, center.y + height * 0.12, center.z)
+    const target = new Vector3(center.x, center.y + height * 0.17, center.z)
     const fovRad = (this.camera.fov * Math.PI) / 180
-    const dist = (height * 0.62) / Math.tan(fovRad / 2)
+    const dist = (height * 0.4) / Math.tan(fovRad / 2)
 
     this.camera.position.set(target.x, target.y, target.z + dist)
     this.camera.lookAt(target)
@@ -167,7 +184,7 @@ export class CharacterPreview {
       this.rafId = requestAnimationFrame(loop)
       const dt = this.lastTime ? Math.min(0.05, (t - this.lastTime) / 1000) : 0
       this.lastTime = t
-      this.turntable.rotation.y += dt * 0.6
+      this.turntable.rotation.y += (this.angle - this.turntable.rotation.y) * (1 - Math.exp(-10 * dt))
       this.mixer?.update(dt)
       this.renderer?.render(this.scene, this.camera)
     }

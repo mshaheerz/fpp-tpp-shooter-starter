@@ -1,12 +1,9 @@
-import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
-import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
+import { MathUtils, Object3D } from 'three'
+import { WEAPONS, type WeaponId, type WeaponMount } from '../weapon/WeaponData'
+import { mountWeapon } from '../weapon/weaponModel'
 import type { WeaponRenderer } from '../weapon/WeaponRenderer'
 
-const _pos = new Vector3()
-const _quat = new Quaternion()
-const _scl = new Vector3()
-const _e = new Euler(0, 0, 0, 'XYZ')
-
+/** Live editor for how the held weapon sits in the hand (`WeaponStats.mount`). */
 export class WeaponTransformDebugger {
   private root: HTMLDivElement
   private title: HTMLDivElement
@@ -47,24 +44,22 @@ export class WeaponTransformDebugger {
     this.title.style.cssText = 'margin-bottom:8px;color:#98a4b8'
     this.root.appendChild(this.title)
 
-    this.root.appendChild(this.createField('posX', 'Pos X', 0.01))
-    this.root.appendChild(this.createField('posY', 'Pos Y', 0.01))
-    this.root.appendChild(this.createField('posZ', 'Pos Z', 0.01))
+    this.root.appendChild(this.createField('palmX', 'Palm X (m)', 0.01))
+    this.root.appendChild(this.createField('palmY', 'Palm Y (m)', 0.01))
+    this.root.appendChild(this.createField('palmZ', 'Palm Z (m)', 0.01))
     this.root.appendChild(this.createField('rotX', 'Rot X (deg)', 0.5))
     this.root.appendChild(this.createField('rotY', 'Rot Y (deg)', 0.5))
     this.root.appendChild(this.createField('rotZ', 'Rot Z (deg)', 0.5))
-    this.root.appendChild(this.createField('scale', 'Scale', 0.01))
+    this.root.appendChild(this.createField('length', 'Length (m)', 0.01))
 
     const actions = document.createElement('div')
     actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px'
-    actions.appendChild(this.button('Read Object', () => this.pullFromObject()))
-    actions.appendChild(this.button('Reset From Code', () => this.resetFromWeaponData()))
-    actions.appendChild(this.button('Copy mat4', () => this.copyMat4Line()))
+    actions.appendChild(this.button('Reset', () => this.reset()))
+    actions.appendChild(this.button('Copy', () => this.copyOutput()))
     this.root.appendChild(actions)
 
     this.output = document.createElement('pre')
     this.output.style.cssText = 'margin-top:10px;padding:8px;background:#0a0d12;border-radius:6px;white-space:pre-wrap'
-    this.output.textContent = 'tppOffset: mat4([0, 0, 0], [0, 0, 0], 1),'
     this.root.appendChild(this.output)
 
     document.body.appendChild(this.root)
@@ -86,7 +81,7 @@ export class WeaponTransformDebugger {
       this.currentId = id
       this.currentObject = obj
       this.title.textContent = `Current: ${id ?? 'none'}`
-      this.pullFromObject()
+      this.reset()
     }
     requestAnimationFrame(this.updateLoop)
   }
@@ -108,7 +103,7 @@ export class WeaponTransformDebugger {
     input.step = String(step)
     input.style.cssText =
       'width:120px;background:#131a24;color:#e8edf2;border:1px solid #364054;border-radius:4px;padding:4px 6px'
-    input.addEventListener('input', () => this.applyToObject())
+    input.addEventListener('input', () => this.apply())
     this.inputs[key] = input
     row.appendChild(l)
     row.appendChild(input)
@@ -133,61 +128,44 @@ export class WeaponTransformDebugger {
     this.inputs[key].value = String(value)
   }
 
-  private applyToObject() {
-    const obj = this.currentObject
-    if (!obj) return
-    obj.position.set(this.num('posX'), this.num('posY'), this.num('posZ'))
-    _e.set(
-      MathUtils.degToRad(this.num('rotX')),
-      MathUtils.degToRad(this.num('rotY')),
-      MathUtils.degToRad(this.num('rotZ')),
-      'XYZ',
-    )
-    obj.quaternion.setFromEuler(_e)
-    const s = this.num('scale')
-    obj.scale.setScalar(s)
-    obj.updateMatrix()
-    this.updateOutput()
+  /** The current weapon's mount with the values from the panel. */
+  private editedMount(id: WeaponId): WeaponMount {
+    return {
+      ...WEAPONS[id].mount,
+      length: Math.max(0.01, this.num('length')),
+      palm: [this.num('palmX'), this.num('palmY'), this.num('palmZ')],
+      rotation: [
+        MathUtils.degToRad(this.num('rotX')),
+        MathUtils.degToRad(this.num('rotY')),
+        MathUtils.degToRad(this.num('rotZ')),
+      ],
+    }
   }
 
-  private pullFromObject() {
-    const obj = this.currentObject
-    if (!obj) return
-    _e.setFromQuaternion(obj.quaternion, 'XYZ')
-    this.setNum('posX', round(obj.position.x, 4))
-    this.setNum('posY', round(obj.position.y, 4))
-    this.setNum('posZ', round(obj.position.z, 4))
-    this.setNum('rotX', round(MathUtils.radToDeg(_e.x), 3))
-    this.setNum('rotY', round(MathUtils.radToDeg(_e.y), 3))
-    this.setNum('rotZ', round(MathUtils.radToDeg(_e.z), 3))
-    this.setNum('scale', round(obj.scale.x, 4))
-    this.updateOutput()
+  private apply() {
+    const hand = this.weapons.getHand()
+    if (!this.currentId || !this.currentObject || !hand) return
+    const mount = this.editedMount(this.currentId)
+    mountWeapon(this.currentObject, hand, mount)
+    const list = (values: readonly number[]) => `[${values.map((v) => round(v, 3)).join(', ')}]`
+    this.output.textContent = [
+      `length: ${round(mount.length, 3)},`,
+      `palm: ${list(mount.palm)},`,
+      `rotation: ${list(mount.rotation)},`,
+    ].join('\n')
   }
 
-  private resetFromWeaponData() {
-    const id = this.currentId
-    const obj = this.currentObject
-    if (!id || !obj) return
-    WEAPONS[id].tppOffset.decompose(_pos, _quat, _scl)
-    obj.position.copy(_pos)
-    obj.quaternion.copy(_quat)
-    obj.scale.copy(_scl)
-    obj.updateMatrix()
-    this.pullFromObject()
+  /** Load the values from WeaponData.ts into the panel. */
+  private reset() {
+    if (!this.currentId) return
+    const { length, palm, rotation } = WEAPONS[this.currentId].mount
+    this.setNum('length', length)
+    ;['palmX', 'palmY', 'palmZ'].forEach((key, i) => this.setNum(key, palm[i]))
+    ;['rotX', 'rotY', 'rotZ'].forEach((key, i) => this.setNum(key, round(MathUtils.radToDeg(rotation[i]), 2)))
+    this.apply()
   }
 
-  private updateOutput() {
-    const px = round(this.num('posX'), 4)
-    const py = round(this.num('posY'), 4)
-    const pz = round(this.num('posZ'), 4)
-    const rx = round(MathUtils.degToRad(this.num('rotX')), 4)
-    const ry = round(MathUtils.degToRad(this.num('rotY')), 4)
-    const rz = round(MathUtils.degToRad(this.num('rotZ')), 4)
-    const s = round(this.num('scale'), 4)
-    this.output.textContent = `tppOffset: mat4([${px}, ${py}, ${pz}], [${rx}, ${ry}, ${rz}], ${s}),`
-  }
-
-  private copyMat4Line() {
+  private copyOutput() {
     const text = this.output.textContent ?? ''
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(text)

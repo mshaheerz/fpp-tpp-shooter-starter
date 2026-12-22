@@ -3,17 +3,19 @@ import type { HitInfo } from '../PhysicsSystem'
 import type { Scene } from '../Scene'
 import type { Player } from '../Player'
 import type { DamageSystem } from '../ai/DamageSystem'
-import type { HUD } from '../HUD'
 import type AudioManager from '../audio/AudioManager'
 import type { WeaponStats } from '../weapon/WeaponData'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
 import type { ImpactParticle } from '../particle/ImpactParticle'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
-import { playSpatialWeaponSound, spawnMuzzleFlash } from './muzzleFx'
+import { spawnMuzzleFlash } from './muzzleFx'
 
 const _hitPoint = new Vector3()
 const _hitNormal = new Vector3()
 const _up = new Vector3(0, 1, 0)
+
+/** Milliseconds until a spent shell reaches the ground. */
+const SHELL_FALL_TIME = 480
 
 export interface WeaponHitHandlerDeps {
   damage: DamageSystem
@@ -23,8 +25,9 @@ export interface WeaponHitHandlerDeps {
   flashSprites: SpriteFxSystem | null
   smokeFx: GLSLParticleSystem
   impactFx: ImpactParticle
-  getHud: () => HUD
   audio: AudioManager
+  /** Fired when the player's gun goes off, so enemies can hear it. */
+  onGunshot: () => void
 }
 
 export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
@@ -78,14 +81,12 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       _hitPoint.set(hit.point.x, hit.point.y, hit.point.z)
       _hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z)
 
-      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team)) {
+      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player)) {
         spawnCombatantSmoke(_hitPoint, _hitNormal)
-        deps.getHud().flashHitMarker()
-        try {
-          deps.audio.play('hitmarker', { volume: 0.5 })
-        } catch {}
+        deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
         return
       }
+      deps.audio.play('wallHit', { position: _hitPoint, volume: 1.5 })
 
       deps.scene.applyBulletImpulse(hit.colliderHandle, _hitPoint, shotDir, stats.damage)
       const reaction = deps.scene.applyBulletHit(hit.colliderHandle, stats.damage)
@@ -104,12 +105,9 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
     },
 
     onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats) {
-      try {
-        const id = stats?.id ?? 'ak47'
-        playSpatialWeaponSound(deps.audio, id, muzzle, 0.9, 0.06)
-      } catch (e) {
-        console.warn('[audio] play failed', e)
-      }
+      if (stats && stats.id !== 'knife') deps.audio.play(stats.id, { echo: 0.35 })
+      setTimeout(() => deps.audio.play('shell'), SHELL_FALL_TIME)
+      deps.onGunshot()
 
       spawnMuzzleFlash(deps.flashSprites, muzzle, shotDir, {
         count: 1,

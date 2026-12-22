@@ -1,8 +1,10 @@
 import type { CameraRig } from '../Camera'
-import type { HUD } from '../HUD'
+import type { HUD, HUDFrame } from '../HUD'
 import type { Player } from '../Player'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
-import type { TdmMatch } from '../modes/TdmMatch'
+import type { TdmState } from '../modes/TdmMatch'
+import { settings } from '../settings'
+import { WEAPONS } from '../weapon/WeaponData'
 
 export interface HudStateDeps {
   hud: HUD
@@ -11,44 +13,68 @@ export interface HudStateDeps {
   player: Player
 }
 
-export function buildHudCopy(match: TdmMatch | null, player: Player) {
-  let banner: string | undefined
-  let subtitle: string | undefined
-  let scoreboard: string | undefined
-
-  if (match) {
-    const state = match.state
-    scoreboard = `Round ${state.round}   You ${state.playerRoundWins} – ${state.botRoundWins} Bots   Enemies ${state.botsAlive}/${state.botsTotal}`
-    if (state.phase === 'countdown') {
-      banner = 'Get Ready'
-      subtitle = `Round ${state.round} starts in ${Math.ceil(state.timer)}`
-    } else if (state.banner && state.phase !== 'active') {
-      banner = state.banner
-      subtitle = `You ${state.playerRoundWins} – ${state.botRoundWins} Bots`
-    } else if (!player.alive) {
-      banner = 'You are down'
-    }
-  }
-
-  return { banner, subtitle, scoreboard }
+export interface SessionInfo {
+  /** Set in team deathmatch. */
+  match: TdmState | null
+  kills: number
+  /** Set while the player is dead. */
+  death: { cause: string; time: number } | null
+  /** Seconds until the player is back, in free roam. */
+  respawnIn: number
 }
 
-export function drawHudFrame(deps: HudStateDeps, fps: number, match: TdmMatch | null, dt: number) {
-  const { banner, subtitle, scoreboard } = buildHudCopy(match, deps.player)
-  deps.hud.draw(
+const WEAPON_SLOTS = [
+  { ...WEAPONS.ak47, key: '1' },
+  { ...WEAPONS.pistol, key: '2' },
+  { ...WEAPONS.knife, key: '3' },
+]
+
+function pickBanner(match: TdmState): HUDFrame['banner'] {
+  const score = `You ${match.playerRoundWins}, bots ${match.botRoundWins}`
+  switch (match.phase) {
+    case 'countdown':
+      return {
+        title: `Round ${match.round}`,
+        detail: `Starts in ${Math.max(1, Math.ceil(match.timer))}. First to ${match.roundsToWin} wins`,
+        tone: 'neutral',
+      }
+    case 'active':
+      return undefined
+    default:
+      return { title: match.banner, detail: score, tone: /lost/.test(match.banner) ? 'bad' : 'good' }
+  }
+}
+
+export function drawHudFrame({ hud, cam, logic, player }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
+  const { match, death } = session
+  const ammo = logic.ammo[logic.current]
+  hud.draw(
     {
-      mode: deps.cam.mode,
-      weaponName: deps.logic.stats.name,
-      ammoMag: deps.logic.ammo[deps.logic.current].mag,
-      ammoReserve: deps.logic.ammo[deps.logic.current].reserve,
-      reloading: deps.logic.state === 'Reloading',
-      fps,
-      ads: deps.cam.adsFactor,
-      health: deps.player.hp,
-      maxHealth: deps.player.maxHp,
-      banner,
-      subtitle,
-      scoreboard,
+      mode: cam.mode,
+      weapons: WEAPON_SLOTS,
+      current: logic.current,
+      ammoMag: ammo.mag,
+      ammoReserve: ammo.reserve,
+      magSize: logic.stats.magSize,
+      reload: logic.reloadProgress,
+      fps: settings.showFps ? fps : null,
+      ads: cam.adsFactor,
+      speed: Math.hypot(player.velocity.x, player.velocity.z),
+      yaw: cam.yaw,
+      health: player.hp,
+      maxHealth: player.maxHp,
+      kills: match ? undefined : session.kills,
+      score: match
+        ? {
+            round: match.round,
+            you: match.playerRoundWins,
+            bots: match.botRoundWins,
+            botsAlive: match.botsAlive,
+            botsTotal: match.botsTotal,
+          }
+        : undefined,
+      banner: match ? pickBanner(match) : undefined,
+      death: death ? { ...death, respawnIn: match ? undefined : session.respawnIn } : undefined,
     },
     dt,
   )

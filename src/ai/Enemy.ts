@@ -4,60 +4,107 @@ import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterRig, CharacterPool } from './CharacterPool'
 import type { Combatant, Team } from './DamageSystem'
 import type { NavGrid } from './NavGrid'
-import { dlog } from '../debug/log'
-import { wrapAngle } from '../common/math'
+import { StepTracker } from '../audio/StepTracker'
+import { pickGroundMove, type GroundMove } from '../character/groundMove'
+import { LEG_YAW_LERP_RATE } from '../character/locomotionConstants'
+import { clamp, lerp, wrapAngle } from '../common/math'
+import { FALL_OUT_Y, RUN_SPEED } from '../player/movementConstants'
 import { attachEnemyGun } from './EnemyWeapon'
 import {
-  ENEMY_RADIUS,
-  ENEMY_HALF_HEIGHT,
-  ENEMY_FULL_HALF,
-  ENEMY_MAX_HP,
-  VISION_RANGE,
-  ATTACK_RANGE,
-  STANDOFF_RANGE,
-  FIRE_INTERVAL,
-  BURST_LEN,
-  BURST_PAUSE,
+  ACCELERATION,
   AIM_ERROR_BASE,
   AIM_ERROR_SETTLED,
   AIM_SETTLE_TIME,
-  ENEMY_DAMAGE,
-  PATROL_SPEED,
+  ATTACK_RANGE,
+  BACK_OFF_RANGE,
+  BURST_MAX,
+  BURST_MIN,
+  BURST_PAUSE_MAX,
+  BURST_PAUSE_MIN,
   CHASE_SPEED,
+  CLOSE_SENSE_RANGE,
+  CORPSE_TIME,
+  DODGE_ACCURACY,
+  ENEMY_DAMAGE,
+  ENEMY_FULL_HALF,
+  ENEMY_HALF_HEIGHT,
+  ENEMY_MAX_HP,
+  ENEMY_RADIUS,
+  ENGAGE_RANGE,
+  FIRE_INTERVAL,
+  GIVE_UP_TIME,
+  LOOK_INTERVAL,
+  NOTICE_TIME_FAR,
+  NOTICE_TIME_NEAR,
+  PATROL_SPEED,
+  PERSONAL_SPACE,
   REPATH_INTERVAL,
-  DAMAGE_AGGRO_DURATION,
+  RUN_ACCURACY,
+  SEARCH_SPEED,
+  STRAFE_SPEED,
+  VISION_HALF_ANGLE,
+  VISION_RANGE,
   distXZ,
 } from './enemyConstants'
 
-export type EnemyAiState = 'patrol' | 'chase' | 'dead'
-type AnimState = 'idle' | 'walk' | 'run' | 'attackAnim'
+/**
+ * - patrol: walk between points, stopping to look around
+ * - search: go to where the player was last seen or heard, and look nearby
+ * - combat: the player has been spotted
+ */
+export type EnemyAiState = 'patrol' | 'search' | 'combat' | 'dead'
+
+/** Things the rest of the game reacts to with sound and effects. */
+export interface EnemyEvents {
+  onFire: (muzzle: Vector3, dir: Vector3, hit: boolean) => void
+  onStep: (position: Vector3, speed: number) => void
+  onDeath: (enemy: Enemy) => void
+}
 
 export interface EnemyContext {
   nav: NavGrid
   target: Combatant
   targetPos: Vector3
+  /** How fast the target moves (m/s); a moving target is harder to hit. */
+  targetSpeed: number
   dealDamage: (dmg: number) => void
-  onFire: (muzzle: Vector3, dir: Vector3) => void
+  events: EnemyEvents
+  /** Called when this enemy spots the player, to warn others. */
+  callOut: (enemy: Enemy, seenAt: Vector3) => void
 }
 
-const _v = new Vector3()
+const _toTarget = new Vector3()
+const _eye = new Vector3()
 const _muzzle = new Vector3()
-const _tEye = new Vector3()
 const _aimDir = new Vector3()
-const _patrol = new Vector3()
-const _rayFrom = new Vector3()
-const _rayTo = new Vector3()
-const _rayDir = new Vector3()
+const _point = new Vector3()
+
+/** Distance (m) at which a path point counts as reached. */
+const ARRIVE_DISTANCE = 0.35
+/** Aim points above the target's centre: chest, then head. */
+const SIGHT_HEIGHTS = [0.25, 0.65]
+/** Seconds the gun stays raised after a shot, so bursts don't lower it. */
+const FIRE_POSE_TIME = FIRE_INTERVAL + 0.15
+const FLINCH_TIME = 0.35
+const FLINCH_ANGLE = 0.4
+/** Seconds between checks that a moving enemy is getting somewhere. */
+const STUCK_CHECK_TIME = 1
+
+const NAMES = ['Ash', 'Cole', 'Dax', 'Finn', 'Gray', 'Hugo', 'Ivo', 'Jett', 'Knox', 'Lars', 'Mace', 'Nico']
+
+const randomBetween = (min: number, max: number) => min + Math.random() * (max - min)
 
 let _enemySeq = 0
 
-/** Simple enemy AI — distance-based. Shoots while running when in range. */
 export class Enemy implements Combatant {
   readonly id: string
+  readonly name: string
   team: Team
   maxHp = ENEMY_MAX_HP
   hp = ENEMY_MAX_HP
   alive = true
+  /** Patrol toward the player instead of guarding a territory. */
+  hunting = false
 
   readonly body: RAPIER.RigidBody
   private readonly collider: RAPIER.Collider
@@ -65,28 +112,56 @@ export class Enemy implements Combatant {
   readonly muzzle: Object3D
 
   readonly position = new Vector3()
-  private yaw = 0
+  private readonly previousPosition = new Vector3()
+  /** Horizontal velocity the enemy wants, and the smoothed one it has. */
+  private readonly wishVelocity = new Vector3()
+  private readonly velocity = new Vector3()
+  /** Direction the body faces. */
+  private yaw = Math.random() * Math.PI * 2
+  private previousYaw = this.yaw
+  /** How far the head and chest are turned from `yaw`. */
+  private lookYaw = 0
+  private lookPitch = 0
+  private legYaw = 0
+  private move: GroundMove = { state: 'idle', speed: 0, legYaw: 0 }
+  private readonly steps = new StepTracker()
+
   aiState: EnemyAiState = 'patrol'
-  private animState: AnimState = 'idle'
   private deadTimer = 0
 
   private path: Vector3[] = []
   private pathIndex = 0
   private repathTimer = 0
+  private stuckTimer = 0
+  private readonly stuckFrom = new Vector3()
+  /** Seconds left standing and looking around. */
+  private pauseTimer = randomBetween(0, 2)
+  private pauseClock = 0
+
+  private seesTarget = false
+  private lookTimer = Math.random() * LOOK_INTERVAL
+  /** 0 is unaware; at 1 the enemy has recognised the player. */
+  private awareness = 0
+  private unseenTime = 0
+  private readonly lastSeen = new Vector3()
+  /** Spots still to check while searching. */
+  private searchesLeft = 0
 
   private alertTimer = 0
   private fireCooldown = 0
-  private burstShotsLeft = BURST_LEN
-  private firedThisTick = false
-  private aggroTimer = 0
-  // Keeps the looping firing overlay alive for a short window past the last shot
-  // so rapid bursts don't restart it every shot (which caused locomotion flicker).
-  private fireHoldTimer = 0
-  private firingOverlayOn = false
+  private burstShotsLeft = BURST_MIN
+  private firePoseTimer = 0
+  private flinchTimer = 0
+  private flinchSide = 1
+  private strafeTimer = 0
+  private strafeDir = 0
 
-  private territoryCenter = new Vector3()
+  private readonly territoryCenter = new Vector3()
   private territoryRadius = 0
+  private route: Vector3[] = []
+  private routeIndex = 0
 
+  /** Fired once when this enemy dies, whatever the cause. */
   onDeath?: (e: Enemy) => void
 
   constructor(
@@ -95,6 +170,7 @@ export class Enemy implements Combatant {
     spawn: Vector3,
     team: Team = 'red',
   ) {
+    this.name = NAMES[_enemySeq % NAMES.length]
     this.id = `enemy_${_enemySeq++}`
     this.team = team
 
@@ -106,6 +182,7 @@ export class Enemy implements Combatant {
     this.body = created.body
     this.collider = created.collider
     this.position.copy(spawn)
+    this.previousPosition.copy(spawn)
 
     this.rig = pool.spawnRig()
     this.muzzle = attachEnemyGun(this.rig.rightHand)
@@ -117,23 +194,25 @@ export class Enemy implements Combatant {
     this.territoryRadius = Math.max(0, radius)
   }
 
+  /** Walk these points in a loop instead of wandering around the territory. */
+  setPatrolRoute(points: Vector3[]) {
+    this.route = points
+    // Enemies that share a route start at different points on it.
+    this.routeIndex = Math.floor(Math.random() * points.length)
+  }
+
   get colliderHandle(): number { return this.collider.handle }
   getPosition(out: Vector3): Vector3 { return out.copy(this.position) }
 
-  getEyePosition(out: Vector3): Vector3 {
-    return out.copy(this.position).setY(this.position.y + ENEMY_HALF_HEIGHT)
-  }
+  // ── Damage ────────────────────────────────────────────────────────────────
 
-  getMuzzleWorld(out = _muzzle): Vector3 {
-    return this.muzzle.getWorldPosition(out)
-  }
-
-  takeDamage(amount: number, _fromTeam: Team): boolean {
+  takeDamage(amount: number, _fromTeam: Team, source?: Combatant): boolean {
     if (!this.alive || amount <= 0) return false
     this.hp = Math.max(0, this.hp - amount)
     if (this.hp <= 0) { this.die(); return true }
-    this.aggroTimer = DAMAGE_AGGRO_DURATION
-    if (this.aiState === 'patrol') { this.aiState = 'chase'; this.repathTimer = 0 }
+    this.flinchTimer = FLINCH_TIME
+    this.flinchSide = Math.random() < 0.5 ? -1 : 1
+    if (source) this.engage(source.getPosition(_point))
     return false
   }
 
@@ -142,243 +221,441 @@ export class Enemy implements Combatant {
     this.alive = false
     this.aiState = 'dead'
     this.deadTimer = 0
+    this.wishVelocity.set(0, 0, 0)
+    this.velocity.set(0, 0, 0)
     try {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
       this.collider.setEnabled(false)
     } catch {}
-    const a = this.rig.animator
-    // Drop any active firing loop so it doesn't fight the death clip.
-    if (this.firingOverlayOn) { a.stopOverlay('firing_rifle'); this.firingOverlayOn = false }
-    this.fireHoldTimer = 0
-    const deathClip = ['death', 'dying', 'falling_to_landing'].find((n) => a.hasClip(n))
-    if (deathClip) a.playDeath(deathClip)
+    this.rig.animator.playDeath('death')
     this.onDeath?.(this)
   }
 
-  faceYaw(targetYaw: number, dt: number, rate = 10) {
-    this.yaw += wrapAngle(targetYaw - this.yaw) * Math.min(1, rate * dt)
+  // ── Alerts ────────────────────────────────────────────────────────────────
+
+  /** Go and check a position, e.g. after hearing a shot. */
+  investigate(point: Vector3) {
+    if (this.aiState !== 'patrol' && this.aiState !== 'search') return
+    this.aiState = 'search'
+    this.lastSeen.copy(point)
+    this.searchesLeft = 3
+    this.pauseTimer = 0
+    this.path = []
   }
 
-  private facePoint(point: Vector3, dt: number, rate = 12) {
-    this.faceYaw(Math.atan2(point.x - this.position.x, point.z - this.position.z), dt, rate)
+  private engage(seenAt: Vector3) {
+    this.lastSeen.copy(seenAt)
+    this.unseenTime = 0
+    this.awareness = 1
+    if (this.aiState === 'combat') return
+    this.aiState = 'combat'
+    this.repathTimer = 0
+    this.pauseTimer = 0
+    this.path = []
+    this.alertTimer = 0
   }
 
-  moveToward(target: Vector3, speed: number) {
-    const v = this.body.linvel()
-    _v.set(target.x - this.position.x, 0, target.z - this.position.z)
-    const dist = _v.length()
-    if (dist > 0.001) { _v.multiplyScalar(speed / dist); this.yaw = Math.atan2(_v.x, _v.z) }
-    else { _v.set(0, 0, 0) }
-    this.body.setLinvel({ x: _v.x, y: v.y, z: _v.z }, true)
+  private returnToPatrol() {
+    this.aiState = 'patrol'
+    this.awareness = 0
+    this.path = []
+    this.pauseTimer = randomBetween(1, 2.5)
+    this.pauseClock = 0
   }
 
-  halt() {
-    const v = this.body.linvel()
-    this.body.setLinvel({ x: 0, y: v.y, z: 0 }, true)
+  // ── Senses ────────────────────────────────────────────────────────────────
+
+  private sense(ctx: EnemyContext, dt: number) {
+    if (!ctx.target.alive) {
+      this.seesTarget = false
+      if (this.aiState !== 'patrol') this.returnToPatrol()
+      return
+    }
+
+    this.lookTimer -= dt
+    if (this.lookTimer <= 0) {
+      this.lookTimer = LOOK_INTERVAL
+      this.seesTarget = this.canSee(ctx.targetPos)
+    }
+
+    if (!this.seesTarget) {
+      this.awareness = Math.max(0, this.awareness - dt * 0.4)
+      this.unseenTime += dt
+      this.alertTimer = Math.max(0, this.alertTimer - dt)
+      return
+    }
+
+    const distance = distXZ(this.position, ctx.targetPos)
+    this.awareness += dt / lerp(NOTICE_TIME_NEAR, NOTICE_TIME_FAR, Math.min(1, distance / VISION_RANGE))
+    if (this.awareness < 1) return
+    const spotted = this.aiState !== 'combat'
+    this.engage(ctx.targetPos)
+    this.alertTimer += dt
+    if (spotted) ctx.callOut(this, ctx.targetPos)
   }
 
-  setPathTo(nav: NavGrid, dest: Vector3): boolean {
-    const route = nav.findPath(this.position, dest)
-    this.path = route ?? []
+  private canSee(target: Vector3): boolean {
+    _toTarget.subVectors(target, this.position)
+    const distance = Math.hypot(_toTarget.x, _toTarget.z)
+    if (distance > VISION_RANGE) return false
+    if (distance > CLOSE_SENSE_RANGE && this.aiState !== 'combat') {
+      const offCentre = wrapAngle(Math.atan2(_toTarget.x, _toTarget.z) - this.yaw - this.lookYaw)
+      if (Math.abs(offCentre) > VISION_HALF_ANGLE) return false
+    }
+    _eye.copy(this.position)
+    _eye.y += ENEMY_HALF_HEIGHT
+    return SIGHT_HEIGHTS.some((height) => this.isLineClear(_eye, _point.copy(target).setY(target.y + height)))
+  }
+
+  /** True when nothing stands between `from` and the target's body around `to`. */
+  private isLineClear(from: Vector3, to: Vector3): boolean {
+    _aimDir.subVectors(to, from)
+    const distance = _aimDir.length()
+    _aimDir.normalize()
+    const hit = this.physics.raycast(from, _aimDir, distance, this.body)
+    return !hit || hit.toi > distance - 0.5
+  }
+
+  // ── Decisions ─────────────────────────────────────────────────────────────
+
+  think(ctx: EnemyContext, dt: number) {
+    if (!this.alive) return
+    this.fireCooldown -= dt
+    this.firePoseTimer -= dt
+    this.sense(ctx, dt)
+
+    this.wishVelocity.set(0, 0, 0)
+    if (this.aiState === 'combat') this.fight(ctx, dt)
+    else if (this.pauseTimer > 0) this.lookAround(dt)
+    else if (this.aiState === 'search') this.search(ctx.nav, dt)
+    else this.patrol(ctx, dt)
+
+    this.checkStuck(dt)
+    if (this.steps.update(Math.hypot(this.velocity.x, this.velocity.z), true, dt)) {
+      ctx.events.onStep(this.position, Math.hypot(this.velocity.x, this.velocity.z))
+    }
+  }
+
+  /** Stop and calm down, e.g. between rounds. */
+  standDown(dt: number) {
+    if (!this.alive) return
+    this.wishVelocity.set(0, 0, 0)
+    this.firePoseTimer = 0
+    if (this.aiState !== 'patrol') this.returnToPatrol()
+    this.easeLook(0, 0, dt)
+  }
+
+  /** Step away from a teammate standing too close. */
+  keepApart(other: Enemy) {
+    const distance = distXZ(this.position, other.position)
+    if (!this.alive || !other.alive || distance > PERSONAL_SPACE) return
+    _point.subVectors(this.position, other.position).setY(0)
+    if (distance > 0.01) this.wishVelocity.addScaledVector(_point, (PERSONAL_SPACE / distance - 1) * 1.2)
+  }
+
+  private lookAround(dt: number) {
+    this.pauseTimer -= dt
+    this.pauseClock += dt
+    // Sweep to one side, then the other, holding briefly at each end.
+    const sweep = clamp(Math.sin(this.pauseClock * 1.5) * 1.5, -1, 1)
+    this.easeLook(sweep * 0.9, 0, dt, 3)
+  }
+
+  private patrol(ctx: EnemyContext, dt: number) {
+    if (this.pathIndex >= this.path.length) {
+      const destination = this.pickPatrolDestination(ctx)
+      if (!destination || !this.setPathTo(ctx.nav, destination)) {
+        this.pauseTimer = 1
+        return
+      }
+    }
+    // Hunters far from the player jog to catch up.
+    const hurrying = this.hunting && distXZ(this.position, ctx.targetPos) > 25
+    if (this.followPath(hurrying ? SEARCH_SPEED : PATROL_SPEED, dt)) return
+    this.pauseTimer = this.hunting ? randomBetween(0.5, 1.5) : randomBetween(1.5, 4)
+    this.pauseClock = 0
+  }
+
+  private pickPatrolDestination({ nav, targetPos }: EnemyContext): Vector3 | null {
+    if (this.route.length > 0) {
+      this.routeIndex = (this.routeIndex + 1) % this.route.length
+      return this.route[this.routeIndex]
+    }
+    const center = this.hunting ? targetPos : this.territoryCenter
+    const radius = this.hunting ? 14 : this.territoryRadius
+    if (radius <= 0) return nav.randomWalkable()
+    // A few tries for a point far enough away to be worth the walk.
+    let best: Vector3 | null = null
+    for (let i = 0; i < 5; i++) {
+      const point = pointNear(nav, center, radius)
+      if (!point) continue
+      if (!best || distXZ(point, this.position) > distXZ(best, this.position)) best = point
+      if (distXZ(best, this.position) > radius * 0.6) break
+    }
+    return best ?? nav.randomWalkable()
+  }
+
+  /** Run to the last known position, then check a couple of spots around it. */
+  private search(nav: NavGrid, dt: number) {
+    if (this.pathIndex >= this.path.length) {
+      if (this.searchesLeft <= 0) {
+        this.returnToPatrol()
+        return
+      }
+      const first = this.searchesLeft === 3
+      this.searchesLeft--
+      const spot = first ? this.lastSeen : pointNear(nav, this.lastSeen, 7)
+      if (!spot || !this.setPathTo(nav, spot)) return
+    }
+    if (this.followPath(SEARCH_SPEED, dt)) return
+    this.pauseTimer = randomBetween(1.2, 2.2)
+    this.pauseClock = 0
+  }
+
+  private fight(ctx: EnemyContext, dt: number) {
+    if (!this.seesTarget) {
+      this.pursue(ctx, dt)
+      return
+    }
+
+    const distance = distXZ(this.position, ctx.targetPos)
+    const toTarget = Math.atan2(ctx.targetPos.x - this.position.x, ctx.targetPos.z - this.position.z)
+    if (distance > ENGAGE_RANGE) {
+      this.chaseTo(ctx.nav, ctx.targetPos, dt)
+      // Only aim while running if the way there roughly faces the player.
+      const moving = this.wishVelocity.lengthSq() > 0
+      const heading = moving ? Math.atan2(this.wishVelocity.x, this.wishVelocity.z) : toTarget
+      const facesTarget = distance <= ATTACK_RANGE && Math.abs(wrapAngle(heading - toTarget)) < 1.9
+      this.turnTo(facesTarget ? toTarget : heading, dt, 9)
+      if (!facesTarget) {
+        this.easeLook(0, 0, dt)
+        return
+      }
+    } else {
+      this.path = []
+      this.pathIndex = 0
+      this.circle(ctx.nav, toTarget, distance, dt)
+      this.turnTo(toTarget, dt, 12)
+    }
+
+    const drop = this.position.y + ENEMY_HALF_HEIGHT * 0.6 - (ctx.targetPos.y + SIGHT_HEIGHTS[0])
+    this.easeLook(0, -Math.atan2(drop, Math.max(1, distance)), dt, 10)
+    // Don't shoot sideways while still turning.
+    if (distance <= ATTACK_RANGE && Math.abs(wrapAngle(toTarget - this.yaw)) < 0.35) this.tryFire(ctx, distance)
+  }
+
+  /** The player went out of sight: follow, and search if they stay hidden. */
+  private pursue(ctx: EnemyContext, dt: number) {
+    // For a moment it's obvious which way they went.
+    if (this.unseenTime < 1) this.lastSeen.copy(ctx.targetPos)
+    this.chaseTo(ctx.nav, this.lastSeen, dt)
+    this.easeLook(0, 0, dt)
+    if (this.wishVelocity.lengthSq() > 0) this.faceMovement(dt)
+    const arrived = distXZ(this.position, this.lastSeen) < 1.2
+    if ((arrived && this.unseenTime > 1.2) || this.unseenTime > GIVE_UP_TIME) {
+      this.aiState = 'patrol'
+      this.investigate(this.lastSeen)
+    }
+  }
+
+  /** Sidestep around the player at close range, with short stops to shoot. */
+  private circle(nav: NavGrid, toTarget: number, distance: number, dt: number) {
+    this.strafeTimer -= dt
+    if (this.strafeTimer <= 0) {
+      const moving = this.strafeDir !== 0
+      this.strafeDir = moving && Math.random() < 0.6 ? 0 : Math.random() < 0.5 ? -1 : 1
+      this.strafeTimer = this.strafeDir === 0 ? randomBetween(0.4, 1) : randomBetween(0.8, 1.8)
+    }
+    const back = distance < BACK_OFF_RANGE ? 1 : 0
+    const sin = Math.sin(toTarget)
+    const cos = Math.cos(toTarget)
+    this.wishVelocity.set(cos * this.strafeDir - sin * back, 0, -sin * this.strafeDir - cos * back)
+    if (this.wishVelocity.lengthSq() === 0) return
+    this.wishVelocity.setLength(STRAFE_SPEED)
+
+    const { c, r } = nav.worldToCell(_point.copy(this.position).addScaledVector(this.wishVelocity, 0.6))
+    if (nav.isWalkable(c, r)) return
+    this.wishVelocity.set(0, 0, 0)
+    this.strafeDir *= -1
+  }
+
+  // ── Movement ──────────────────────────────────────────────────────────────
+
+  private setPathTo(nav: NavGrid, destination: Vector3): boolean {
+    this.path = nav.findPath(this.position, destination) ?? []
     this.pathIndex = 0
     return this.path.length > 0
   }
 
-  followPath(speed: number): boolean {
-    if (this.pathIndex >= this.path.length) { this.halt(); return false }
-    const node = this.path[this.pathIndex]
-    const dx = node.x - this.position.x, dz = node.z - this.position.z
-    if (dx * dx + dz * dz < 0.35 * 0.35) {
-      this.pathIndex++
-      if (this.pathIndex >= this.path.length) { this.halt(); return false }
-    }
-    this.moveToward(this.path[this.pathIndex], speed)
+  /** Walk along the path facing forward; false once it ends. */
+  private followPath(speed: number, dt: number): boolean {
+    if (!this.steerAlongPath(speed)) return false
+    this.easeLook(0, 0, dt)
+    this.faceMovement(dt)
     return true
   }
 
-  private chaseTo(nav: NavGrid, dest: Vector3, speed: number, dt: number) {
+  private chaseTo(nav: NavGrid, destination: Vector3, dt: number) {
     this.repathTimer -= dt
-    if (this.repathTimer <= 0) { this.setPathTo(nav, dest); this.repathTimer = REPATH_INTERVAL }
-    this.followPath(speed)
+    if (this.repathTimer <= 0) {
+      this.setPathTo(nav, destination)
+      this.repathTimer = REPATH_INTERVAL
+    }
+    this.steerAlongPath(CHASE_SPEED)
   }
 
-  patrol(nav: NavGrid, dt: number) {
-    if (this.aiState === 'dead') return
-    this.repathTimer -= dt
-    const travelling = this.followPath(PATROL_SPEED)
-    if (!travelling || this.repathTimer <= 0) {
-      const dest = this.pickPatrolDest(nav)
-      if (dest) this.setPathTo(nav, dest)
-      this.repathTimer = 4 + Math.random() * 3
+  private steerAlongPath(speed: number): boolean {
+    while (this.pathIndex < this.path.length && distXZ(this.path[this.pathIndex], this.position) < ARRIVE_DISTANCE) {
+      this.pathIndex++
     }
+    if (this.pathIndex >= this.path.length) return false
+    this.wishVelocity.subVectors(this.path[this.pathIndex], this.position).setY(0).setLength(speed)
+    return true
   }
 
-  private pickPatrolDest(nav: NavGrid): Vector3 | null {
-    if (this.territoryRadius <= 0) return nav.randomWalkable()
-    const angle = Math.random() * Math.PI * 2
-    const r = Math.sqrt(Math.random()) * this.territoryRadius
-    _patrol.set(this.territoryCenter.x + Math.cos(angle) * r, this.territoryCenter.y, this.territoryCenter.z + Math.sin(angle) * r)
-    return nav.nearestWalkable(_patrol, 6) ?? nav.randomWalkable()
+  /** Turn toward the walking direction, slowing down or stopping for sharp corners. */
+  private faceMovement(dt: number) {
+    const heading = Math.atan2(this.wishVelocity.x, this.wishVelocity.z)
+    this.turnTo(heading, dt, 4)
+    const off = Math.abs(wrapAngle(heading - this.yaw))
+    this.wishVelocity.multiplyScalar(1 - clamp((off - 0.4) / 0.6, 0, 1))
   }
 
-  // ── Main AI tick ──────────────────────────────────────────────────────────
-
-  think(ctx: EnemyContext, dt: number) {
-    if (this.aiState === 'dead') return
-    this.firedThisTick = false
-    if (this.fireCooldown > 0) this.fireCooldown -= dt
-    if (this.aggroTimer > 0) this.aggroTimer -= dt
-    if (this.fireHoldTimer > 0) this.fireHoldTimer -= dt
-
-    const dist = distXZ(this.position, ctx.targetPos)
-    const playerAlive = ctx.target.alive
-
-    if (playerAlive && dist <= VISION_RANGE) this.alertTimer += dt
-    else this.alertTimer = Math.max(0, this.alertTimer - dt)
-
-    const inTerritory = this.territoryRadius > 0 && distXZ(ctx.targetPos, this.territoryCenter) <= this.territoryRadius
-    const attracted = playerAlive && (this.aggroTimer > 0 || inTerritory)
-
-    // State transitions
-    if (this.aiState === 'patrol') {
-      if ((playerAlive && dist <= VISION_RANGE) || attracted) { this.aiState = 'chase'; this.repathTimer = 0 }
-    } else if (this.aiState === 'chase') {
-      if (!playerAlive || (dist > VISION_RANGE && !attracted)) this.aiState = 'patrol'
-    }
-
-    // Behavior — single chase state handles everything: patrol → chase → shoot
-    switch (this.aiState) {
-      case 'patrol':
-        this.patrol(ctx.nav, dt)
-        this.applyAnimState(this.pathIndex < this.path.length ? 'walk' : 'idle')
-        break
-      case 'chase': {
-        this.facePoint(ctx.targetPos, dt)
-        if (dist <= ATTACK_RANGE) {
-          this.tryFire(ctx, dist) // Shoot while running (like YAZH)
-        }
-        if (dist <= STANDOFF_RANGE) {
-          this.path = []
-          this.halt()
-          this.applyAnimState('attackAnim')
-        } else {
-          this.chaseTo(ctx.nav, ctx.targetPos, CHASE_SPEED, dt)
-          this.applyAnimState('run')
-        }
-        break
-      }
-    }
-
-    // Start/stop the looping firing overlay based on whether we're shooting.
-    this.syncFiringOverlay()
+  private turnTo(targetYaw: number, dt: number, rate: number) {
+    const turn = wrapAngle(targetYaw - this.yaw) * (1 - Math.exp(-rate * dt))
+    this.yaw += clamp(turn, -rate * dt, rate * dt)
   }
 
-  private applyAnimState(wanted: AnimState) {
-    if (wanted === this.animState) return
-    this.animState = wanted
-    const a = this.rig.animator
-    switch (wanted) {
-      case 'idle': a.setLocomotion('idle'); break
-      case 'walk': a.setLocomotion('walk'); break
-      case 'run': a.setLocomotion('run'); break
-      case 'attackAnim': a.setLocomotion('idle'); break
-    }
+  private easeLook(yaw: number, pitch: number, dt: number, rate = 5) {
+    const t = 1 - Math.exp(-rate * dt)
+    this.lookYaw += (yaw - this.lookYaw) * t
+    this.lookPitch += (pitch - this.lookPitch) * t
   }
 
-  /**
-   * Drive the firing overlay as a single LOOPING action that lives for as long
-   * as the enemy is actively shooting (fireHoldTimer > 0), then stops. Starting
-   * one short one-shot overlay per shot (every FIRE_INTERVAL) made locomotion
-   * weight oscillate 0↔1, which read as a flicker while the enemy ran in. A
-   * loop fades locomotion out once and back once, so the transition is smooth.
-   */
-  private syncFiringOverlay() {
-    const a = this.rig.animator
-    if (!a.hasClip('firing_rifle')) return
-    const shouldFire = this.fireHoldTimer > 0
-    if (shouldFire && !this.firingOverlayOn) {
-      a.playOverlay('firing_rifle', true, 1.4) // loop=true: held while firing
-      this.firingOverlayOn = true
-    } else if (!shouldFire && this.firingOverlayOn) {
-      a.stopOverlay('firing_rifle')
-      this.firingOverlayOn = false
+  /** Pick another way when walking against something. */
+  private checkStuck(dt: number) {
+    if (this.wishVelocity.lengthSq() < 0.5) {
+      this.stuckTimer = 0
+      this.stuckFrom.copy(this.position)
+      return
     }
+    this.stuckTimer += dt
+    if (this.stuckTimer < STUCK_CHECK_TIME) return
+    if (distXZ(this.position, this.stuckFrom) < 0.25) {
+      this.path = []
+      this.strafeDir *= -1
+    }
+    this.stuckTimer = 0
+    this.stuckFrom.copy(this.position)
   }
 
   // ── Shooting ──────────────────────────────────────────────────────────────
 
-  private tryFire(ctx: EnemyContext, dist: number) {
+  private tryFire(ctx: EnemyContext, distance: number) {
     if (this.fireCooldown > 0) return
     if (this.burstShotsLeft <= 0) {
-      this.burstShotsLeft = BURST_LEN
-      this.fireCooldown = BURST_PAUSE
+      this.burstShotsLeft = Math.round(randomBetween(BURST_MIN, BURST_MAX))
+      this.fireCooldown = randomBetween(BURST_PAUSE_MIN, BURST_PAUSE_MAX)
       return
     }
 
-    const muzzle = this.getMuzzleWorld(_muzzle)
-    if (!muzzle || !Number.isFinite(muzzle.x)) return
+    // The eyes may see over a wall that the gun is still behind.
+    const muzzle = this.muzzle.getWorldPosition(_muzzle)
+    if (!this.isLineClear(muzzle, _point.copy(ctx.targetPos).setY(ctx.targetPos.y + SIGHT_HEIGHTS[0]))) return
 
-    // Wall check: raycast from muzzle toward player, excluding enemy's own body
-    _tEye.copy(ctx.targetPos).setY(ctx.targetPos.y + 0.5)
-    _aimDir.set(_tEye.x - muzzle.x, _tEye.y - muzzle.y, _tEye.z - muzzle.z)
-    const losDist = _aimDir.length()
-    _aimDir.normalize()
-    const losHit = this.physics.raycast(
-      { x: muzzle.x, y: muzzle.y, z: muzzle.z },
-      { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z },
-      losDist + 0.5,
-      this.body,
-    )
-    if (losHit && losHit.toi < losDist - 0.4) return // wall between
-
-    // Aim with spread
     const settle = Math.min(1, this.alertTimer / AIM_SETTLE_TIME)
-    const err = AIM_ERROR_BASE + (AIM_ERROR_SETTLED - AIM_ERROR_BASE) * settle
-    _aimDir.x += (Math.random() - 0.5) * err
-    _aimDir.y += (Math.random() - 0.5) * err
-    _aimDir.z += (Math.random() - 0.5) * err
+    const error = lerp(AIM_ERROR_BASE, AIM_ERROR_SETTLED, settle)
+    _aimDir.x += (Math.random() - 0.5) * error
+    _aimDir.y += (Math.random() - 0.5) * error
+    _aimDir.z += (Math.random() - 0.5) * error
     _aimDir.normalize()
 
-    ctx.onFire(muzzle, _aimDir)
-    this.firedThisTick = true
-
-    // Hit chance (scaled by range + settle)
-    const range01 = Math.min(1, dist / ATTACK_RANGE)
-    const hitChance = (0.85 - 0.45 * range01) * (0.6 + 0.4 * settle)
-    if (Math.random() < hitChance) ctx.dealDamage(ENEMY_DAMAGE)
+    const running = this.velocity.length() > SEARCH_SPEED
+    const range = Math.min(1, distance / ATTACK_RANGE)
+    const dodge = lerp(1, DODGE_ACCURACY, clamp(ctx.targetSpeed / RUN_SPEED, 0, 1))
+    const hitChance = (0.7 - 0.4 * range) * (0.6 + 0.4 * settle) * (running ? RUN_ACCURACY : 1) * dodge
+    const hit = Math.random() < hitChance
 
     this.burstShotsLeft--
     this.fireCooldown = FIRE_INTERVAL
-    // Keep the looping firing overlay alive a touch past this shot's interval so
-    // back-to-back burst shots don't drop it; it expires during the longer
-    // BURST_PAUSE so the enemy reverts to plain running between bursts.
-    this.fireHoldTimer = FIRE_INTERVAL + 0.15
+    this.firePoseTimer = FIRE_POSE_TIME
+    ctx.events.onFire(muzzle, _aimDir, hit)
+    if (hit) ctx.dealDamage(ENEMY_DAMAGE)
   }
 
-  get didFire(): boolean { return this.firedThisTick }
+  // ── Body and animation ────────────────────────────────────────────────────
 
   update(dt: number) {
     const t = this.body.translation()
+    this.previousPosition.copy(this.position)
+    this.previousYaw = this.yaw + this.legYaw
     this.position.set(t.x, t.y, t.z)
+    // Out of the map; staying alive would keep the round from ending.
+    if (t.y < FALL_OUT_Y) this.die()
 
-    if (this.aiState === 'dead') {
+    if (this.alive) {
+      this.velocity.lerp(this.wishVelocity, 1 - Math.exp(-ACCELERATION * dt))
+      const { y } = this.body.linvel()
+      this.body.setLinvel({ x: this.velocity.x, y, z: this.velocity.z }, true)
+    } else {
       this.deadTimer += dt
-      try { this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true) } catch {}
-      this.rig.object.position.set(t.x, t.y - ENEMY_FULL_HALF + this.rig.feetOffset - this.deadTimer * 0.15, t.z)
-      this.rig.animator.update(dt)
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    }
+    this.animate(dt)
+  }
+
+  private animate(dt: number) {
+    const { animator, spineAim, object } = this.rig
+    spineAim.restore()
+    if (!this.alive) {
+      animator.update(dt)
       return
     }
 
-    this.rig.object.position.set(t.x, t.y - ENEMY_FULL_HALF + this.rig.feetOffset, t.z)
-    this.rig.object.rotation.y = this.yaw
-    this.rig.animator.update(dt)
+    this.move = pickGroundMove(this.velocity, this.yaw, this.move.state)
+    this.legYaw += (this.move.legYaw - this.legYaw) * (1 - Math.exp(-LEG_YAW_LERP_RATE * dt))
+    animator.setLocomotion(this.move.state, this.move.speed)
+    if (this.firePoseTimer > 0) animator.setArmPose('firing_rifle', 1.4)
+    else {
+      // The walk clip carries the rifle in one hand.
+      const ready = this.aiState === 'combat' && this.seesTarget
+      animator.setArmPose(ready || this.move.state === 'walk' ? 'aim_idle' : null)
+    }
+    animator.update(dt)
+
+    // A hit knocks the upper body back for a moment.
+    this.flinchTimer = Math.max(0, this.flinchTimer - dt)
+    const flinch = Math.sin((this.flinchTimer / FLINCH_TIME) * Math.PI) * FLINCH_ANGLE
+    object.rotation.y = this.yaw + this.legYaw
+    spineAim.apply(
+      object.rotation.y,
+      this.lookPitch + flinch,
+      this.lookYaw - this.legYaw + flinch * this.flinchSide,
+    )
+  }
+
+  /** Place the model between the last two physics steps, so movement is smooth
+   *  on displays faster than the physics rate. */
+  interpolate(alpha: number) {
+    const { object, feetOffset } = this.rig
+    const sink = Math.max(0, this.deadTimer - CORPSE_TIME) * 0.4
+    object.visible = sink < 0.8
+    object.position.lerpVectors(this.previousPosition, this.position, alpha)
+    object.position.y += feetOffset - ENEMY_FULL_HALF - sink
+    object.rotation.y = this.previousYaw + wrapAngle(this.yaw + this.legYaw - this.previousYaw) * alpha
   }
 
   dispose() {
     try { this.physics.world.removeRigidBody(this.body) } catch {}
     this.rig.object.removeFromParent()
   }
+}
 
-  get facingYaw(): number { return this.yaw }
+/** A random walkable point within `radius` of `center`. */
+function pointNear(nav: NavGrid, center: Vector3, radius: number): Vector3 | null {
+  const angle = Math.random() * Math.PI * 2
+  const r = Math.sqrt(Math.random()) * radius
+  _point.set(center.x + Math.cos(angle) * r, center.y, center.z + Math.sin(angle) * r)
+  return nav.nearestWalkable(_point, 6)
 }

@@ -1,33 +1,62 @@
-import AudioManager from '../audio/AudioManager'
+import type { Vector3 } from 'three'
+import type AudioManager from '../audio/AudioManager'
+import { StepTracker, stepVolume } from '../audio/StepTracker'
+import type { Player } from '../Player'
+import type { TdmState } from '../modes/TdmMatch'
 
-export interface AudioBundle {
-  audio: AudioManager
-}
+/** Health at which the heartbeat starts. */
+const LOW_HEALTH = 30
+const HEARTBEAT_INTERVAL = 0.95
+/** Landing slower than this (m/s) is silent, e.g. stepping off a kerb. */
+const QUIET_LANDING_SPEED = 2
+const LOUD_LANDING_SPEED = 9
 
-export async function createAudio(): Promise<AudioBundle> {
-  const audio = new AudioManager()
+/** Sounds that follow from what the player is doing. Call `update` every frame. */
+export function createPlayerSounds(audio: AudioManager, player: Player) {
+  const steps = new StepTracker()
+  let wasGrounded = true
+  let wasJumping = false
+  let previousMode = player.mode
+  let fallSpeed = 0
+  let heartbeatTimer = 0
 
-  try {
-    await audio.preloadMap({
-      ak47: './assets/sfx/weapons/762x39 Single WAV.wav',
-      pistol: './assets/sfx/weapons/556 Single WAV.wav',
-    })
+  function update(dt: number, cameraPosition: Vector3, cameraForward: Vector3) {
+    audio.setListener(cameraPosition, cameraForward)
+    if (!player.alive) return
 
-    const resumeOnGesture = async () => {
-      try {
-        await audio.resume()
-        window.removeEventListener('pointerdown', resumeOnGesture)
-        window.removeEventListener('keydown', resumeOnGesture)
-      } catch (e) {
-        console.warn('[audio] resume on gesture failed', e)
-      }
+    const speed = Math.hypot(player.velocity.x, player.velocity.z)
+    const walking = player.grounded && player.mode === 'normal'
+    if (steps.update(speed, walking, dt)) {
+      audio.play('footstep', { volume: stepVolume(speed) * (player.crouching ? 0.35 : 0.8) })
     }
 
-    window.addEventListener('pointerdown', resumeOnGesture)
-    window.addEventListener('keydown', resumeOnGesture)
-  } catch (e) {
-    console.warn('[audio] preload failed', e)
+    if (player.jumping && !wasJumping) audio.play('rustle')
+    if (player.grounded && !wasGrounded && fallSpeed > QUIET_LANDING_SPEED) {
+      audio.play('landing', { volume: Math.min(1, fallSpeed / LOUD_LANDING_SPEED) })
+    }
+    // Grabbing a ledge and pulling up onto it.
+    if (player.mode !== previousMode && player.mode !== 'normal') audio.play('rustle', { volume: 1.5 })
+    fallSpeed = player.grounded ? 0 : Math.max(0, -player.velocity.y)
+    wasGrounded = player.grounded
+    wasJumping = player.jumping
+    previousMode = player.mode
+
+    heartbeatTimer -= dt
+    if (player.hp <= LOW_HEALTH && heartbeatTimer <= 0) {
+      heartbeatTimer = HEARTBEAT_INTERVAL
+      audio.play('heartbeat', { volume: 1 - player.hp / (LOW_HEALTH * 1.5) })
+    }
   }
 
-  return { audio }
+  return { update }
+}
+
+/** Ticks once per second of the countdown before a round. */
+export function createCountdownSound(audio: AudioManager) {
+  let lastSecond = 0
+  return (match: TdmState | null) => {
+    const second = match?.phase === 'countdown' ? Math.ceil(match.timer) : 0
+    if (second !== lastSecond && second > 0) audio.play('countdown')
+    lastSecond = second
+  }
 }

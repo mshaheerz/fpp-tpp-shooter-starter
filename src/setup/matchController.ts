@@ -1,30 +1,25 @@
-import { Vector3 } from 'three'
-import type { MenuSelection } from '../MapMenu'
-import type { MapMenu } from '../MapMenu'
+import type { Vector3 } from 'three'
 import type { Player } from '../Player'
 import type { Scene } from '../Scene'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterPool } from '../ai/CharacterPool'
 import type { DamageSystem } from '../ai/DamageSystem'
 import type { NavGrid } from '../ai/NavGrid'
-import { TdmMatch, type TdmConfig } from '../modes/TdmMatch'
-import type { MapLayout } from '../maps/layoutTypes'
+import type { EnemyEvents } from '../ai/Enemy'
+import { TdmMatch, type MatchPhase, type TdmConfig } from '../modes/TdmMatch'
 
 export interface MatchControllerDeps {
   physics: PhysicsSystem
   scene: Scene
-  mapMenu: MapMenu
   player: Player
   enemyPool: CharacterPool
   damage: DamageSystem
-  layout?: MapLayout | null
   getNav: () => NavGrid
-  setNav: (nav: NavGrid) => void
-  onEnemyFire: (muzzle: Vector3, dir: Vector3) => void
-  getCurrentMapId: () => string
-  loadMap: (id: string) => Promise<void>
-  buildNav: () => NavGrid
-  onMenuSelection?: (selection: MenuSelection) => Promise<void> | void
+  getPlayerSpawn: () => Vector3
+  enemyEvents: EnemyEvents
+  onPhaseChange: (phase: MatchPhase, playerWon: boolean) => void
+  /** Called when a match is over and its result has been shown. */
+  onMatchOver: () => void
 }
 
 export function createMatchController(deps: MatchControllerDeps) {
@@ -40,23 +35,16 @@ export function createMatchController(deps: MatchControllerDeps) {
         player: deps.player,
         damage: deps.damage,
         getNav: deps.getNav,
-        getCurrentMapId: deps.getCurrentMapId,
-        onEnemyFire: deps.onEnemyFire,
+        getPlayerSpawn: deps.getPlayerSpawn,
+        enemyEvents: deps.enemyEvents,
       },
       cfg,
     )
 
+    match.onPhaseChange = deps.onPhaseChange
     match.onMatchOver = () => {
       endMatch()
-      void deps.mapMenu.show().then(async (selection) => {
-        await deps.onMenuSelection?.(selection)
-        if (selection.mapId !== deps.getCurrentMapId()) {
-          await deps.loadMap(selection.mapId)
-          deps.setNav(deps.buildNav())
-        }
-        deps.player.respawn(new Vector3(0, 5, 0))
-        if (selection.mode === 'tdm' && selection.tdm) startMatch(selection.tdm)
-      })
+      deps.onMatchOver()
     }
   }
 

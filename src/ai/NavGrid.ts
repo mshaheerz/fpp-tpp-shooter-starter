@@ -1,13 +1,17 @@
-import { Vector3, LineSegments, BufferGeometry, LineBasicMaterial, Object3D, Float32BufferAttribute } from 'three'
+import RAPIER from '@dimforge/rapier3d-compat'
+import { Box3, Triangle, Vector3, LineSegments, BufferGeometry, LineBasicMaterial, Object3D, Float32BufferAttribute } from 'three'
 import type { PhysicsSystem } from '../PhysicsSystem'
+
+const MIN_REACHABLE_CELLS = 200
+/** How far (m) the floor may lie below y = 0 and still be walked on. */
+const MAX_FLOOR_DROP = 0.8
 
 /**
  * Uniform navigation grid over the (largely flat) play area.
  *
  * Maps in this game are flat ground planes with props on top, so a true
  * recast/detour navmesh would be overkill. Instead we lay a regular grid, mark
- * each cell blocked if static geometry overlaps a player-sized box at body
- * height, and run A* with string-pulling so bots walk around buildings/crates.
+ * each cell blocked if geometry overlaps a player-sized box at body height, and run A* with string-pulling so bots walk around buildings/crates.
  *
  * Coordinate mapping: world XZ centered on the origin. Cell (col,row) center:
  *   x = (col - cols/2 + 0.5) * cell
@@ -35,18 +39,81 @@ export class NavGrid {
     this.rows = this.cols
     this.blocked = new Uint8Array(this.cols * this.rows)
 
-    // Sample each cell: a body-sized box centered at sampleY. If it overlaps any
-    // collider, the cell is blocked. Cells with no ground under them stay
-    // walkable (flat maps), which is fine — bots are kept inside bounds by the
-    // grid edges anyway.
+    // Walk the map's triangles and mark the cells each one touches. Asking the
+    // physics engine about every cell instead takes a minute on detailed maps.
+    physics.world.forEachCollider((collider) => {
+      if (collider.shapeType() === RAPIER.ShapeType.TriMesh) this.blockMesh(collider, bodyHalf)
+      else if (collider.shapeType() === RAPIER.ShapeType.Cuboid) this.blockProp(collider, bodyHalf)
+    })
+    this.blockHoles(physics)
+  }
+
+  /** Block cells without a floor; characters there would fall out of the map. */
+  private blockHoles(physics: PhysicsSystem) {
+    const center = new Vector3()
+    const down = { x: 0, y: -1, z: 0 }
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
-        const wx = (c - this.cols / 2 + 0.5) * this.cell
-        const wz = (r - this.rows / 2 + 0.5) * this.cell
-        if (physics.overlapBox({ x: wx, y: this.sampleY, z: wz }, bodyHalf)) {
-          this.blocked[r * this.cols + c] = 1
-        }
+        if (!this.isWalkable(c, r)) continue
+        this.cellToWorld(c, r, center)
+        if (!physics.raycast(center, down, this.sampleY + MAX_FLOOR_DROP)) this.blocked[r * this.cols + c] = 1
       }
+    }
+  }
+
+  private blockMesh(collider: RAPIER.Collider, bodyHalf: { x: number; y: number; z: number }) {
+    const vertices = collider.vertices()
+    const indices = collider.indices()
+    if (!indices) return
+    const triangle = new Triangle()
+    const bounds = new Box3()
+    const body = new Box3()
+    const center = new Vector3()
+    const half = new Vector3(bodyHalf.x, bodyHalf.y, bodyHalf.z)
+
+    for (let i = 0; i < indices.length; i += 3) {
+      triangle.a.fromArray(vertices, indices[i] * 3)
+      triangle.b.fromArray(vertices, indices[i + 1] * 3)
+      triangle.c.fromArray(vertices, indices[i + 2] * 3)
+      bounds.setFromPoints([triangle.a, triangle.b, triangle.c])
+      if (bounds.max.y < this.sampleY - half.y || bounds.min.y > this.sampleY + half.y) continue
+
+      this.forEachCellTouching(bounds.min, bounds.max, half, (id, c, r) => {
+        if (this.blocked[id]) return
+        this.cellToWorld(c, r, center)
+        body.min.copy(center).sub(half)
+        body.max.copy(center).add(half)
+        if (body.intersectsTriangle(triangle)) this.blocked[id] = 1
+      })
+    }
+  }
+
+  /** Crates and barrels: small enough that their bounding circle will do. */
+  private blockProp(collider: RAPIER.Collider, bodyHalf: { x: number; y: number; z: number }) {
+    const { x, y, z } = collider.translation()
+    const size = collider.halfExtents()
+    if (y + size.y < this.sampleY - bodyHalf.y || y - size.y > this.sampleY + bodyHalf.y) return
+    const radius = Math.hypot(size.x, size.z)
+    const min = new Vector3(x - radius, y, z - radius)
+    const max = new Vector3(x + radius, y, z + radius)
+    this.forEachCellTouching(min, max, bodyHalf, (id) => { this.blocked[id] = 1 })
+  }
+
+  /** Visit cells whose body box could overlap the given bounds, seen from above. */
+  private forEachCellTouching(
+    min: Vector3,
+    max: Vector3,
+    half: { x: number; z: number },
+    visit: (id: number, c: number, r: number) => void,
+  ) {
+    const toCol = (x: number) => x / this.cell + this.cols / 2 - 0.5
+    const toRow = (z: number) => z / this.cell + this.rows / 2 - 0.5
+    const c0 = Math.max(0, Math.ceil(toCol(min.x - half.x)))
+    const c1 = Math.min(this.cols - 1, Math.floor(toCol(max.x + half.x)))
+    const r0 = Math.max(0, Math.ceil(toRow(min.z - half.z)))
+    const r1 = Math.min(this.rows - 1, Math.floor(toRow(max.z + half.z)))
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) visit(r * this.cols + c, c, r)
     }
   }
 
@@ -67,6 +134,32 @@ export class NavGrid {
 
   cellToWorld(c: number, r: number, out = new Vector3()): Vector3 {
     return out.set((c - this.cols / 2 + 0.5) * this.cell, this.sampleY, (r - this.rows / 2 + 0.5) * this.cell)
+  }
+
+  /**
+   * Block every cell that can't be reached on foot from `start`, such as sealed
+   * building interiors and the ground outside the map walls. Skipped when only a
+   * tiny pocket is reachable, which means `start` itself was a bad spot.
+   */
+  keepReachableFrom(start: Vector3) {
+    const origin = this.nearestWalkable(start, 50)
+    if (!origin) return
+    const { c, r } = this.worldToCell(origin)
+    const reached = new Uint8Array(this.blocked.length)
+    const queue = [r * this.cols + c]
+    reached[queue[0]] = 1
+    for (let i = 0; i < queue.length; i++) {
+      const col = queue[i] % this.cols
+      const row = (queue[i] - col) / this.cols
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const id = (row + dr) * this.cols + col + dc
+        if (!this.isWalkable(col + dc, row + dr) || reached[id]) continue
+        reached[id] = 1
+        queue.push(id)
+      }
+    }
+    if (queue.length < MIN_REACHABLE_CELLS) return
+    for (let id = 0; id < reached.length; id++) if (!reached[id]) this.blocked[id] = 1
   }
 
   /** Nearest walkable cell center to a world point (spiral search). Returns the

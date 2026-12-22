@@ -1,12 +1,10 @@
-import { Vector3 } from 'three'
+import type { Vector3 } from 'three'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterPool } from '../ai/CharacterPool'
 import type { DamageSystem } from '../ai/DamageSystem'
 import { Enemy } from '../ai/Enemy'
 import { ENEMY_RADIUS, ENEMY_HALF_HEIGHT, randomTerritoryRadius } from '../ai/enemyConstants'
 import type { Scene } from '../Scene'
-
-const _groundPos = new Vector3()
 
 export interface EnemyLifecycleDeps {
   physics: PhysicsSystem
@@ -53,10 +51,11 @@ export function isSpawnSafe(physics: PhysicsSystem, point: Vector3): boolean {
 export function spawnRegisteredEnemy(
   deps: EnemyLifecycleDeps,
   spawn: Vector3,
+  territoryRadius = randomTerritoryRadius(),
 ) {
   const enemy = new Enemy(deps.physics, deps.pool, spawn)
   // Each enemy guards a circular zone centered on its spawn
-  enemy.setTerritory(spawn, randomTerritoryRadius())
+  enemy.setTerritory(spawn, territoryRadius)
   deps.scene.add(enemy.rig.object)
   deps.damage.register(enemy)
   deps.damage.registerCollider(enemy.colliderHandle, enemy)
