@@ -1,6 +1,5 @@
-import { DirectionalLight, AmbientLight, Vector3 } from 'three'
+import { DirectionalLight, AmbientLight } from 'three'
 import type { Scene } from '../Scene'
-import type { CameraRig } from '../Camera'
 
 /**
  * Lighting Debugger — a proper HTML-based inspector panel (like WeaponTransformDebugger).
@@ -11,10 +10,7 @@ export class LightingDebugger {
   private ambient: AmbientLight
   private panel: HTMLDivElement
 
-  constructor(
-    private scene: Scene,
-    private cam: CameraRig,
-  ) {
+  constructor(private scene: Scene) {
     this.clearExistingLights()
     this.ambient = new AmbientLight(0xffffff, 0.3)
     scene.three.add(this.ambient)

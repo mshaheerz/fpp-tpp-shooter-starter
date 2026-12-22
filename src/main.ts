@@ -4,44 +4,50 @@ import { PhysicsSystem } from './PhysicsSystem'
 import { InputManager } from './InputManager'
 import { CameraRig } from './Camera'
 import { Player } from './Player'
+import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
-import { FPSMesh } from './animation/FPSMesh'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
-import { WEAPONS, type WeaponId } from './weapon/WeaponData'
+import type { WeaponId } from './weapon/WeaponData'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
-import { Vector3 } from 'three'
+import { Vector3, type Object3D } from 'three'
 import { WeaponTransformDebugger } from './debug/WeaponTransformDebugger'
 import PlayerDebugger from './debug/PlayerDebugger'
-import { MapMenu } from './MapMenu'
+import { MapMenu, type MenuSelection } from './MapMenu'
 import { DamageSystem } from './ai/DamageSystem'
 import { CharacterPool } from './ai/CharacterPool'
 import { preloadEnemyWeapon } from './ai/EnemyWeapon'
-import { Enemy } from './ai/Enemy'
 import { NavGrid } from './ai/NavGrid'
 import {
   getCharacterDefinitionForSelection,
+  loadStoredCharacterSelection,
   normalizeCharacterSelection,
   type CharacterSelection,
 } from './character/characterRegistry'
 import { dlog, isDebug } from './debug/log'
 import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
-import { createAudio } from './setup/audio'
+import AudioManager from './audio/AudioManager'
+import { PauseMenu } from './menu/PauseMenu'
+import { createCountdownSound, createPlayerSounds } from './setup/audio'
 import { createWeaponHitHandlers } from './setup/weaponHitHandlers'
-import { createEnemyCombatHelpers } from './setup/enemyCombat'
+import { createEnemyEvents } from './setup/enemyCombat'
 import { createMatchController } from './setup/matchController'
-import { setupDevBots } from './setup/devBots'
-import { createMapLoader, createMapMenuReopener, pickInitialMap, startRequestedMatch } from './setup/mapFlow'
+import { createRoamSession } from './setup/roamSession'
+import { createMapLoader, getRequestedMatch, pickInitialMap } from './setup/mapFlow'
 import { drawHudFrame } from './setup/hudState'
 import { LightingDebugger } from './debug/LightingDebugger'
 import { loadLayout } from './maps/layoutLoader'
-import { spawnEntitiesFromLayout } from './maps/entitySpawner'
+import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
+import type { TdmConfig } from './modes/TdmMatch'
 
 const FIXED_DT = 1 / 60
+/** Landing faster than this (a drop of about 2.5 m) plays the heavy landing. */
+const HARD_LANDING_SPEED = -8.8
 const _eyeTmp = new Vector3()
+const _forwardTmp = new Vector3()
 
 async function main() {
   const loadingEl = document.getElementById('loading')
@@ -66,15 +72,13 @@ async function main() {
     hide: hideLoading,
   }
 
-  setLoading('Initializing physics...')
+  setLoading('Starting up')
   const physics = await PhysicsSystem.init()
-  setLoading('Initializing renderer...')
   const renderer = new Renderer()
-  setLoading('Building scene...')
   const scene = new Scene()
-  setLoading('Setting up camera...')
   const cam = new CameraRig()
-  const input = new InputManager(renderer.domElement, document.getElementById('lock-hint'))
+  const input = new InputManager(renderer.domElement)
+  const audio = new AudioManager()
 
   renderer.attachCamera(cam.three)
   window.addEventListener('resize', () => {
@@ -82,7 +86,7 @@ async function main() {
     cam.three.updateProjectionMatrix()
   })
 
-  const mapMenu = new MapMenu()
+  const mapMenu = new MapMenu(audio)
   let currentMapId = 'shootRange'
   const loadMap = createMapLoader(scene, physics, loadingUi, (id) => {
     currentMapId = id
@@ -94,7 +98,6 @@ async function main() {
 
   // Check if launched from Studio (query params)
   const launchMap = params.get('map')
-  const launchMode = params.get('mode')
   let initialSelection: Awaited<ReturnType<typeof pickInitialMap>>
 
   if (launchMap) {
@@ -103,10 +106,10 @@ async function main() {
     initialSelection = {
       currentMapId: launchMap,
       pendingMatch: null,
-      characterSelection: normalizeCharacterSelection({}),
+      characterSelection: loadStoredCharacterSelection(),
     }
   } else {
-    initialSelection = await pickInitialMap(mapMenu, loadMap)
+    initialSelection = await pickInitialMap(mapMenu, loadMap, () => void input.capture())
   }
 
   let selectedCharacters = initialSelection.characterSelection
@@ -131,7 +134,7 @@ async function main() {
 
   async function applyCharacterSelection(
     nextSelection: CharacterSelection,
-    loadingText = 'Loading characters...',
+    loadingText = 'Loading soldiers',
   ) {
     const normalized = normalizeCharacterSelection(nextSelection)
     selectedCharacters = normalized
@@ -149,8 +152,6 @@ async function main() {
           await character.load(playerDefinition)
           activePlayerCharacterId = playerDefinition.id
           dlog('[character] loaded player character', playerDefinition.id)
-          const climbClip = character.animator.getClip('ledge_climb_up')
-          if (climbClip) player.setClimbDuration(climbClip.duration)
         } catch (error) {
           console.warn('[character] using placeholder humanoid for player', playerDefinition.id, error)
         }
@@ -169,23 +170,28 @@ async function main() {
     }
   }
 
-  await applyCharacterSelection(selectedCharacters, 'Loading character roster...')
+  await applyCharacterSelection(selectedCharacters, 'Loading soldiers')
   await preloadEnemyWeapon()
 
-  let navDebug: import('three').Object3D | null = null
-  let navDbgEnabled = params.has('nav')
-  function buildNav(): NavGrid {
-    if (navDebug) { scene.remove(navDebug); navDebug = null }
-    const grid = new NavGrid(physics, { halfExtent: 60, cell: 0.9 })
-    if (navDbgEnabled) { navDebug = grid.buildDebugObject(); scene.add(navDebug) }
-    return grid
+  let layout: MapLayout | null = null
+  let nav!: NavGrid
+  let navDebug: Object3D | null = null
+
+  /** Read the current map's layout and work out where characters can walk. */
+  async function prepareMap() {
+    layout = await loadLayout(currentMapId)
+    // Rapier's queries only see newly added colliders after a step, and enemy
+    // spawning relies on them to check that a spot is free.
+    physics.step(0)
+    nav = new NavGrid(physics, { halfExtent: 60, cell: 0.9 })
+    const { x = 0, z = 0 } = layout?.playerSpawn ?? {}
+    nav.keepReachableFrom(new Vector3(x, 0, z))
+
+    if (navDebug) scene.remove(navDebug)
+    navDebug = params.has('nav') ? nav.buildDebugObject() : null
+    if (navDebug) scene.add(navDebug)
   }
-  let nav: NavGrid = buildNav()
-  // Rapier's query pipeline (used by isSpawnSafe's raycast/overlap) is only
-  // synchronized during world.step(). Step once now so the first round's bot
-  // spawns validate against the just-loaded map colliders instead of an empty
-  // world — otherwise every spawn check fails and all bots stack on one fallback.
-  physics.step(0)
+  await prepareMap()
 
   // Lighting debugger — toggled from mod menu (N key)
   let lightingDbg: LightingDebugger | null = null
@@ -197,110 +203,178 @@ async function main() {
         lightingDbg.destroy()
         lightingDbg = null
       } else {
-        lightingDbg = new LightingDebugger(scene, cam)
+        lightingDbg = new LightingDebugger(scene)
       }
       return !!lightingDbg
     },
   }
 
-  // Try loading a layout for this map
-  let layout: MapLayout | null = null
-  try { layout = await loadLayout(currentMapId) } catch {}
-  const enemies: Enemy[] = []
-  if (layout && layout.enemies && layout.enemies.length > 0) {
-    // Spawn enemies from layout
-    const spawned = spawnEntitiesFromLayout(
-      { physics, scene, pool: enemyPool, damage, nav },
-      layout,
-    )
-    enemies.push(...spawned.enemies)
-    // Override player spawn if layout provides one
-    if (spawned.playerSpawn) {
-      player.teleport(spawned.playerSpawn.x, spawned.playerSpawn.y, spawned.playerSpawn.z)
-    }
-    dlog(`[layout] spawned ${spawned.enemies.length} enemies from layout`)
-  } else {
-    // Legacy: free-roam bots via query param
-    const bots = setupDevBots({ physics, scene, enemyPool, damage, nav, params })
-    enemies.push(...bots)
-  }
-
-  const fpsMesh = new FPSMesh()
-  fpsMesh.object.visible = false
-  cam.three.add(fpsMesh.object)
-
   const weapons = new WeaponRenderer()
+  await weapons.preload()
   if (isDebug()) new WeaponTransformDebugger(weapons)
 
-  setLoading('Loading textures...')
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
   const { muzzleFx, smokeFx, impactFx, decals, shells } = particles
-  const { audio } = await createAudio()
 
-  let hud!: HUD
   const weaponHitHandlers = createWeaponHitHandlers({
-    damage, player, scene, smokeSprites, flashSprites, smokeFx, impactFx,
-    getHud: () => hud, audio,
+    damage, player, scene, smokeSprites, flashSprites, smokeFx, impactFx, audio,
+    onGunshot: () => getSquad().hearGunshot(player.position),
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle)
 
   let currentWeaponId: WeaponId = 'ak47'
+  function updateStance() {
+    character.useAnimationSet(currentWeaponId === 'ak47' ? 'rifle' : currentWeaponId)
+  }
   async function equip(id: WeaponId) {
     currentWeaponId = id
-    const stats = WEAPONS[id]
-    await weapons.attachTo(id, character.rightHand, stats.tppOffset)
-    character.useAnimationSet(id === 'pistol' ? 'pistol' : id === 'knife' ? 'knife' : 'rifle')
+    updateStance()
+    await weapons.equip(id, character.rightHand)
   }
   rebindCurrentWeapon = () => equip(currentWeaponId)
 
   const applyMode = () => {
-    character.object.visible = true
     character.setHeadVisible(cam.mode === 'TPP')
+    updateStance()
   }
   syncCharacterView = applyMode
   cam.onModeChange = applyMode
   await equip('ak47')
   applyMode()
 
-  const logic = new WeaponLogicSystem(input, cam, weapons, shooter, fpsMesh, character, player.body, equip, () => player.crouching)
-  hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
+  const logic = new WeaponLogicSystem(input, cam, shooter, character, player.body, equip)
+  logic.onSound = (name) => audio.play(name)
+  const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
 
-  player.onDamaged = () => hud.flashDamage()
+  // ── Session: one match, or free roam ──────────────────────────────────────
 
-  const { losClear, enemyFireFx } = createEnemyCombatHelpers({
-    physics, audio, muzzleFx, getFlashSprites: () => flashSprites, playerBody: player.body,
+  let kills = 0
+  let death: { cause: string; time: number } | null = null
+  let deathCause = ''
+  let sessionConfig: TdmConfig | null = null
+
+  const enemyEvents = createEnemyEvents({
+    audio, muzzleFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
   })
-  const matchController = createMatchController({
-    physics, scene, mapMenu, player, enemyPool, damage, layout,
-    getNav: () => nav, setNav: (nextNav) => { nav = nextNav },
-    onEnemyFire: enemyFireFx, getCurrentMapId: () => currentMapId, loadMap, buildNav,
-    onMenuSelection: (selection) => applyCharacterSelection(selection.characters),
+  const getPlayerSpawn = () => findPlayerSpawn(nav, layout)
+  const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents })
+  const { startMatch, endMatch, getMatch } = createMatchController({
+    physics, scene, player, enemyPool, damage, enemyEvents,
+    getNav: () => nav, getPlayerSpawn,
+    onPhaseChange: (phase, playerWon) => {
+      if (phase === 'active') audio.play('roundStart')
+      else audio.play(playerWon ? 'roundWon' : 'roundLost')
+    },
+    onMatchOver: openMenu,
   })
-  const { startMatch, endMatch, getMatch } = matchController
-  startRequestedMatch(initialSelection.pendingMatch, params, startMatch)
+  const getSquad = () => getMatch()?.squad ?? roam.squad
 
+  damage.onDamage = ({ target, source, killed }) => {
+    if (target !== player) {
+      hud.flashHitMarker(killed)
+      audio.play(killed ? 'kill' : 'hitMarker')
+      if (killed) kills++
+    }
+    if (killed) hud.addKill(source?.name ?? 'The map', target.name, target !== player)
+  }
+  player.onDamaged = (_amount, source) => {
+    audio.play('bodyHit')
+    if (!source) {
+      hud.flashDamage()
+      deathCause = ''
+      return
+    }
+    const { x, z } = source.getPosition(_eyeTmp).sub(player.position)
+    hud.flashDamage(Math.atan2(-x, -z))
+    deathCause = `Shot by ${source.name} from ${Math.max(1, Math.round(Math.hypot(x, z)))} m`
+  }
+  player.onDeath = () => {
+    death = { cause: deathCause, time: 0 }
+    audio.play('playerDeath')
+    audio.play('collapse')
+    character.setHeadVisible(true)
+    character.die()
+    cam.startDeathView()
+    renderer.domElement.classList.add('is-dead')
+  }
+  player.onRespawn = () => {
+    death = null
+    logic.resupply()
+    character.revive()
+    cam.endDeathView()
+    applyMode()
+    renderer.domElement.classList.remove('is-dead')
+  }
+
+  /** Start a match, or free roam when `config` is null, on the current map. */
+  function startSession(config: TdmConfig | null) {
+    endSession()
+    sessionConfig = config
+    kills = 0
+    hud.reset()
+    if (config) startMatch(config)
+    else roam.start(nav, layout, getPlayerSpawn())
+  }
+
+  function endSession() {
+    endMatch()
+    roam.squad.clear()
+  }
+
+  // ── Menus ─────────────────────────────────────────────────────────────────
+
+  const startPrompt = document.getElementById('start-prompt')!
+  const pauseMenu = new PauseMenu(audio, {
+    resume: () => void input.capture(),
+    restart: () => {
+      startSession(sessionConfig)
+      void input.capture()
+    },
+    quit: openMenu,
+  })
+  input.onLockChange = (locked) => {
+    if (locked) pauseMenu.close()
+    // The debug panels need the mouse while the game keeps running.
+    else if (!mapMenu.isOpen() && !isDebug()) pauseMenu.open()
+  }
+
+  function openMenu() {
+    endSession()
+    pauseMenu.close()
+    void mapMenu.show().then(applyMenuSelection)
+  }
+
+  async function applyMenuSelection(selection: MenuSelection) {
+    // Wait for a click if the browser doesn't hand over the mouse right away.
+    input.engaged = false
+    void input.capture()
+    await applyCharacterSelection(selection.characters)
+    if (selection.mapId !== currentMapId) {
+      await loadMap(selection.mapId)
+      await prepareMap()
+    }
+    startSession(selection.tdm ?? null)
+  }
+
+  startSession(getRequestedMatch(initialSelection.pendingMatch, params))
+
+  // ── Frame loop ────────────────────────────────────────────────────────────
+
+  const playerSounds = createPlayerSounds(audio, player)
+  const updateCountdownSound = createCountdownSound(audio)
   let last = performance.now()
   let prevGrounded = player.grounded
   let acc = 0
   let frames = 0
   let fpsTimer = 0
   let fps = 0
-  const reopenMapMenu = createMapMenuReopener({
-    mapMenu, getCurrentMapId: () => currentMapId, loadMap, player,
-    rebuildNav: buildNav, setNav: (nextNav) => { nav = nextNav },
-    hasActiveMatch: () => !!getMatch(), endMatch, startMatch,
-    onSelection: (selection) => applyCharacterSelection(selection.characters),
-  })
-
   function handleFrameInput() {
     if (input.wasPressed('KeyV')) cam.toggleMode()
     if (input.wasPressed('Digit1')) logic.requestSwitch('ak47')
     if (input.wasPressed('Digit2')) logic.requestSwitch('pistol')
     if (input.wasPressed('Digit3')) logic.requestSwitch('knife')
-    if (input.wasPressed('KeyM') && !mapMenu.isOpen()) {
-      void reopenMapMenu()
-    }
+    if (input.wasPressed('KeyM')) document.exitPointerLock()
   }
 
   function stepFixedUpdate(dt: number) {
@@ -308,36 +382,29 @@ async function main() {
     while (acc >= FIXED_DT) {
       const match = getMatch()
       if (player.alive) player.update(FIXED_DT, input, cam)
-      if (match) {
-        match.update(FIXED_DT)
-      } else if (enemies.length) {
-        for (const e of enemies) {
-          if (e.alive) {
-            e.think({
-              nav, target: player, targetPos: player.position,
-              dealDamage: (dmg) => damage.applyDamage(player, dmg, e.team),
-              onFire: (muzzle, dir) => enemyFireFx(muzzle, dir),
-            }, FIXED_DT)
-          }
-          e.update(FIXED_DT)
-        }
+      else player.updateDead()
+      if (player.position.y < FALL_OUT_Y) player.placeAt(getPlayerSpawn())
+      // Enemies wait until the player has clicked into the game.
+      if (input.engaged) {
+        if (match) match.update(FIXED_DT)
+        else roam.update(FIXED_DT, nav)
       }
       physics.step(FIXED_DT)
       acc -= FIXED_DT
+      input.endStep()
     }
+    // Draw between the last two steps so motion is smooth at any frame rate.
+    const alpha = acc / FIXED_DT
+    player.interpolate(alpha)
+    getSquad().interpolate(alpha)
   }
 
   function handleLanding() {
     if (!prevGrounded && player.grounded) {
       const impactSpeed = player.velocity.y
-      if (impactSpeed < -7.0) {
+      if (impactSpeed < HARD_LANDING_SPEED) {
         if (character.animator.hasClip('falling_to_landing')) {
           character.animator.playOverlay('falling_to_landing', false)
-        }
-        try {
-          audio.play('landing', { position: { x: player.position.x, y: player.position.y, z: player.position.z }, volume: 1.0 })
-        } catch (e) {
-          console.warn('[audio] landing play failed', e)
         }
       }
     }
@@ -345,25 +412,29 @@ async function main() {
   }
 
   function updateAnimationAndFx(dt: number) {
-    if (player.alive && player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
-    scene.update(dt)
-    if (player.climbJustStarted && character.animator.hasClip('ledge_climb_up')) {
-      character.animator.playOverlay('ledge_climb_up', false)
-    }
-    const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
-      ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir } : undefined
-    character.update(player.position, player.velocity, player.grounded, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching)
-    if (!ledgeInfo) character.applySpineAim(cam.pitch)
-    fpsMesh.update(dt)
+    scene.update(player.renderPosition)
     particles.update(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
+    if (!player.alive) {
+      character.updateDead(player.renderPosition, player.capsuleBottomOffset, dt)
+      return
+    }
+
+    if (player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
+    const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
+      ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
+    // Both hands are needed on the wall.
+    weapons.setVisible(!ledgeInfo)
+    character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching)
+    if (!ledgeInfo) character.applySpineAim(cam.pitch)
   }
 
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
-    const eyeAnchor = cam.mode === 'FPP' ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
-    cam.update(input, player.position, dt, physics, player.body, eyeAnchor)
+    const eyeAnchor = cam.mode === 'FPP' && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
+    cam.update(input, player.renderPosition, dt, physics, player.body, eyeAnchor)
+    playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     renderer.render(scene.three, cam.three)
   }
 
@@ -371,12 +442,29 @@ async function main() {
     frames++
     fpsTimer += dt
     if (fpsTimer >= 0.5) { fps = Math.round(frames / fpsTimer); frames = 0; fpsTimer = 0 }
-    drawHudFrame({ hud, cam, logic, player }, fps, getMatch(), dt)
+    if (death) death.time += dt
+    const match = getMatch()?.state ?? null
+    updateCountdownSound(input.engaged ? match : null)
+    drawHudFrame({ hud, cam, logic, player }, fps, { match, kills, death, respawnIn: roam.respawnIn }, dt)
   }
 
   function frame(now: number) {
-    const dt = Math.min(0.1, (now - last) / 1000)
+    const elapsed = Math.min(0.1, (now - last) / 1000)
     last = now
+    requestAnimationFrame(frame)
+
+    const inMenu = mapMenu.isOpen()
+    const paused = pauseMenu.isOpen()
+    startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
+    audio.setWind(inMenu || paused ? 0.4 : 1)
+    if (inMenu || paused) {
+      // Drop key presses meant for the menu.
+      input.endStep()
+      input.endFrame()
+    }
+    if (inMenu) return
+
+    const dt = paused ? 0 : elapsed
     handleFrameInput()
     stepFixedUpdate(dt)
     handleLanding()
@@ -384,9 +472,13 @@ async function main() {
     syncCamera(dt)
     drawHud(dt)
     input.endFrame()
-    requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+
+  // Dev-only handle for the browser console and automated checks.
+  if (import.meta.env.DEV) {
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, audio, hud, getNav: () => nav } })
+  }
 }
 
 main().catch((e) => {

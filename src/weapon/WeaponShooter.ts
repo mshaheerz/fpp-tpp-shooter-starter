@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Vector3, Color } from 'three'
+import { Vector3 } from 'three'
 import type { HitInfo, PhysicsSystem } from '../PhysicsSystem'
 import type { WeaponStats } from './WeaponData'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'

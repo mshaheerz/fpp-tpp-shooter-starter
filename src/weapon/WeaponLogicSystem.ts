@@ -1,11 +1,19 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { WEAPONS, type WeaponId, type WeaponStats } from './WeaponData'
-import type { WeaponRenderer } from './WeaponRenderer'
 import type { WeaponShooter } from './WeaponShooter'
+import type { SoundName } from '../audio/soundBank'
 import type { InputManager } from '../InputManager'
 import type { CameraRig } from '../Camera'
-import type { FPSMesh } from '../animation/FPSMesh'
 import type { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
+import { MOVE_SPEED_THRESHOLD, RUN_SPEED_THRESHOLD } from '../character/locomotionConstants'
+
+/** Seconds the gun stays up after the last shot, so bursts don't lower it. */
+const FIRE_POSE_TIME = 0.3
+
+/** When each reload sound plays, as a fraction of the reload. */
+const RELOAD_SOUNDS: Array<[number, SoundName]> = [[0.18, 'magOut'], [0.55, 'magIn'], [0.82, 'bolt']]
+/** Seconds between clicks when holding the trigger on an empty gun. */
+const DRY_FIRE_INTERVAL = 0.35
 
 type State = 'Idle' | 'Firing' | 'Reloading' | 'Switching'
 
@@ -14,11 +22,16 @@ interface Ammo {
   reserve: number
 }
 
+function fullAmmo(): Record<WeaponId, Ammo> {
+  const full = (id: WeaponId): Ammo => ({ mag: WEAPONS[id].magSize, reserve: WEAPONS[id].reserve })
+  return { ak47: full('ak47'), pistol: full('pistol'), knife: full('knife') }
+}
+
 /**
  * Per-weapon FSM driving the rate-of-fire, reload, and switch timers. Sits
  * between input and the renderer/shooter; on `fire()` it asks `WeaponShooter`
- * for the raycast and asks `FPSMesh` + `ThirdPersonCharacter.animator` to
- * play the firing animation, so both views stay in sync.
+ * for the raycast and plays the matching clip on the character, which is what
+ * both the first and third person views show.
  */
 export class WeaponLogicSystem {
   state: State = 'Idle'
@@ -26,41 +39,48 @@ export class WeaponLogicSystem {
   ammo: Record<WeaponId, Ammo>
   private timeSinceShot = 1e9
   private timer = 0
-  /** True while the firing-overlay animation is looping (LMB held). */
-  private firingAnimActive = false
-  /** True while the aim-overlay animation is looping (RMB held). */
-  private aimAnimActive = false
+  private dryFireTimer = 0
+
+  onSound?: (name: SoundName) => void
 
   constructor(
     private input: InputManager,
     private camera: CameraRig,
-    private weapons: WeaponRenderer,
     private shooter: WeaponShooter,
-    private fpsMesh: FPSMesh,
     private character: ThirdPersonCharacter,
     private playerBody: RAPIER.RigidBody,
     private onEquip: (id: WeaponId) => Promise<void>,
-    private isCrouching: () => boolean = () => false,
   ) {
-    this.ammo = {
-      ak47: { mag: WEAPONS.ak47.magSize, reserve: WEAPONS.ak47.reserve },
-      pistol: { mag: WEAPONS.pistol.magSize, reserve: WEAPONS.pistol.reserve },
-      knife: { mag: 0, reserve: 0 },
-    }
+    this.ammo = fullAmmo()
+  }
+
+  /** Full ammo and ready to fire, for a new life or round. */
+  resupply() {
+    this.ammo = fullAmmo()
+    this.state = 'Idle'
+    this.timer = 0
+    this.character.animator.releaseArms()
   }
 
   get stats(): WeaponStats {
     return WEAPONS[this.current]
   }
 
+  /** 0..1 through the reload, or null when not reloading. */
+  get reloadProgress(): number | null {
+    return this.state === 'Reloading' ? 1 - this.timer / this.stats.reloadTime : null
+  }
+
   requestSwitch(id: WeaponId) {
-    if (id === this.current && this.state !== 'Switching') return
+    if (id === this.current) return
+    this.onSound?.(id === 'knife' ? 'rustle' : 'bolt')
+    // Switching also abandons a reload, so its animation must not keep playing.
+    this.character.animator.cancelArmAction()
+    this.current = id
     this.state = 'Switching'
     this.timer = this.stats.switchTime
     // Equip immediately; timer just blocks firing.
-    void this.onEquip(id).then(() => {
-      this.current = id
-    })
+    void this.onEquip(id)
   }
 
   requestReload() {
@@ -70,17 +90,24 @@ export class WeaponLogicSystem {
     if (a.mag >= s.magSize || a.reserve <= 0 || s.magSize === 0) return
     this.state = 'Reloading'
     this.timer = s.reloadTime
-    this.character.animator.playOverlay('reload_rifle')
+    // Match the clip to the weapon's reload time so it ends when the reload does.
+    const { animator } = this.character
+    const clip = animator.getClip('reload_rifle')
+    if (clip) animator.playArmAction('reload_rifle', clip.duration / s.reloadTime)
   }
 
   update(dt: number) {
     this.timeSinceShot += dt
+    this.dryFireTimer -= dt
 
     if (this.state === 'Switching') {
       this.timer -= dt
       if (this.timer <= 0) this.state = 'Idle'
     } else if (this.state === 'Reloading') {
+      const before = this.reloadProgress ?? 0
       this.timer -= dt
+      const now = this.reloadProgress ?? 1
+      for (const [at, sound] of RELOAD_SOUNDS) if (before < at && now >= at) this.onSound?.(sound)
       if (this.timer <= 0) {
         const a = this.ammo[this.current]
         const s = this.stats
@@ -95,30 +122,9 @@ export class WeaponLogicSystem {
     if (this.input.wasPressed('KeyR')) this.requestReload()
 
     const isMelee = this.current === 'knife'
-    const bodyVelocity = this.playerBody.linvel()
-    const horizontalSpeed = Math.hypot(bodyVelocity.x, bodyVelocity.z)
-    // The full-body firing/aim overlay zeroes the locomotion weights, which would
-    // yank a crouched player up into the standing fire pose. While crouched (or
-    // moving) we keep the locomotion clip in control so the crouch stance holds;
-    // the gun still fires (recoil/bullets/muzzle flash are independent of this).
-    const canUseFullBodyOverlay = horizontalSpeed < 0.2 && !this.isCrouching()
-
     // ADS state mirrors RMB — disabled for melee (the knife has nothing to aim).
     const wantAds = !isMelee && this.input.rmb && this.state !== 'Reloading' && this.state !== 'Switching'
     this.camera.ads = wantAds
-
-    // Drive the aim animation. Firing takes priority — when LMB is held the
-    // firing overlay is active and we let it own the body; aim resumes after.
-    // While moving, keep locomotion in control instead of snapping the whole
-    // body into a static aim pose.
-    const shouldAimAnim = wantAds && !this.input.lmb && this.state === 'Idle' && canUseFullBodyOverlay
-    if (shouldAimAnim && !this.aimAnimActive) {
-      this.character.animator.playOverlay('aim_idle', true)
-      this.aimAnimActive = true
-    } else if (!shouldAimAnim && this.aimAnimActive) {
-      this.character.animator.stopOverlay('aim_idle')
-      this.aimAnimActive = false
-    }
 
     if (this.state === 'Idle' && this.input.lmb) {
       const s = this.stats
@@ -129,39 +135,46 @@ export class WeaponLogicSystem {
           // the gameplay beat. Mixamo's "Stabbing" is captured at a slow
           // demonstration pace — speed it up so it reads as a quick combat
           // stab rather than a stage rehearsal.
-          if (this.character.animator.hasClip('knife_stab')) {
-            this.character.animator.playOverlay('knife_stab', false, 1.8)
-          }
+          this.character.animator.playArmAction('knife_stab', 1.8)
+          this.onSound?.('swing')
           this.timeSinceShot = 0
         } else if (s.magSize > 0 && this.ammo[this.current].mag <= 0) {
           // Out of mag — auto-reload.
           this.requestReload()
+          if (this.dryFireTimer <= 0) {
+            this.onSound?.('dryFire')
+            this.dryFireTimer = DRY_FIRE_INTERVAL
+          }
         } else {
           this.fireOnce()
           this.timeSinceShot = 0
         }
       }
-      // Keep the firing animation looping while LMB is held (don't restart per bullet).
-      // Suppressed for melee — the stab is a one-shot overlay above.
-      // While moving, keep the locomotion clip active instead of freezing the
-      // lower body in the standing fire pose.
-      if (
-        !isMelee &&
-        canUseFullBodyOverlay &&
-        !this.firingAnimActive &&
-        s.magSize > 0 &&
-        this.ammo[this.current].mag > 0
-      ) {
-        this.character.animator.playOverlay('firing_rifle', true)
-        this.firingAnimActive = true
-      } else if ((!canUseFullBodyOverlay || isMelee) && this.firingAnimActive) {
-        this.character.animator.stopOverlay('firing_rifle')
-        this.firingAnimActive = false
-      }
-    } else if (this.firingAnimActive) {
-      this.character.animator.stopOverlay('firing_rifle')
-      this.firingAnimActive = false
     }
+
+    this.character.animator.setArmPose(this.pickArmPose(wantAds))
+  }
+
+  /** How the arms hold the weapon right now; null follows the movement clip. */
+  private pickArmPose(aiming: boolean): string | null {
+    const { x, z } = this.playerBody.linvel()
+    const speed = Math.hypot(x, z)
+    const moving = speed > MOVE_SPEED_THRESHOLD
+    const shooting = this.timeSinceShot < FIRE_POSE_TIME
+
+    if (this.current === 'knife') return moving ? 'knife_idle' : null
+    if (this.current === 'pistol') {
+      // The pistol movement clips already aim, except the crouched ones, which
+      // are made for a rifle. Shooting needs the steadier standing hold.
+      const crouchWalking = moving && this.character.locomotion.startsWith('crouch')
+      return shooting || aiming || crouchWalking ? 'pistol_idle' : null
+    }
+
+    if (shooting) return 'firing_rifle'
+    // The walk clip carries the rifle in one hand, and in first person the
+    // relaxed poses hold it below the view.
+    const walking = moving && speed < RUN_SPEED_THRESHOLD
+    return aiming || walking || this.camera.mode === 'FPP' ? 'aim_idle' : null
   }
 
   private fireOnce() {
@@ -174,7 +187,6 @@ export class WeaponLogicSystem {
     const shakeMul = 1 - adsFactor * 0.5
 
     // Visuals + sounds.
-    this.fpsMesh.addRecoil(0.04 * recoilMul, 0.02 * recoilMul)
     this.shooter.fire(this.camera, s, this.playerBody, (amount) => this.camera.shake(amount * shakeMul))
 
     // Recoil pitch/yaw kicks (small, additive; reduced while aiming).

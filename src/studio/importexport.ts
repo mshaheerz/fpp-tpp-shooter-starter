@@ -100,7 +100,7 @@ export function importLayout(json: string) {
     for (const p of layout.props) {
       const type = p.asset.includes('detail-tank') ? 'propBarrel' : p.asset.includes('target') ? 'propTarget' : 'prop' + p.asset
       // Pass the saved asset explicitly so the GLB actually loads (keeps `.glb`).
-      const entity = createEntity(type, new THREE.Vector3(p.x, p.y ?? 0.5, p.z), p.rotY || 0, true, p.asset)
+      const entity = createEntity(type, new THREE.Vector3(p.x, p.y ?? 0, p.z), p.rotY || 0, true, p.asset)
       entity.userData.asset = p.asset
       if (p.scale) entity.setScale(p.scale)
       if (p.desiredHeight) entity.userData.desiredHeight = p.desiredHeight

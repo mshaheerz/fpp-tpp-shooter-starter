@@ -1,13 +1,14 @@
 import {
-  AdditiveAnimationBlendMode,
   AnimationAction,
   AnimationClip,
   AnimationMixer,
-  Object3D,
   LoopOnce,
   LoopRepeat,
-  NormalAnimationBlendMode,
+  Object3D,
 } from 'three'
+import { clamp, lerp } from '../common/math'
+import { MAX_STRIDE_RATE, MIN_STRIDE_RATE } from './locomotionConstants'
+import { UpperBodyLayer } from './UpperBodyLayer'
 
 export type LocomotionState =
   | 'idle'
@@ -18,8 +19,7 @@ export type LocomotionState =
   | 'back'
   | 'runBack'
   | 'jump'
-  | 'fall'
-  | 'land'
+  | 'jumpRun'
   | 'ledge'
   | 'ledgeShimmyL'
   | 'ledgeShimmyR'
@@ -28,45 +28,49 @@ export type LocomotionState =
   | 'crouchStrafeL'
   | 'crouchStrafeR'
 
-/** Seconds for a full weight change (1↔0). */
+/** Clip times (s) of take-off, touchdown and the end of the landing. */
+export type JumpTimes = [takeoff: number, land: number, end: number]
+
+export type LocomotionBindings = Partial<Record<LocomotionState, string>>
+
+/** Seconds for a full fade between body clips. */
 const BLEND_TIME = 0.18
-/** Faster fade for firing/reload entry so the body responds promptly. */
+/** Overlays start faster so firing and reloading feel responsive. */
 const OVERLAY_IN_TIME = 0.08
-const OVERLAY_OUT_TIME = 0.18
 
 /**
- * Drives a SkinnedMesh's `AnimationMixer` using **manual weight interpolation**
- * instead of Three.js's built-in `crossFadeTo` / `fadeIn` helpers.
+ * Blends full-body clips on one skeleton, with weapon poses layered on the arms.
  *
- * Why manual: Three.js's `_scheduleFading` hardcodes the fade endpoints to 0
- * and 1, so a fade started while a previous fade is mid-flight snaps the action
- * weight back to its starting endpoint. Rapidly changing locomotion (idle → walk
- * → run) under that scheme makes the skeleton briefly explode. Manual lerp
- * starts each new fade from the action's *current* weight, so transitions stay
- * smooth no matter how often state changes.
- *
- * - Every locomotion action `.play()`s once at bind time at weight 0. They run
- *   silently in the background; `setLocomotion(state)` just changes which one
- *   has a target weight of 1.
- * - Overlays (firing / reload) are full-body Normal-blend clips that take over
- *   completely while active: locomotion weights are forced to 0, overlay to 1.
- *   When the overlay's clip finishes, locomotion weights snap back in.
+ * One body clip is active at a time: the overlay (fire, reload, death...) if
+ * there is one, otherwise the current locomotion clip. Each frame the active
+ * clip fades in, all others fade out, and the weights are normalized to add up
+ * to exactly 1. That last step matters: Three.js fills any missing weight with
+ * the bind pose, which shows up as a T-pose flicker.
  */
 export class CharacterAnimator {
   readonly mixer: AnimationMixer
+  private upper: UpperBodyLayer
   private clips = new Map<string, AnimationClip>()
-  private locoActions = new Map<LocomotionState, AnimationAction>()
-  private currentLoco: LocomotionState | null = null
-  private overlays = new Map<string, AnimationAction>()
-  private activeOverlay: AnimationAction | null = null
-  /** action → target weight (0..1). Each frame, action.weight eases toward this. */
-  private targetWeights = new Map<AnimationAction, number>()
-  private finishHandler: ((e: { action: AnimationAction }) => void) | null = null
-  /** Additive air-layer action (jump leg tuck) playing on top of locomotion. */
-  private airAction: AnimationAction | null = null
+  private locomotion = new Map<LocomotionState, AnimationAction>()
+  private currentState: LocomotionState | null = null
+  /** Ground speed each movement clip was animated for; negative is backward. */
+  private strideSpeeds = new Map<AnimationAction, number>()
+  private groundSpeed: number | null = null
+  private jumpTimes = new Map<AnimationAction, JumpTimes>()
+  /** Progress through the jump clip, or null when not jumping. */
+  private jumpProgress: number | null = null
+  private overlay: { name: string; action: AnimationAction } | null = null
+  /** Set once a death clip plays; the pose is held and nothing replaces it. */
+  private dead = false
+  /** Playing body clips and their fade, before normalization. */
+  private fades = new Map<AnimationAction, number>()
 
   constructor(root: Object3D) {
     this.mixer = new AnimationMixer(root)
+    this.upper = new UpperBodyLayer(this.mixer, root)
+    this.mixer.addEventListener('finished', ({ action }) => {
+      if (!this.dead && this.overlay?.action === action) this.overlay = null
+    })
   }
 
   addClip(name: string, clip: AnimationClip) {
@@ -81,280 +85,198 @@ export class CharacterAnimator {
     return this.clips.get(name)
   }
 
-  private makeAction(name: string): AnimationAction | null {
+  /**
+   * Set which clip plays for each movement state, e.g. when the weapon changes.
+   * Clips no longer in use fade out like any other transition. `strideSpeeds`
+   * gives each clip's natural speed so playback can match the ground speed, and
+   * `jumpTimes` the phases of jump clips so they can follow the real jump.
+   */
+  bindLocomotion(
+    bindings: LocomotionBindings,
+    strideSpeeds: Record<string, number> = {},
+    jumpTimes: Record<string, JumpTimes> = {},
+  ) {
+    this.locomotion.clear()
+    this.strideSpeeds.clear()
+    this.jumpTimes.clear()
+    for (const [state, name] of Object.entries(bindings) as Array<[LocomotionState, string]>) {
+      const clip = this.clips.get(name)
+      if (!clip) continue
+      const action = this.mixer.clipAction(clip)
+      this.locomotion.set(state, action)
+      if (strideSpeeds[name]) this.strideSpeeds.set(action, strideSpeeds[name])
+      if (jumpTimes[name]) this.jumpTimes.set(action, jumpTimes[name])
+    }
+  }
+
+  /**
+   * Choose the movement clip. With `groundSpeed` (m/s, negative when moving
+   * backward) it plays at the rate that keeps the feet from sliding; a forward
+   * clip used for backward movement plays in reverse.
+   */
+  setLocomotion(state: LocomotionState, groundSpeed: number | null = null) {
+    if (this.locomotion.has(state)) this.currentState = state
+    this.groundSpeed = groundSpeed
+    this.jumpProgress = null
+  }
+
+  /**
+   * Show a jump clip at a point of the real jump instead of playing it on its
+   * own clock: 0 is take-off, 1 is touchdown, 2 is the end of the landing.
+   */
+  setJump(state: LocomotionState, progress: number) {
+    this.setLocomotion(state)
+    this.jumpProgress = progress
+  }
+
+  /**
+   * Play a full-body clip over locomotion. Looping overlays run until
+   * `stopOverlay()`; one-shots return to locomotion when they end. Asking for an
+   * overlay that is already playing leaves it running.
+   */
+  playOverlay(name: string, loop = false, speed = 1, startTime = 0): boolean {
     const clip = this.clips.get(name)
-    if (!clip) return null
+    if (!clip || this.dead) return false
+    if (this.overlay?.name === name) return true
+
     const action = this.mixer.clipAction(clip)
-    action.blendMode = NormalAnimationBlendMode
-    return action
+    // A loop that is still fading out can simply fade back in.
+    if (!(loop && this.fades.has(action))) {
+      this.start(action, loop, speed)
+      action.time = startTime
+    }
+    this.overlay = { name, action }
+    return true
   }
 
-  /**
-   * Replace the current locomotion bindings (e.g. when swapping weapons so the
-   * character uses pistol_walk instead of walk_forward).
-   *
-   * Stops and detaches any previous locomotion actions, then rebinds. Preserves
-   * `currentLoco` — if the state still has a binding in the new set, it fades
-   * back in seamlessly; if not, falls to weight 0.
-   */
-  bindLocomotion(map: Partial<Record<LocomotionState, string>>) {
-    // Remember the previous active locomotion clip's normalized phase
-    // (time / duration). Carrying this over to the new binding keeps the
-    // walk/run cycle in phase with the player's feet — without it, swapping
-    // weapons would restart the new clip at frame 0 while the body is still
-    // mid-stride, so a step would visibly stutter.
-    let carriedPhase: number | null = null
-    if (this.currentLoco) {
-      const prev = this.locoActions.get(this.currentLoco)
-      if (prev) {
-        const clip = prev.getClip()
-        const dur = clip?.duration ?? 0
-        if (dur > 0) carriedPhase = (prev.time % dur) / dur
-      }
-    }
-
-    // Stop and detach previous locomotion actions.
-    for (const action of this.locoActions.values()) {
-      this.targetWeights.delete(action)
-      action.stop()
-      action.weight = 0
-    }
-    this.locoActions.clear()
-
-    for (const [state, clipName] of Object.entries(map) as Array<[LocomotionState, string]>) {
-      const action = this.makeAction(clipName)
-      if (!action) continue
-      action.setLoop(LoopRepeat, Infinity)
-      action.enabled = true
-      action.setEffectiveTimeScale(1)
-      action.weight = 0
-      action.play()
-      this.locoActions.set(state, action)
-      this.targetWeights.set(action, 0)
-    }
-
-    // If we had an active locomotion state, raise its target weight in the new
-    // set — and SNAP the matching action straight to weight 1 instead of
-    // fading it in over BLEND_TIME. Without the snap, the brand-new action
-    // starts at weight 0 and ramps up while the *old* actions are already
-    // stopped, so for ~180 ms there's nothing driving the skeleton and bones
-    // drift toward bind pose — which on Mixamo rigs looks like a quick T-pose
-    // flash whenever the player swaps weapons. We also seed the matching new
-    // action's `time` to the previous active clip's phase so the cycle stays
-    // in step across the swap.
-    if (this.currentLoco && !this.activeOverlay) {
-      for (const [s, a] of this.locoActions) {
-        const target = s === this.currentLoco ? 1 : 0
-        this.targetWeights.set(a, target)
-        a.weight = target
-        if (target === 1 && carriedPhase != null) {
-          const dur = a.getClip()?.duration ?? 0
-          if (dur > 0) a.time = carriedPhase * dur
-        }
-      }
-    }
-  }
-
-  /**
-   * Pick a locomotion state. Doesn't reset the action's time (locomotion clips
-   * keep cycling in the background) so transitions are phase-continuous.
-   */
-  setLocomotion(state: LocomotionState) {
-    const firstCall = this.currentLoco === null
-    if (this.currentLoco === state) return
-    const next = this.locoActions.get(state)
-    if (!next) return
-    this.currentLoco = state
-
-    // While an overlay owns the body, just record the desired loco target;
-    // the overlay-finished handler will read currentLoco and restore weights.
-    if (this.activeOverlay) return
-
-    for (const [s, action] of this.locoActions) {
-      const target = s === state ? 1 : 0
-      this.targetWeights.set(action, target)
-      // On the very first setLocomotion call, snap to avoid a 180ms ramp from
-      // bind pose to idle (which would briefly look like a T-pose).
-      if (firstCall) action.weight = target
-    }
-  }
-
-  /**
-   * Start a full-body overlay (firing_rifle, reload_rifle). Locomotion fades
-   * out while the overlay owns the body.
-   *
-   * @param loop  - true for held-fire (LMB down); the clip loops until stopOverlay() is called.
-   *                false for one-shot (reload); the clip plays once then auto-restores locomotion.
-   *
-   * If the same overlay is already active, this is a no-op (won't restart it).
-   * Use `stopOverlay()` and a fresh `playOverlay()` to force a restart.
-   */
-  playOverlay(name: string, loop = false, speed = 1): AnimationAction | null {
-    let action = this.overlays.get(name)
-    if (!action) {
-      const made = this.makeAction(name)
-      if (!made) return null
-      made.clampWhenFinished = false
-      made.enabled = true
-      made.weight = 0
-      this.overlays.set(name, made)
-      action = made
-    }
-
-    // If already active and same loop mode, leave it running.
-    if (this.activeOverlay === action) {
-      action.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1)
-      action.setEffectiveTimeScale(speed)
-      return action
-    }
-
-    action.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1)
-    action.reset()
-    action.enabled = true
-    action.setEffectiveTimeScale(speed)
-    action.weight = 0
-    action.play()
-
-    for (const loco of this.locoActions.values()) this.targetWeights.set(loco, 0)
-    this.targetWeights.set(action, 1)
-    this.activeOverlay = action
-
-    if (this.finishHandler) {
-      this.mixer.removeEventListener('finished', this.finishHandler as (e: any) => void)
-    }
-    if (loop) {
-      // Looping overlays don't auto-restore; the caller must call stopOverlay().
-      this.finishHandler = null
-      return action
-    }
-    const handler = (e: { action: AnimationAction }) => {
-      if (e.action !== action) return
-      this.mixer.removeEventListener('finished', handler as (e: any) => void)
-      this.finishHandler = null
-      this.targetWeights.set(action!, 0)
-      this.activeOverlay = null
-      const cur = this.currentLoco
-      if (cur) {
-        for (const [s, a] of this.locoActions) {
-          this.targetWeights.set(a, s === cur ? 1 : 0)
-        }
-      }
-    }
-    this.finishHandler = handler
-    this.mixer.addEventListener('finished', handler as (e: any) => void)
-
-    return action
-  }
-
-  /** Stop a currently-playing overlay (typically the looping fire). Fades back to locomotion. */
+  /** Fade `name` out if it is the active overlay. */
   stopOverlay(name: string) {
-    const action = this.overlays.get(name)
-    if (!action || this.activeOverlay !== action) return
-    if (this.finishHandler) {
-      this.mixer.removeEventListener('finished', this.finishHandler as (e: any) => void)
-      this.finishHandler = null
-    }
-    this.targetWeights.set(action, 0)
-    this.activeOverlay = null
-    const cur = this.currentLoco
-    if (cur) {
-      for (const [s, a] of this.locoActions) {
-        this.targetWeights.set(a, s === cur ? 1 : 0)
-      }
-    }
+    if (!this.dead && this.overlay?.name === name) this.overlay = null
   }
 
-  /** Force-cancel any active overlay immediately (no fade). */
+  /** Fade out whichever overlay is active. */
   cancelOverlay() {
-    if (!this.activeOverlay) return
-    if (this.finishHandler) {
-      this.mixer.removeEventListener('finished', this.finishHandler as (e: any) => void)
-      this.finishHandler = null
-    }
-    this.targetWeights.set(this.activeOverlay, 0)
-    this.activeOverlay = null
-    const cur = this.currentLoco
-    if (cur) {
-      for (const [s, a] of this.locoActions) {
-        this.targetWeights.set(a, s === cur ? 1 : 0)
-      }
-    }
+    if (!this.dead) this.overlay = null
   }
 
-  /**
-   * Play a one-shot death clip that HOLDS its final frame. Unlike `playOverlay`,
-   * this clamps when finished and never restores locomotion — the corpse keeps
-   * its collapsed pose instead of snapping back to idle. One-way: there is no
-   * recovery path, which matches a dead enemy.
-   */
-  playDeath(name: string): AnimationAction | null {
-    const action = this.makeAction(name)
-    if (!action) return null
-    // Drop any active overlay/locomotion so only the death pose drives the body.
-    this.cancelOverlay()
-    for (const loco of this.locoActions.values()) this.targetWeights.set(loco, 0)
-    action.setLoop(LoopOnce, 1)
-    action.clampWhenFinished = true
-    action.reset()
-    action.enabled = true
-    action.weight = 0
-    action.play()
-    this.targetWeights.set(action, 1)
-    this.activeOverlay = action
-    return action
+  /** Play a death clip once and hold its last frame. */
+  playDeath(name: string) {
+    if (!this.playOverlay(name)) return
+    this.dead = true
+    this.releaseArms()
   }
 
-  /**
-   * Bind a clip as the additive air layer. The clip is expected to already be
-   * registered via `addClip()` and to already be additive (caller converts via
-   * AnimationUtils.makeClipAdditive before registering). Plays continuously at
-   * weight 0 — `setAir(true)` fades it in to weight 1 to add the jump leg-tuck
-   * on top of whatever locomotion is currently driving the body.
-   */
-  bindAirAdditive(name: string) {
-    if (this.airAction) {
-      this.targetWeights.delete(this.airAction)
-      this.airAction.stop()
-      this.airAction = null
-    }
-    const action = this.makeAction(name)
-    if (!action) return
-    action.blendMode = AdditiveAnimationBlendMode
-    action.setLoop(LoopRepeat, Infinity)
-    action.enabled = true
-    action.setEffectiveTimeScale(1)
-    action.weight = 0
-    action.play()
-    this.airAction = action
-    this.targetWeights.set(action, 0)
+  /** Leave the death pose at once and return to locomotion. */
+  revive() {
+    this.dead = false
+    this.overlay = null
+    for (const action of this.fades.keys()) action.stop()
+    this.fades.clear()
   }
 
-  /** Fade the additive air layer in (true) or out (false). */
-  setAir(active: boolean) {
-    if (!this.airAction) return
-    this.targetWeights.set(this.airAction, active ? 1 : 0)
+  /** Hold the arms in a clip's pose while the legs keep moving; null lets go. */
+  setArmPose(name: string | null, speed = 1) {
+    if (this.dead) return
+    this.upper.setHold((name && this.clips.get(name)) || null, speed)
+  }
+
+  /** Play a clip once on the arms only, e.g. a reload or stab. */
+  playArmAction(name: string, speed = 1) {
+    const clip = this.clips.get(name)
+    if (clip && !this.dead) this.upper.playOnce(clip, speed)
+  }
+
+  /** Stop a reload or stab early. */
+  cancelArmAction() {
+    this.upper.cancelOnce()
+  }
+
+  /** Give the arms back to the full-body clip. */
+  releaseArms() {
+    this.upper.cancelOnce()
+    this.upper.setHold(null)
   }
 
   update(dt: number) {
-    // Ease each action's weight toward its target.
-    const inRate = 1 / OVERLAY_IN_TIME
-    const outRate = 1 / OVERLAY_OUT_TIME
-    const locoRate = 1 / BLEND_TIME
-    for (const [action, target] of this.targetWeights) {
-      const cur = action.weight
-      if (cur === target) continue
-      const delta = target - cur
-      const isOverlay = this.overlays.has(this.findOverlayKey(action) ?? '')
-      const rate = isOverlay ? (delta > 0 ? inRate : outRate) : locoRate
-      const step = Math.sign(delta) * Math.min(Math.abs(delta), rate * dt)
-      action.weight = cur + step
-    }
+    this.fadeBody(dt)
+    this.upper.prepareFrame(dt)
     this.mixer.update(dt)
+    this.upper.applyChest()
   }
 
-  /** Reverse lookup: action → overlay name (or null). Used to pick fade rate. */
-  private findOverlayKey(action: AnimationAction): string | null {
-    for (const [name, a] of this.overlays) if (a === action) return name
-    return null
+  private fadeBody(dt: number) {
+    const active = this.overlay?.action ?? (this.currentState && this.locomotion.get(this.currentState))
+    if (!active) return
+
+    if (!this.fades.has(active)) {
+      if (!this.overlay) this.startInStride(active)
+      this.fades.set(active, 0)
+    }
+    if (!this.overlay) this.setPlayback(active)
+
+    const fadeInTime = this.overlay ? OVERLAY_IN_TIME : BLEND_TIME
+    let total = 0
+    for (const [action, fade] of this.fades) {
+      const next = action === active ? Math.min(1, fade + dt / fadeInTime) : fade - dt / BLEND_TIME
+      if (action !== active && next <= 0) {
+        action.stop()
+        this.fades.delete(action)
+        continue
+      }
+      this.fades.set(action, next)
+      total += next
+    }
+
+    // Nothing else is playing on the very first frame, so start at full weight.
+    if (total <= 0) {
+      this.fades.set(active, 1)
+      total = 1
+    }
+    for (const [action, fade] of this.fades) action.weight = fade / total
+  }
+
+  private setPlayback(action: AnimationAction) {
+    const times = this.jumpTimes.get(action)
+    if (this.jumpProgress === null || !times) {
+      action.setEffectiveTimeScale(this.strideRate(action))
+      return
+    }
+    const [takeoff, land, end] = times
+    const p = clamp(this.jumpProgress, 0, 2)
+    action.setEffectiveTimeScale(0)
+    action.time = p < 1 ? lerp(takeoff, land, p) : lerp(land, end, p - 1)
+  }
+
+  private strideRate(action: AnimationAction): number {
+    const strideSpeed = this.strideSpeeds.get(action)
+    if (!strideSpeed || this.groundSpeed === null) return 1
+    const rate = this.groundSpeed / strideSpeed
+    return Math.sign(rate) * clamp(Math.abs(rate), MIN_STRIDE_RATE, MAX_STRIDE_RATE)
+  }
+
+  private start(action: AnimationAction, loop: boolean, speed: number) {
+    action.reset()
+    action.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1)
+    // Hold the last frame while fading out instead of dropping to the bind pose.
+    action.clampWhenFinished = true
+    action.setEffectiveTimeScale(speed)
+    action.play()
+  }
+
+  /** Start a locomotion clip at the same point in the stride as the previous one. */
+  private startInStride(action: AnimationAction) {
+    let previous: AnimationAction | null = null
+    let strongest = 0
+    for (const [candidate, fade] of this.fades) {
+      if (fade > strongest) {
+        previous = candidate
+        strongest = fade
+      }
+    }
+    this.start(action, true, 1)
+    if (previous && previous.loop === LoopRepeat) {
+      const phase = previous.time / previous.getClip().duration
+      action.time = phase * action.getClip().duration
+    }
   }
 }

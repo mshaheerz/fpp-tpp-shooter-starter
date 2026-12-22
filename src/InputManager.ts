@@ -1,32 +1,46 @@
 /**
- * Pull-model input. The game loop calls `consumeFrame()` once per frame to
- * read mouse delta and edge-triggered key presses, then those buffers reset.
+ * Pull-model input. Systems read held keys, key presses and the mouse delta;
+ * the game loop resets the press buffers after each frame and physics step.
  *
  * Mouse-look uses Pointer Lock; click anywhere on `canvas` to engage.
  */
 export class InputManager {
   private keys = new Set<string>()
-  /** Keys that went down this frame; cleared on consumeFrame(). */
+  /** Keys that went down this frame; cleared by endFrame(). */
   private pressedThisFrame = new Set<string>()
+  /** Keys that went down since the last physics step; cleared by endStep(). */
+  private pressedThisStep = new Set<string>()
   private mouseDx = 0
   private mouseDy = 0
   lmb = false
   rmb = false
   locked = false
+  /** True once the player has clicked into the game for the first time. */
+  engaged = false
 
-  constructor(canvas: HTMLCanvasElement, lockHint?: HTMLElement | null) {
-    canvas.addEventListener('click', () => canvas.requestPointerLock())
+  /** Fired when the mouse is captured by the game or released. */
+  onLockChange?: (locked: boolean) => void
+
+  constructor(private canvas: HTMLCanvasElement) {
+    canvas.addEventListener('click', () => void this.capture())
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas
-      if (lockHint) lockHint.classList.toggle('hidden', this.locked)
+      if (this.locked) this.engaged = true
+      else this.releaseAll()
+      this.onLockChange?.(this.locked)
     })
 
     document.addEventListener('keydown', (e) => {
       const code = e.code
-      if (!this.keys.has(code)) this.pressedThisFrame.add(code)
+      if (!this.keys.has(code)) {
+        this.pressedThisFrame.add(code)
+        this.pressedThisStep.add(code)
+      }
       this.keys.add(code)
     })
     document.addEventListener('keyup', (e) => this.keys.delete(e.code))
+    // Key-up events don't arrive while the window is unfocused.
+    window.addEventListener('blur', () => this.releaseAll())
 
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return
@@ -48,6 +62,27 @@ export class InputManager {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   }
 
+  /**
+   * Capture the mouse for looking around. Must follow a click or key press.
+   * Browsers refuse for about a second after Escape released it, so retry.
+   */
+  async capture() {
+    for (let attempt = 0; attempt < 4 && !this.locked; attempt++) {
+      try {
+        await this.canvas.requestPointerLock()
+        return
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 450))
+      }
+    }
+  }
+
+  private releaseAll() {
+    this.keys.clear()
+    this.lmb = false
+    this.rmb = false
+  }
+
   isDown(code: string): boolean {
     return this.keys.has(code)
   }
@@ -57,12 +92,25 @@ export class InputManager {
     return this.pressedThisFrame.has(code)
   }
 
+  /**
+   * Like `wasPressed`, for code in the fixed physics step. On fast displays some
+   * frames run no step, and `wasPressed` would miss a press made in one of them.
+   */
+  wasPressedInStep(code: string): boolean {
+    return this.pressedThisStep.has(code)
+  }
+
   /** Read & reset the accumulated mouse delta for this frame. */
   readMouseDelta(): { x: number; y: number } {
     const out = { x: this.mouseDx, y: this.mouseDy }
     this.mouseDx = 0
     this.mouseDy = 0
     return out
+  }
+
+  /** Called by the game loop after each physics step. */
+  endStep() {
+    this.pressedThisStep.clear()
   }
 
   /** Called by the game loop after all systems have read input. */

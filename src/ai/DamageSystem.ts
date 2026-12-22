@@ -16,16 +16,19 @@ export interface Combatant {
   alive: boolean
   /** World position used for hit FX / kill feed. */
   getPosition(out: Vector3): Vector3
-  /** Apply `amount` damage from `fromTeam`. Returns true if this hit killed it.
+  /** Shown in the kill feed. */
+  readonly name: string
+  /** Apply `amount` damage from `fromTeam`. `source` is who caused it. Returns true if this hit killed it.
    *  Implementations should clamp hp at 0 and flip `alive` + fire their own
    *  death reaction. */
-  takeDamage(amount: number, fromTeam: Team): boolean
+  takeDamage(amount: number, fromTeam: Team, source?: Combatant): boolean
 }
 
 export interface DamageEvent {
   target: Combatant
   amount: number
   fromTeam: Team
+  source?: Combatant
   killed: boolean
 }
 
@@ -77,22 +80,22 @@ export class DamageSystem {
    * fire is ignored but still "absorbed" by the body so it doesn't punch
    * through to a prop behind it).
    */
-  applyHitByCollider(handle: number, amount: number, fromTeam: Team): boolean {
+  applyHitByCollider(handle: number, amount: number, fromTeam: Team, source?: Combatant): boolean {
     const target = this.byCollider.get(handle)
     if (!target) return false
     if (!target.alive) return true
     if (!this.friendlyFire && target.team === fromTeam) return true
-    const killed = target.takeDamage(amount, fromTeam)
-    this.onDamage?.({ target, amount, fromTeam, killed })
+    const killed = target.takeDamage(amount, fromTeam, source)
+    this.onDamage?.({ target, amount, fromTeam, source, killed })
     return true
   }
 
   /** Direct damage (used by melee / explosions that already know the target). */
-  applyDamage(target: Combatant, amount: number, fromTeam: Team): boolean {
+  applyDamage(target: Combatant, amount: number, fromTeam: Team, source?: Combatant): boolean {
     if (!target.alive) return false
     if (!this.friendlyFire && target.team === fromTeam) return false
-    const killed = target.takeDamage(amount, fromTeam)
-    this.onDamage?.({ target, amount, fromTeam, killed })
+    const killed = target.takeDamage(amount, fromTeam, source)
+    this.onDamage?.({ target, amount, fromTeam, source, killed })
     return killed
   }
 

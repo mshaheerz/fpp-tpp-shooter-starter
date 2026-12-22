@@ -8,6 +8,8 @@ import {
   Mesh,
   Object3D,
   Group,
+  Matrix4,
+  Quaternion,
   BufferGeometry,
   PlaneGeometry,
   MeshStandardMaterial,
@@ -19,6 +21,16 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 import { loadMap } from './maps'
 
+/** Sun direction, as an offset from the point the shadows are centred on. */
+const SUN_OFFSET = new Vector3(40, 60, 25)
+const SHADOW_HALF_SIZE = 40
+const SHADOW_MAP_SIZE = 2048
+
+const _sunSpace = new Matrix4().lookAt(SUN_OFFSET, new Vector3(), new Vector3(0, 1, 0))
+const _sunSpaceInverse = _sunSpace.clone().invert()
+const _focus = new Vector3()
+const _bodyRotation = new Quaternion()
+
 /**
  * The visual scene: lights, sky, fog, and the loaded map.
  *
@@ -28,12 +40,11 @@ import { loadMap } from './maps'
 export class Scene {
   readonly three = new ThreeScene()
   readonly sun = new DirectionalLight(0xfff2d6, 2.2)
-  readonly hemi = new HemisphereLight(0xbfd7ff, 0x3a3024, 0.45)
+  readonly hemi = new HemisphereLight(0xbfd7ff, 0x6b5f50, 1.1)
   /** Static trimesh colliders keyed by their source mesh, for later cleanup. */
   private mapColliders = new Map<Mesh, RAPIER.Collider | null>()
   private propLoader = new GLTFLoader()
-  private propCache = new Map<string, Object3D>()
-  private propFootprints = new Map<string, { x: number; z: number }>()
+  private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private reactiveTargets = new Set<ReactiveTarget>()
   private dynamicProps: DynamicProp[] = []
@@ -45,17 +56,18 @@ export class Scene {
     this.three.background = new Color(0x9bbfe6)
     this.three.fog = new Fog(0x9bbfe6, 30, 160)
 
-    this.sun.position.set(40, 60, 25)
+    this.sun.position.copy(SUN_OFFSET)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
     this.sun.shadow.camera.near = 1
     this.sun.shadow.camera.far = 160
-    const s = 40
-    this.sun.shadow.camera.left = -s
-    this.sun.shadow.camera.right = s
-    this.sun.shadow.camera.top = s
-    this.sun.shadow.camera.bottom = -s
+    this.sun.shadow.camera.left = -SHADOW_HALF_SIZE
+    this.sun.shadow.camera.right = SHADOW_HALF_SIZE
+    this.sun.shadow.camera.top = SHADOW_HALF_SIZE
+    this.sun.shadow.camera.bottom = -SHADOW_HALF_SIZE
     this.sun.shadow.bias = -0.0005
+    // Offsets the lookup along the surface normal, which stops striped shadows.
+    this.sun.shadow.normalBias = 0.04
     this.three.add(this.sun)
     this.three.add(this.sun.target)
 
@@ -75,7 +87,13 @@ export class Scene {
    * Used until the user drops a real dust.glb into public/assets/maps/.
    */
   addProceduralGround(physics: PhysicsSystem) {
+    this.clearMap(physics)
     this.physics = physics
+    const root = new Group()
+    root.name = 'procedural-ground'
+    this.three.add(root)
+    this.activeMapRoot = root
+
     const ground = new Mesh(
       new PlaneGeometry(120, 120, 1, 1),
       new MeshStandardMaterial({ color: 0x6a7a55, roughness: 0.95 }),
@@ -84,7 +102,7 @@ export class Scene {
     ground.receiveShadow = true
     ground.updateMatrixWorld(true)
     this.registerObjectColliders(ground, physics)
-    this.three.add(ground)
+    root.add(ground)
 
     // A few boxes so it's not a featureless plane.
     const boxMat = new MeshStandardMaterial({ color: 0xa39378, roughness: 0.8 })
@@ -101,7 +119,7 @@ export class Scene {
       b.receiveShadow = true
       b.updateMatrixWorld(true)
       this.registerObjectColliders(b, physics)
-      this.three.add(b)
+      root.add(b)
     }
 
     // Reactive fallback targets so shooting feedback works even without map assets.
@@ -109,33 +127,22 @@ export class Scene {
     crate.position.set(2, 0.55, -5)
     crate.castShadow = true
     crate.receiveShadow = true
-    this.three.add(crate)
+    root.add(crate)
     this.addReactiveTarget(crate, 'crate', 70, physics)
 
     const barrel = new Mesh(new BoxGeometry(0.9, 1.4, 0.9), new MeshStandardMaterial({ color: 0x565f66, roughness: 0.55, metalness: 0.35 }))
     barrel.position.set(-2, 0.7, -7)
     barrel.castShadow = true
     barrel.receiveShadow = true
-    this.three.add(barrel)
+    root.add(barrel)
     this.addReactiveTarget(barrel, 'barrel', 110, physics)
 
     const target = new Mesh(new BoxGeometry(0.7, 0.7, 0.25), new MeshStandardMaterial({ color: 0xecd46e, roughness: 0.8 }))
     target.position.set(0, 1.2, -9)
     target.castShadow = true
     target.receiveShadow = true
-    this.three.add(target)
+    root.add(target)
     this.addReactiveTarget(target, 'target', 40, physics)
-  }
-
-  async loadMap(url: string, physics: PhysicsSystem): Promise<Group> {
-    this.physics = physics
-    const loader = new GLTFLoader()
-    const gltf = await loader.loadAsync(url)
-    const root = gltf.scene
-    root.updateMatrixWorld(true)
-    this.registerObjectColliders(root, physics)
-    this.three.add(root)
-    return root
   }
 
   /**
@@ -186,7 +193,7 @@ export class Scene {
         o.position.set(pos[0], pos[1], pos[2])
         o.rotation.y = rotY
         if (desiredHeight && desiredHeight > 0) {
-          const h = await this.getHeight(url)
+          const h = getHeight(o)
           const hScale = h > 0.01 ? desiredHeight / h : 1
           o.scale.setScalar(scale * hScale)
         } else {
@@ -202,8 +209,9 @@ export class Scene {
         if (reactive) this.addReactiveTarget(o, reactive.kind, reactive.hp, physics)
         else this.registerObjectColliders(o, physics)
         loadedAny = true
-      } catch {
-        // Missing assets are ignored so builds remain resilient.
+      } catch (error) {
+        // One missing prop shouldn't stop the rest of the map from loading.
+        console.warn('[map] could not place', url, error)
       }
     }
 
@@ -243,8 +251,6 @@ export class Scene {
       physics,
       place,
       loadGlb,
-      footprint: (url) => this.getFootprint(url),
-      height: (url) => this.getHeight(url),
       didLoadAny: () => loadedAny,
     }
   }
@@ -290,14 +296,6 @@ export class Scene {
       return false
     }
     return true
-  }
-
-  /**
-   * Legacy single-map entry point — kept so the existing main.ts call site
-   * keeps working until it's switched to `loadMapById`.
-   */
-  async addKenneyShootRange(physics: PhysicsSystem): Promise<boolean> {
-    return this.loadMapById('shootRange', physics)
   }
 
   applyBulletHit(colliderHandle: number, damage: number): BulletReaction {
@@ -348,13 +346,30 @@ export class Scene {
     )
   }
 
-  update(_dt: number) {
+  /** Sync physics-driven props and keep the shadowed area around `focus`. */
+  update(focus: Vector3) {
     for (const d of this.dynamicProps) {
       const t = d.body.translation()
       const r = d.body.rotation()
-      d.object.position.set(t.x, t.y, t.z)
-      d.object.quaternion.set(r.x, r.y, r.z, r.w)
+      _bodyRotation.set(r.x, r.y, r.z, r.w)
+      d.object.quaternion.copy(_bodyRotation)
+      d.object.position.copy(d.originOffset).applyQuaternion(_bodyRotation)
+      d.object.position.x += t.x
+      d.object.position.y += t.y
+      d.object.position.z += t.z
     }
+    this.moveShadows(focus)
+  }
+
+  /** Follow `focus` in whole shadow-map texels; smaller moves make edges shimmer. */
+  private moveShadows(focus: Vector3) {
+    const texel = (SHADOW_HALF_SIZE * 2) / SHADOW_MAP_SIZE
+    _focus.copy(focus).applyMatrix4(_sunSpaceInverse)
+    _focus.x = Math.round(_focus.x / texel) * texel
+    _focus.y = Math.round(_focus.y / texel) * texel
+    _focus.applyMatrix4(_sunSpace)
+    this.sun.target.position.copy(_focus)
+    this.sun.position.copy(_focus).add(SUN_OFFSET)
   }
 
   private addReactiveTarget(object: Object3D, kind: ReactiveKind, hp: number, physics: PhysicsSystem) {
@@ -395,56 +410,30 @@ export class Scene {
   }
 
   private async loadProp(url: string): Promise<Object3D> {
-    const cached = this.propCache.get(url)
-    if (cached) return cached.clone(true)
-    const gltf = await this.propLoader.loadAsync(url)
-    const root = gltf.scene
-    root.traverse((o) => {
-      if ((o as Mesh).isMesh) {
-        const m = o as Mesh
-        m.castShadow = true
-        m.receiveShadow = true
-      }
-    })
-    this.propCache.set(url, root)
-    return root.clone(true)
-  }
-
-  private async getFootprint(url: string): Promise<{ x: number; z: number }> {
-    const cached = this.propFootprints.get(url)
-    if (cached) return cached
-    const o = await this.loadProp(url)
-    o.updateMatrixWorld(true)
-    const bb = new Box3().setFromObject(o, true)
-    const x = Math.max(0.1, bb.max.x - bb.min.x)
-    const z = Math.max(0.1, bb.max.z - bb.min.z)
-    const out = { x, z }
-    this.propFootprints.set(url, out)
-    return out
-  }
-
-  private async getHeight(url: string): Promise<number> {
-    const o = await this.loadProp(url)
-    o.updateMatrixWorld(true)
-    const bb = new Box3().setFromObject(o, true)
-    return Math.max(0.01, bb.max.y - bb.min.y)
+    let template = this.propCache.get(url)
+    if (!template) {
+      template = this.propLoader.loadAsync(url).then((gltf) => gltf.scene)
+      this.propCache.set(url, template)
+    }
+    return (await template).clone(true)
   }
 
   private registerDynamicReactive(object: Object3D, physics: PhysicsSystem, reactive: ReactiveTarget) {
+    // Measure without rotation; a rotated prop's world box would be too large.
+    const q = object.quaternion.clone()
+    object.quaternion.identity()
     object.updateMatrixWorld(true)
     const bbox = new Box3().setFromObject(object, true)
-    const size = new Vector3()
-    const center = new Vector3()
-    bbox.getSize(size)
-    bbox.getCenter(center)
-    const hy = Math.max(0.12, size.y * 0.5)
+    const size = bbox.getSize(new Vector3())
+    const originOffset = object.position.clone().sub(bbox.getCenter(new Vector3()))
+    object.quaternion.copy(q)
     const hx = Math.max(0.12, size.x * 0.5)
+    const hy = Math.max(0.12, size.y * 0.5)
     const hz = Math.max(0.12, size.z * 0.5)
-    const q = object.quaternion
+    const center = object.position.clone().sub(originOffset.clone().applyQuaternion(q))
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(center.x, center.y, center.z)
       .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-      .setCanSleep(false)
     const body = physics.world.createRigidBody(bodyDesc)
     body.setLinearDamping(1.3)
     body.setAngularDamping(2.0)
@@ -456,8 +445,7 @@ export class Scene {
     reactive.body = body
     reactive.colliders.push(collider.handle)
     this.reactiveByCollider.set(collider.handle, reactive)
-    object.position.set(center.x, center.y, center.z)
-    this.dynamicProps.push({ object, body, reactive })
+    this.dynamicProps.push({ object, body, reactive, originOffset })
   }
 }
 
@@ -465,9 +453,7 @@ export type ReactiveKind = 'crate' | 'barrel' | 'target'
 
 /**
  * Authoring API handed to each map module's `build(builder)`. Wraps just enough
- * of `Scene` so map files don't need to know about colliders, prop caching, or
- * footprint queries — they only call `place(...)` and (optionally) `footprint`
- * / `height` for layout math.
+ * of `Scene` so map files don't need to know about colliders or prop caching.
  */
 export interface MapBuilder {
   /** Map root group; map modules can `add` extra meshes here for custom geometry. */
@@ -494,8 +480,6 @@ export interface MapBuilder {
    * units or pivot are off.
    */
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>
-  footprint: (url: string) => Promise<{ x: number; z: number }>
-  height: (url: string) => Promise<number>
   didLoadAny: () => boolean
 }
 
@@ -519,4 +503,12 @@ interface DynamicProp {
   object: Object3D
   body: RAPIER.RigidBody
   reactive: ReactiveTarget
+  /** From the body's centre to the model's origin (at its base), unrotated. */
+  originOffset: Vector3
+}
+
+function getHeight(object: Object3D): number {
+  object.updateMatrixWorld(true)
+  const bounds = new Box3().setFromObject(object, true)
+  return Math.max(0.01, bounds.max.y - bounds.min.y)
 }

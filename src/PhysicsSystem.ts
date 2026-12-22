@@ -53,9 +53,13 @@ export class PhysicsSystem {
       .lockRotations()
       .setLinearDamping(0)
       .setCanSleep(false)
+      // Fast falls and sprints could otherwise skip through thin map surfaces.
+      .setCcdEnabled(true)
     const body = this.world.createRigidBody(desc)
+    // Zero friction against everything, or rubbing along walls slows jumps.
     const colliderDesc = RAPIER.ColliderDesc.capsule(halfHeight, radius)
       .setFriction(0)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setRestitution(0)
     const collider = this.world.createCollider(colliderDesc, body)
     return { body, collider }
@@ -168,6 +172,18 @@ export class PhysicsSystem {
       exclude,
     )
     return hit !== null
+  }
+
+  /** True if an upright capsule at `center` touches any map surface. */
+  overlapCapsule(
+    center: { x: number; y: number; z: number },
+    halfHeight: number,
+    radius: number,
+    exclude?: RAPIER.RigidBody,
+  ): boolean {
+    const shape = new RAPIER.Capsule(halfHeight, radius)
+    const upright = { x: 0, y: 0, z: 0, w: 1 }
+    return this.world.intersectionWithShape(center, upright, shape, undefined, undefined, undefined, exclude) !== null
   }
 
   step(_dt: number) {

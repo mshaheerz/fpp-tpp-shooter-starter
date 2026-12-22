@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, click the canvas to lock the pointer, and you're in.
+Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **Start**. The menu works with the mouse or the arrow keys, Enter and Esc.
 
 ## Controls
 
@@ -18,14 +18,17 @@ Open http://localhost:5173, click the canvas to lock the pointer, and you're in.
 |-------|-------------------------|
 | WASD  | Move                    |
 | Shift | Sprint                  |
-| Space | Jump                    |
+| Space | Jump (hold for full height); climb up while hanging |
+| W at a wall, in the air | Grab the edge and climb; let go of W to stay hanging |
+| A / D while hanging | Move along the edge |
+| S / Ctrl while hanging | Drop |
 | Ctrl / C | Crouch              |
 | R     | Reload                  |
 | 1/2/3 | Equip AK / pistol / knife |
 | LMB   | Fire                    |
 | **RMB** | **Aim Down Sights (ADS)** |
 | **V** | **Toggle FPP ↔ TPP**     |
-| **M** | **Reopen map menu**      |
+| Esc / M | Pause: resume, restart, settings, quit to menu |
 
 **Debug controls** (when `?debug` is in the URL or `localStorage.debug` is set):
 
@@ -44,12 +47,20 @@ src/
 ├── InputManager.ts         Pointer Lock + edge-triggered keys
 ├── Camera.ts               FPP/TPP rig; spherecast back-off for TPP camera
 ├── Player.ts               Quake-style PM_Accelerate on a dynamic capsule
-├── MapMenu.ts              Map selection UI (metadata-only, lazy-loaded)
-├── HUD.ts                  2D crosshair, ammo, fps overlay
+├── MapMenu.ts              Main menu: mode, map, soldiers, settings
+├── HUD.ts                  In-game overlay: health, ammo, score, kill feed, death screen
+├── settings.ts             Volume, sensitivity and other saved preferences
+├── ui/ui.css               Styling of the menus and loading screen
+├── menu/
+│   ├── dom.ts                 Menu entries, sliders and keyboard navigation
+│   ├── panels.ts              Settings and controls, shared by both menus
+│   ├── PauseMenu.ts           Shown when Esc releases the mouse
+│   └── CharacterPreview.ts    The 3D soldier in the main menu
 ├── weapon/
-│   ├── WeaponData.ts          AK / pistol / knife stats + per-mode offsets
+│   ├── WeaponData.ts          AK / pistol / knife stats + size and grip in the hand
+│   ├── weaponModel.ts         Loads, normalizes and mounts models (player + enemies)
 │   ├── WeaponLogicSystem.ts   Idle / Firing / Reloading / Switching FSM
-│   ├── WeaponRenderer.ts      Loads each GLB once; reparents on V toggle
+│   ├── WeaponRenderer.ts      Shows the held weapon; muzzle / eject positions
 │   └── WeaponShooter.ts       Raycast + impact / decal / shell / muzzle FX
 ├── particle/
 │   ├── GLSLParticleSystem.ts        Custom shader Points; muzzle / smoke
@@ -58,19 +69,24 @@ src/
 │   └── ImpactParticle.ts            Debris cone along surface normal
 ├── character/
 │   ├── ThirdPersonCharacter.ts   Loads Mixamo Y Bot + anims; spine aim
-│   ├── CharacterAnimator.ts      Layered AnimationMixer (loco + additive overlays)
+│   ├── CharacterAnimator.ts      Normalized clip blending, stride and jump syncing
+│   ├── UpperBodyLayer.ts         Weapon poses on the arms while the legs move
+│   ├── groundMove.ts             Picks the walk / run / strafe clip (player + enemies)
+│   ├── SpineAim.ts               Aims the upper body (player + enemies)
 │   ├── locomotionBindings.ts     Map Mixamo animation names to in-engine states
 │   ├── locomotionConstants.ts    Movement constants, speeds, accelerations
 │   ├── rigHelpers.ts             Bone lookup, transform helpers
 │   ├── characterAssets.ts        Asset paths and metadata
 │   └── ThirdPersonCharacter.ts   Main controller
-├── animation/
-│   ├── AnimationSystem.ts    MarkerWatcher: time-based animation events
-│   └── FPSMesh.ts            FPP arms placeholder; recoil spring
 ├── audio/
-│   └── AudioManager.ts       Spatial audio, weapon fire, footsteps, ambient
+│   ├── AudioManager.ts       Plays sounds with distance, panning and echo
+│   ├── soundBank.ts          Every sound and how loud it is
+│   ├── synth.ts              Generates all sounds except the gunshots
+│   └── StepTracker.ts        Times footsteps to the movement speed
 ├── ai/
-│   ├── Enemy.ts              Enemy character controller, state machine
+│   ├── Enemy.ts              Patrol, search and combat; sight, movement, shooting
+│   ├── EnemySquad.ts         Runs a session's enemies and passes alerts between them
+│   ├── enemyConstants.ts     Enemy tuning: senses, speeds, accuracy
 │   ├── CharacterPool.ts      Object pool for enemy instances
 │   ├── DamageSystem.ts       Damage callbacks, health tracking
 │   └── NavGrid.ts            Pathfinding grid for waypoint navigation
@@ -97,9 +113,9 @@ src/
 │   ├── particles.ts          Particle system initialization
 │   ├── spriteFx.ts           Sprite FX system setup
 │   ├── weaponHitHandlers.ts  Weapon impact handlers (decals, damage)
-│   ├── enemyCombat.ts        Enemy AI combat setup
+│   ├── enemyCombat.ts        Sounds and effects of enemy actions
 │   ├── enemyLifecycle.ts     Enemy spawning and cleanup
-│   ├── audio.ts              Audio system initialization
+│   ├── audio.ts              Player footsteps, landing, heartbeat, countdown
 │   ├── muzzleFx.ts           Muzzle flash FX setup
 │   └── devBots.ts            Dev mode bot spawning
 ```
@@ -200,16 +216,17 @@ src/studio/
 | **Undo/Redo** | Ctrl+Z / Ctrl+Y |
 | **Export as JSON** | One button → save as `public/assets/maps/<mapId>.layout.json` |
 
-The exported `.layout.json` is loaded automatically when you refresh the game — enemies spawn exactly where you placed them.
+The exported `.layout.json` is loaded automatically when you refresh the game — enemies spawn exactly where you placed them. Unsaved Studio drafts are only used when you start the game with the Studio's **Run** button.
+
+The three Kenney maps are generated by `npm run layouts`, which uses the real model sizes and fails if props overlap. Running it overwrites Studio exports of those maps.
 
 For detailed instructions see `studio/README.md` (alongside the studio entry).
 
 ## How FPP and TPP stay in sync
 
-A single weapon `Object3D` is reparented when you press V:
-
-  - **FPP**: parented to `cam.three → fpsMesh.weaponAttach`
-  - **TPP**: parented to `character.rightHand` (the `mixamorigRightHand` bone)
+Both views show the same character with the same weapon in its right hand. First
+person places the camera at the head bone and hides the head; third person moves
+the camera behind the shoulder.
 
 The crosshair raycast always uses `camera.three.position` and the camera-forward
 direction, so shooting behavior is identical in both views — only what you *see*
@@ -314,9 +331,9 @@ Each map becomes a separate JS chunk (typically 0.2–3 KB gzipped) and only loa
 ## Weapons
 
 Drop GLBs into `public/assets/weapons/ak47.glb` etc. If absent, a chunky
-primitive rifle is rendered. Adjust `fppOffset` / `tppOffset` in
-`src/weapon/WeaponData.ts` so the model sits naturally in the hand and in front
-of the camera.
+primitive rifle is rendered. Each weapon's `mount` in `src/weapon/WeaponData.ts`
+sets its real length in metres and where the hand grips it, so it is the same
+size on every character. Add `?debug` to the URL to tune it live.
 
 ## Inspecting a GLB
 

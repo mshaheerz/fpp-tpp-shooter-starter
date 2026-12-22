@@ -35,32 +35,32 @@ export const MAPS: MapMeta[] = [
   {
     id: 'shootRange',
     name: 'Shooting Range',
-    description: 'Open block grid with road cross, perimeter walls, mixed buildings, and a central shooting playground.',
+    description: 'Crossroads with targets, crates and barrels to shoot.',
   },
   {
     id: 'suburbanStreet',
     name: 'Suburban Street',
-    description: 'A quiet suburban neighborhood with houses, trees, and parked cars.',
+    description: 'Close fights between houses, gardens and fences.',
   },
   {
     id: 'industrialYard',
     name: 'Industrial Yard',
-    description: 'A sprawling industrial complex with warehouses, machinery, and shipping containers.',
+    description: 'An open yard with low cover, ringed by factories.',
   },
   {
     id: 'ghostCity',
     name: 'Ghost City',
-    description: 'Abandoned urban area with overgrown structures and eerie atmosphere.',
+    description: 'Dark, narrow streets between abandoned blocks.',
   },
   {
     id: 'deathmatch1',
     name: 'Team deathmatch 1',
-    description: 'A pre-authored tdm (monolithic GLB). Atmospheric, large, no reactive props.',
+    description: 'A walled arena packed with containers and ramps.',
   },
   {
     id: 'deathmatch2',
     name: 'Team deathmatch 2',
-    description: 'Arena-style combat zone for team battles.',
+    description: 'A wide scrapyard with towers and wrecks to climb.',
   },
 ]
 

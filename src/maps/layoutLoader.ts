@@ -1,74 +1,41 @@
+import { loadLayoutFromIndexedDB } from '../studio/storage'
 import type { MapLayout } from './layoutTypes'
 
+/** URL flag the Studio adds so the game plays its unsaved draft of the map. */
+const STUDIO_DRAFT_PARAM = 'studio'
+
 /**
- * Load a .layout.json file for the given map id.
- * Checks IndexedDB first (layouts saved from the Studio via ▶ Run),
- * then falls back to the file on disk.
+ * Load the `.layout.json` for a map, or null if it has none.
  *
- * Returns null if no layout exists (graceful fallback — map uses hardcoded
- * spawns or procedural generation).
+ * Drafts saved in the browser by the Map Studio are only used when the Studio
+ * launched the game. Otherwise an old draft would keep hiding the real file.
  */
 export async function loadLayout(mapId: string): Promise<MapLayout | null> {
-  // 1. Try IndexedDB first (from Studio's "Run" button)
-  try {
-    const db = await openLayoutDB()
-    const json = await getLayoutFromDB(db, mapId)
-    if (json) {
-      const parsed: MapLayout = JSON.parse(json)
-      if (parsed && parsed.version) return parsed
-    }
-  } catch {
-    // IndexedDB unavailable or empty — continue to file fallback
+  if (new URLSearchParams(location.search).has(STUDIO_DRAFT_PARAM)) {
+    const draft = await loadStudioDraft(mapId)
+    if (draft) return draft
   }
 
-  // 2. Fallback: load from disk
-  const url = `./assets/maps/${mapId}.layout.json`
   try {
-    const res = await fetch(url)
-    if (!res.ok) return null
-    const json: MapLayout = await res.json()
-    if (!json.version) return null
-    return json
-  } catch {
+    const res = await fetch(`./assets/maps/${mapId}.layout.json`)
+    // The dev server answers missing files with the HTML page, not a 404.
+    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null
+    const layout: MapLayout = await res.json()
+    return layout.version ? layout : null
+  } catch (error) {
+    console.warn('[layout] could not load the layout for', mapId, error)
     return null
   }
 }
 
-/**
- * Read a layout JSON string from IndexedDB for a given mapId.
- * Returns null if nothing is stored.
- */
-async function getLayoutFromDB(db: IDBDatabase, mapId: string): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('layouts', 'readonly')
-    const req = tx.objectStore('layouts').get(mapId)
-    req.onsuccess = () => resolve(req.result?.json ?? null)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-let _dbPromise: Promise<IDBDatabase> | null = null
-
-function openLayoutDB(): Promise<IDBDatabase> {
-  if (_dbPromise) return _dbPromise
-  _dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open('map-studio', 1)
-    req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains('layouts')) {
-        db.createObjectStore('layouts', { keyPath: 'mapId' })
-      }
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-  return _dbPromise
-}
-
-/**
- * Helper: extract a Vec3 as `[x, y, z]` tuple for use with map builder `place()`.
- * Falls back to y=0.5 when the y field is missing.
- */
-export function asPosition(v: { x: number; y?: number; z: number }): [number, number, number] {
-  return [v.x, v.y ?? 0.5, v.z]
+async function loadStudioDraft(mapId: string): Promise<MapLayout | null> {
+  const json = await loadLayoutFromIndexedDB(mapId)
+  if (!json) return null
+  try {
+    const draft: MapLayout = JSON.parse(json)
+    return draft.version ? draft : null
+  } catch {
+    console.warn('[layout] ignoring an unreadable Studio draft for', mapId)
+    return null
+  }
 }

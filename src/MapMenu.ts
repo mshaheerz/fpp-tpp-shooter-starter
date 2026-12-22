@@ -1,11 +1,15 @@
+import type AudioManager from './audio/AudioManager'
 import { MAPS, type MapMeta } from './maps'
 import { clamp } from './common/math'
 import { CharacterPreview } from './menu/CharacterPreview'
+import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
+import { createControlsList, createSettingsPanel } from './menu/panels'
 import {
   getCharacterOptions,
   loadStoredCharacterSelection,
   normalizeCharacterSelection,
   saveStoredCharacterSelection,
+  type CharacterRole,
   type CharacterSelection,
 } from './character/characterRegistry'
 
@@ -20,311 +24,226 @@ export interface MenuSelection {
   tdm?: { bots: number; roundsToWin: number }
 }
 
+type Screen = 'home' | 'play' | 'soldiers' | 'settings'
+
+const MODES: Array<{ id: GameMode; name: string; summary: string }> = [
+  { id: 'roam', name: 'Free roam', summary: 'Fight the map\'s guards. You come back after dying.' },
+  { id: 'tdm', name: 'Team deathmatch', summary: 'You against a squad of bots. One life per round.' },
+]
+const MAX_BOTS = 12
+const MAX_ROUNDS = 9
+
+const mapPicture = (id: string) => `./assets/maps/previews/${id}.webp`
+
 /**
- * Controller for the start/in-game loadout overlay.
- *
- * Layout is a two-column "loadout" screen:
- *   - Left: a live rotating 3D {@link CharacterPreview} of the chosen player
- *     rig, plus clickable character/enemy-rig chips.
- *   - Right: FREE ROAM / TEAM DEATHMATCH mode tabs, a grid of selectable map
- *     cards, TDM controls (shown for TDM), and one big commit button.
- *
- * `show()` reveals the overlay, exits pointer lock, starts the preview loop, and
- * resolves with a {@link MenuSelection} when the user commits. The resolved
- * shape is unchanged from the previous version so `setup/mapFlow.ts` keeps
- * working as-is.
+ * The main menu. The selected map fills the background, with the player's
+ * soldier in front of it. `show()` resolves once the user starts a game.
  */
 export class MapMenu {
-  private el: HTMLElement
-  private grid: HTMLElement
-  private resolver: ((sel: MenuSelection) => void) | null = null
-
-  private characterSelection = loadStoredCharacterSelection()
-  private mode: GameMode = 'roam'
-  private selectedMapId = MAPS[0]?.id ?? ''
-  private tdmBots = 4
-  private tdmRounds = 2
-
+  private readonly root: HTMLElement
+  private readonly backdrop = el('div', 'menu-backdrop')
+  private readonly screens: Record<Screen, HTMLElement>
   private readonly preview = new CharacterPreview()
-  /** Re-render hooks for the dynamic regions, set up in build*(). */
-  private refreshPlayerChips: () => void = () => {}
-  private refreshEnemyChips: () => void = () => {}
-  private refreshMapCards: () => void = () => {}
-  private refreshModeTabs: () => void = () => {}
-  private refreshTdmStrip: () => void = () => {}
-  private refreshCommit: () => void = () => {}
+  private resolver: ((selection: MenuSelection) => void) | null = null
 
-  constructor() {
-    const el = document.getElementById('map-menu')
-    const grid = document.getElementById('map-menu-grid')
-    if (!el || !grid) throw new Error('map-menu DOM missing — check index.html')
-    this.el = el
-    this.grid = grid
+  private screen: Screen = 'home'
+  private characters = loadStoredCharacterSelection()
+  private mode: GameMode = 'roam'
+  private map: MapMeta = MAPS[0]
+  private bots = 4
+  private rounds = 2
 
-    this.mountPreview()
-    this.buildCharacterChips()
-    this.buildModeTabs()
-    this.render(MAPS)
-    this.buildTdmStrip()
-    this.buildCommit()
-    this.syncDynamic()
-  }
-
-  // ---- Left column: 3D preview + character chips -------------------------
-
-  private mountPreview() {
-    const canvas = document.getElementById('loadout-canvas') as HTMLCanvasElement | null
-    if (!canvas) return
+  constructor(audio: AudioManager) {
+    this.root = document.getElementById('map-menu')!
+    const canvas = el('canvas', 'menu-soldier')
+    this.root.append(this.backdrop, canvas)
     this.preview.mount(canvas)
     window.addEventListener('resize', () => this.preview.resize())
-  }
 
-  private buildCharacterChips() {
-    const playerHost = document.getElementById('player-chips')
-    const enemyHost = document.getElementById('enemy-chips')
-
-    if (playerHost) {
-      this.refreshPlayerChips = () => {
-        playerHost.innerHTML = ''
-        for (const def of getCharacterOptions('player')) {
-          const chip = document.createElement('button')
-          chip.className = 'loadout-chip'
-          chip.textContent = def.label
-          chip.classList.toggle('selected', def.id === this.characterSelection.playerId)
-          chip.addEventListener('click', () => {
-            this.updateCharacterSelection({ playerId: def.id })
-            this.preview.setCharacter(this.characterSelection.playerId)
-            this.refreshPlayerChips()
-          })
-          playerHost.appendChild(chip)
-        }
-      }
-      this.refreshPlayerChips()
+    this.screens = {
+      home: this.buildHome(),
+      play: this.buildPlay(),
+      soldiers: this.buildSoldiers(),
+      settings: this.buildSettings(),
     }
-
-    if (enemyHost) {
-      this.refreshEnemyChips = () => {
-        enemyHost.innerHTML = ''
-        for (const def of getCharacterOptions('enemy')) {
-          const chip = document.createElement('button')
-          chip.className = 'loadout-chip loadout-chip-sm'
-          chip.textContent = def.label
-          chip.classList.toggle('selected', def.id === this.characterSelection.enemyId)
-          chip.addEventListener('click', () => {
-            this.updateCharacterSelection({ enemyId: def.id })
-            this.refreshEnemyChips()
-          })
-          enemyHost.appendChild(chip)
-        }
-      }
-      this.refreshEnemyChips()
-    }
+    this.root.append(...Object.values(this.screens))
+    this.root.append(
+      el(
+        'footer',
+        'menu-hints',
+        el('span', '', el('kbd', '', '↑'), el('kbd', '', '↓'), ' Move'),
+        el('span', '', el('kbd', '', 'Enter'), ' Select'),
+        el('span', 'hint-back', el('kbd', '', 'Esc'), ' Back'),
+      ),
+    )
+    enableMenuKeys(this.root, audio, () => this.goTo('home'))
+    this.selectMap(this.map)
   }
-
-  // ---- Right column: mode tabs, map cards, TDM, commit -------------------
-
-  private buildModeTabs() {
-    const host = document.getElementById('mode-tabs')
-    if (!host) return
-    const tabs: Array<{ mode: GameMode; label: string }> = [
-      { mode: 'roam', label: 'Free Roam' },
-      { mode: 'tdm', label: 'Team Deathmatch' },
-    ]
-    this.refreshModeTabs = () => {
-      host.innerHTML = ''
-      for (const t of tabs) {
-        const btn = document.createElement('button')
-        btn.className = 'mode-tab'
-        btn.textContent = t.label
-        btn.classList.toggle('active', this.mode === t.mode)
-        btn.addEventListener('click', () => {
-          this.mode = t.mode
-          this.syncDynamic()
-        })
-        host.appendChild(btn)
-      }
-    }
-    this.refreshModeTabs()
-  }
-
-  /** Build a selectable card per registered map. */
-  private render(maps: MapMeta[]) {
-    this.refreshMapCards = () => {
-      this.grid.innerHTML = ''
-      for (const m of maps) {
-        const card = document.createElement('div')
-        card.className = 'map-card'
-        card.dataset.mapId = m.id
-        card.classList.toggle('selected', m.id === this.selectedMapId)
-
-        const title = document.createElement('div')
-        title.className = 'map-name'
-        title.textContent = m.name
-        card.appendChild(title)
-
-        const desc = document.createElement('div')
-        desc.className = 'map-desc'
-        desc.textContent = m.description
-        card.appendChild(desc)
-
-        card.addEventListener('click', () => {
-          this.selectedMapId = m.id
-          this.refreshMapCards()
-          this.refreshCommit()
-        })
-        this.grid.appendChild(card)
-      }
-    }
-    this.refreshMapCards()
-  }
-
-  /** Bots + rounds steppers, only relevant in TDM. */
-  private buildTdmStrip() {
-    const host = document.getElementById('tdm-strip')
-    if (!host) return
-
-    this.refreshTdmStrip = () => {
-      host.classList.toggle('hidden', this.mode !== 'tdm')
-      if (this.mode !== 'tdm') return
-      host.innerHTML = ''
-      host.appendChild(
-        this.stepper('Bots', this.tdmBots, 1, 12, (v) => {
-          this.tdmBots = v
-        }),
-      )
-      host.appendChild(
-        this.stepper('Rounds to win', this.tdmRounds, 1, 9, (v) => {
-          this.tdmRounds = v
-        }),
-      )
-    }
-    this.refreshTdmStrip()
-  }
-
-  /** A labeled −/value/+ stepper control. */
-  private stepper(
-    label: string,
-    initial: number,
-    min: number,
-    max: number,
-    onChange: (v: number) => void,
-  ): HTMLElement {
-    let value = clamp(initial, min, max)
-    const wrap = document.createElement('div')
-    wrap.className = 'loadout-stepper'
-
-    const l = document.createElement('label')
-    l.textContent = label
-    wrap.appendChild(l)
-
-    const controls = document.createElement('div')
-    controls.className = 'stepper-controls'
-
-    const valueEl = document.createElement('span')
-    valueEl.className = 'stepper-value'
-    valueEl.textContent = String(value)
-
-    const set = (next: number) => {
-      value = clamp(next, min, max)
-      valueEl.textContent = String(value)
-      onChange(value)
-    }
-
-    const minus = document.createElement('button')
-    minus.className = 'stepper-btn'
-    minus.textContent = '−'
-    minus.addEventListener('click', () => set(value - 1))
-
-    const plus = document.createElement('button')
-    plus.className = 'stepper-btn'
-    plus.textContent = '+'
-    plus.addEventListener('click', () => set(value + 1))
-
-    controls.appendChild(minus)
-    controls.appendChild(valueEl)
-    controls.appendChild(plus)
-    wrap.appendChild(controls)
-    return wrap
-  }
-
-  private buildCommit() {
-    const btn = document.getElementById('loadout-commit') as HTMLButtonElement | null
-    if (!btn) return
-    this.refreshCommit = () => {
-      btn.textContent = this.mode === 'tdm' ? 'Start Match' : 'Play'
-      btn.classList.toggle('tdm', this.mode === 'tdm')
-    }
-    btn.addEventListener('click', () => this.commit())
-    this.refreshCommit()
-  }
-
-  private commit() {
-    if (this.mode === 'tdm') {
-      this.pick({
-        mapId: this.selectedMapId,
-        mode: 'tdm',
-        characters: this.characterSelection,
-        tdm: { bots: this.tdmBots, roundsToWin: this.tdmRounds },
-      })
-    } else {
-      this.pick({
-        mapId: this.selectedMapId,
-        mode: 'roam',
-        characters: this.characterSelection,
-      })
-    }
-  }
-
-  /** Re-run all the dynamic refreshers (after a mode/selection change). */
-  private syncDynamic() {
-    this.refreshModeTabs()
-    this.refreshMapCards()
-    this.refreshTdmStrip()
-    this.refreshCommit()
-  }
-
-  // ---- Lifecycle ---------------------------------------------------------
 
   /** Show the menu and resolve with the selection. Exits pointer lock. */
   show(): Promise<MenuSelection> {
-    if (document.pointerLockElement) {
-      try {
-        document.exitPointerLock()
-      } catch {
-        /* ignore */
-      }
-    }
-    this.el.classList.remove('hidden')
-    this.preview.start()
-    this.preview.setCharacter(this.characterSelection.playerId)
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.root.classList.remove('hidden')
+    this.goTo('home')
+    this.preview.setCharacter(this.characters.playerId)
     this.preview.resize()
+    this.preview.start()
     return new Promise((resolve) => {
       this.resolver = resolve
     })
   }
 
-  hide() {
-    this.el.classList.add('hidden')
-    this.preview.stop()
-  }
-
-  private updateCharacterSelection(next: Partial<CharacterSelection>) {
-    this.characterSelection = normalizeCharacterSelection({
-      ...this.characterSelection,
-      ...next,
-    })
-    saveStoredCharacterSelection(this.characterSelection)
-  }
-
-  private pick(sel: MenuSelection) {
-    this.updateCharacterSelection(sel.characters)
-    this.hide()
-    const r = this.resolver
-    this.resolver = null
-    if (r) r(sel)
-  }
-
   isOpen(): boolean {
-    return !this.el.classList.contains('hidden')
+    return !this.root.classList.contains('hidden')
+  }
+
+  // ── Screens ───────────────────────────────────────────────────────────────
+
+  private goTo(screen: Screen) {
+    const previous = this.screen
+    this.screen = screen
+    this.root.dataset.screen = screen
+    for (const [name, element] of Object.entries(this.screens)) {
+      element.classList.toggle('hidden', name !== screen)
+    }
+    // Going back returns to the entry that was opened.
+    const opened = screen === 'home' ? this.screens.home.querySelector<HTMLElement>(`[data-opens="${previous}"]`) : null
+    const target = opened ?? this.screens[screen].querySelector<HTMLElement>('[data-nav]')
+    target?.focus({ preventScroll: true })
+  }
+
+  private buildHome(): HTMLElement {
+    const open = (label: string, screen: Screen) => {
+      const item = menuItem(label, () => this.goTo(screen))
+      item.dataset.opens = screen
+      return item
+    }
+    return el(
+      'section',
+      'menu-screen',
+      el('h1', 'game-title', 'FPP TPP'),
+      el('nav', 'menu-list', open('Play', 'play'), open('Soldiers', 'soldiers'), open('Settings', 'settings')),
+    )
+  }
+
+  private buildPlay(): HTMLElement {
+    const options = el(
+      'div',
+      'options match-options',
+      this.countStepper('Enemies', MAX_BOTS, () => this.bots, (count) => { this.bots = count }),
+      this.countStepper('Rounds to win', MAX_ROUNDS, () => this.rounds, (count) => { this.rounds = count }),
+    )
+    const modes = MODES.map(({ id, name, summary }) => {
+      const button = el('button', 'mode-button', el('strong', '', name), el('span', '', summary))
+      button.type = 'button'
+      button.dataset.nav = ''
+      button.addEventListener('click', () => selectMode(id))
+      return { id, button }
+    })
+    const selectMode = (mode: GameMode) => {
+      this.mode = mode
+      for (const { id, button } of modes) button.setAttribute('aria-pressed', String(id === mode))
+      options.classList.toggle('is-off', mode !== 'tdm')
+    }
+    selectMode(this.mode)
+
+    const start = menuItem('Start', () => this.start())
+    start.classList.add('start-button')
+
+    const maps = el('div', 'map-strip')
+    for (const map of MAPS) {
+      const picture = el('img')
+      picture.src = mapPicture(map.id)
+      picture.alt = ''
+      const tile = el('button', 'map-tile', picture, el('span', '', map.name))
+      tile.type = 'button'
+      tile.dataset.nav = ''
+      tile.dataset.map = map.id
+      tile.addEventListener('click', () => this.selectMap(map))
+      maps.append(tile)
+    }
+
+    return el(
+      'section',
+      'menu-screen play-screen',
+      el(
+        'div',
+        'play-setup',
+        el('h3', 'step-title', 'Choose a mode'),
+        el('div', 'mode-list', ...modes.map(({ button }) => button)),
+        options,
+        start,
+      ),
+      el('div', 'map-title', el('h2', 'screen-title'), el('p')),
+      el('div', 'map-picker', el('h3', 'step-title', 'Choose a map'), maps),
+    )
+  }
+
+  private buildSoldiers(): HTMLElement {
+    const picker = (label: string, role: CharacterRole, key: 'playerId' | 'enemyId') => {
+      const options = getCharacterOptions(role)
+      return stepper(label, {
+        get: () => options.find(({ id }) => id === this.characters[key])?.label ?? '',
+        step: (direction) => {
+          const index = options.findIndex(({ id }) => id === this.characters[key])
+          const { id } = options[(index + direction + options.length) % options.length]
+          this.characters = normalizeCharacterSelection({ ...this.characters, [key]: id })
+          saveStoredCharacterSelection(this.characters)
+          // Show whichever soldier was just changed.
+          this.preview.setCharacter(id)
+        },
+      })
+    }
+    return this.subScreen(
+      'Soldiers',
+      el('div', 'options', picker('You', 'player', 'playerId'), picker('Enemies', 'enemy', 'enemyId')),
+    )
+  }
+
+  private buildSettings(): HTMLElement {
+    return this.subScreen('Settings', createSettingsPanel(), createControlsList())
+  }
+
+  private subScreen(title: string, ...content: HTMLElement[]): HTMLElement {
+    const back = menuItem('Back', () => {
+      this.preview.setCharacter(this.characters.playerId)
+      this.goTo('home')
+    })
+    back.classList.add('is-small')
+    return el('section', 'menu-screen', el('h2', 'screen-title', title), ...content, back)
+  }
+
+  private countStepper(label: string, max: number, get: () => number, set: (count: number) => void): HTMLElement {
+    return stepper(label, {
+      get: () => String(get()),
+      step: (direction) => set(clamp(get() + direction, 1, max)),
+    })
+  }
+
+  // ── Selection ─────────────────────────────────────────────────────────────
+
+  private selectMap(map: MapMeta) {
+    this.map = map
+    this.backdrop.style.backgroundImage = `url("${mapPicture(map.id)}")`
+    const { play } = this.screens
+    for (const tile of play.querySelectorAll<HTMLElement>('.map-tile')) {
+      tile.setAttribute('aria-pressed', String(tile.dataset.map === map.id))
+    }
+    play.querySelector('.map-title h2')!.textContent = map.name
+    play.querySelector('.map-title p')!.textContent = map.description
+  }
+
+  private start() {
+    this.root.classList.add('hidden')
+    this.preview.stop()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const resolve = this.resolver
+    this.resolver = null
+    resolve?.({
+      mapId: this.map.id,
+      mode: this.mode,
+      characters: this.characters,
+      tdm: this.mode === 'tdm' ? { bots: this.bots, roundsToWin: this.rounds } : undefined,
+    })
   }
 }

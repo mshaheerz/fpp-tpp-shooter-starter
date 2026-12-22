@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "layouts": "node scripts/generate-layouts.cjs",
     "inspect-glb": "tsx scripts/inspect-glb.ts",
     "convert-fbx": "node scripts/convert-fbx-to-glb.cjs",
     "convert-fbx:watch": "node scripts/convert-fbx-to-glb.cjs",

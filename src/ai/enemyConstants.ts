@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three'
+import type { Vector3 } from 'three'
 
 /**
  * Shared tuning + small math helpers for the enemy AI. Kept separate from
@@ -11,22 +11,44 @@ export const ENEMY_HALF_HEIGHT = 0.55
 export const ENEMY_FULL_HALF = ENEMY_HALF_HEIGHT + ENEMY_RADIUS // center→feet
 export const ENEMY_MAX_HP = 100
 
-// ── Perception / combat — PURE DISTANCE-BASED (no LoS checks) ────────────────
-export const VISION_RANGE = 32       // metres — sees player at this distance
-export const WALK_DISTANCE = 24      // walk toward player beyond this
-export const RUN_DISTANCE = 16       // start running inside this distance
-export const ATTACK_RANGE = 12       // start shooting inside this distance
-export const STANDOFF_RANGE = 8      // stop advancing when within this distance
+// ── Senses ───────────────────────────────────────────────────────────────────
+export const VISION_RANGE = 34       // metres
+export const VISION_HALF_ANGLE = 1.2 // radians to each side of where they look
+export const CLOSE_SENSE_RANGE = 2.5 // notices the player here from any side
+export const LOOK_INTERVAL = 0.12    // seconds between line-of-sight checks
+export const NOTICE_TIME_NEAR = 0.25 // seconds in view before reacting, up close
+export const NOTICE_TIME_FAR = 1.3   // the same at the edge of vision
+export const GUNSHOT_RANGE = 28      // hears the player's shots from this far
+export const CALL_OUT_RANGE = 14     // warns teammates within this distance
+export const GIVE_UP_TIME = 5        // seconds without seeing the player
+
+// ── Shooting ─────────────────────────────────────────────────────────────────
+export const ATTACK_RANGE = 16
 export const FIRE_INTERVAL = 0.25    // seconds between shots
-export const BURST_LEN = 3           // shots per burst
-export const BURST_PAUSE = 0.6       // pause between bursts
+export const BURST_MIN = 2           // shots per burst
+export const BURST_MAX = 5
+export const BURST_PAUSE_MIN = 0.6   // seconds between bursts
+export const BURST_PAUSE_MAX = 1.3
 export const AIM_ERROR_BASE = 0.12   // radians of spread
 export const AIM_ERROR_SETTLED = 0.04
 export const AIM_SETTLE_TIME = 0.8   // seconds to settle aim
+export const RUN_ACCURACY = 0.6      // hit chance multiplier while running
+export const DODGE_ACCURACY = 0.55   // hit chance multiplier on a sprinting player
 export const ENEMY_DAMAGE = 9        // per hit
-export const PATROL_SPEED = 1.6      // m/s walk speed
-export const CHASE_SPEED = 4.2       // m/s run speed
-export const REPATH_INTERVAL = 0.4   // how often to recompute a chase path
+
+// ── Movement ─────────────────────────────────────────────────────────────────
+export const PATROL_SPEED = 1.6      // m/s
+export const SEARCH_SPEED = 3.4
+export const CHASE_SPEED = 4.2
+export const STRAFE_SPEED = 1.9
+export const ENGAGE_RANGE = 9        // closer than this, circle instead of advancing
+export const BACK_OFF_RANGE = 4      // closer than this, step back
+export const PERSONAL_SPACE = 1.5    // metres enemies keep from each other
+export const REPATH_INTERVAL = 0.4   // seconds between chase path updates
+export const ACCELERATION = 9        // how quickly speed changes, 1/s
+
+/** Seconds a body stays before it sinks into the ground. */
+export const CORPSE_TIME = 7
 
 // ── Territory (guard zone) ────────────────────────────────────────────────────
 export const TERRITORY_RADIUS_BASE = 13
@@ -36,9 +58,6 @@ export const TERRITORY_RADIUS_JITTER = 5
 export function randomTerritoryRadius(): number {
   return TERRITORY_RADIUS_BASE + (Math.random() - 0.5) * 2 * TERRITORY_RADIUS_JITTER
 }
-
-// ── Aggro on damage ───────────────────────────────────────────────────────────
-export const DAMAGE_AGGRO_DURATION = 8
 
 /** Horizontal (XZ) distance between two world points. */
 export function distXZ(a: Vector3, b: Vector3): number {

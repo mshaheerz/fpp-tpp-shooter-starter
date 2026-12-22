@@ -33,9 +33,8 @@ export class Renderer {
     appEl.appendChild(this.gl.domElement)
 
     this.hudCanvas = document.getElementById('hud') as HTMLCanvasElement
-    this.hudCanvas.width = window.innerWidth
-    this.hudCanvas.height = window.innerHeight
     this.hudCtx = this.hudCanvas.getContext('2d')!
+    this.resizeHud()
 
     window.addEventListener('resize', () => this.onResize())
   }
@@ -53,8 +52,14 @@ export class Renderer {
     const w = window.innerWidth
     const h = window.innerHeight
     this.gl.setSize(w, h)
-    this.hudCanvas.width = w
-    this.hudCanvas.height = h
+    this.resizeHud()
+  }
+
+  /** Match the display's real pixels so text and lines stay sharp. */
+  private resizeHud() {
+    const ratio = Math.min(2, window.devicePixelRatio)
+    this.hudCanvas.width = Math.round(window.innerWidth * ratio)
+    this.hudCanvas.height = Math.round(window.innerHeight * ratio)
   }
 
   get domElement(): HTMLCanvasElement {

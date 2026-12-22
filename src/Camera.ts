@@ -1,5 +1,6 @@
-import { PerspectiveCamera, Vector3, MathUtils, Object3D, Euler } from 'three'
+import { PerspectiveCamera, Vector3, MathUtils, Euler } from 'three'
 import type { InputManager } from './InputManager'
+import { settings } from './settings'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 
@@ -8,10 +9,19 @@ export type CameraMode = 'FPP' | 'TPP'
 const PITCH_LIMIT = Math.PI / 2 - 0.01
 const MOUSE_SENSITIVITY = 0.0022
 
+// A larger near plane gives distant surfaces enough depth precision not to flicker.
+const NEAR = 0.05
+const FAR = 400
+
 const FOV_HIP = 75
 const FOV_ADS = 55
 const ADS_LERP = 10 // 1/s — how fast FOV reaches the target (higher = snappier)
 const ADS_SENS_MULTIPLIER = 0.5
+
+/** The view after dying: pulls out behind the body, then slowly circles it. */
+const DEATH_VIEW_DISTANCE = 3.4
+const DEATH_VIEW_PITCH = -0.5
+const DEATH_VIEW_TURN_SPEED = 0.18
 
 /**
  * Holds the yaw/pitch state and produces a camera position+orientation each
@@ -45,15 +55,28 @@ export class CameraRig {
   /** Smoothly-interpolated 0..1 ADS factor (matches actual FOV). 1 = fully zoomed. */
   adsFactor = 0
 
+  /** Seconds since death, or null while alive. */
+  private deathTime: number | null = null
+
   onModeChange?: (mode: CameraMode) => void
 
   constructor() {
-    this.three = new PerspectiveCamera(FOV_HIP, window.innerWidth / window.innerHeight, 0.02, 500)
+    this.three = new PerspectiveCamera(FOV_HIP, window.innerWidth / window.innerHeight, NEAR, FAR)
   }
 
   toggleMode() {
     this.mode = this.mode === 'FPP' ? 'TPP' : 'FPP'
     this.onModeChange?.(this.mode)
+  }
+
+  startDeathView() {
+    this.deathTime = 0
+    this.ads = false
+  }
+
+  endDeathView() {
+    this.deathTime = null
+    this.pitch = 0
   }
 
   shake(amount: number) {
@@ -80,9 +103,14 @@ export class CameraRig {
     this.adsFactor += (adsTarget - this.adsFactor) * Math.min(1, ADS_LERP * dt)
     this.three.fov = MathUtils.lerp(FOV_HIP, FOV_ADS, this.adsFactor)
     this.three.updateProjectionMatrix()
-    const sensMul = MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.adsFactor)
+    const sensMul = settings.sensitivity * MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.adsFactor)
 
     const md = input.readMouseDelta()
+    if (this.deathTime !== null) {
+      this.deathTime += dt
+      this.placeDeathView(playerPos, this.deathTime, physics, playerBody)
+      return
+    }
     this.yaw -= md.x * MOUSE_SENSITIVITY * sensMul
     this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul
     this.pitch = MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT)
@@ -131,6 +159,20 @@ export class CameraRig {
     this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0)
   }
 
+  private placeDeathView(playerPos: Vector3, time: number, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {
+    const yaw = this.yaw + time * DEATH_VIEW_TURN_SPEED
+    const pullBack = 1 - Math.exp(-3 * time)
+    const pitch = MathUtils.lerp(this.pitch, DEATH_VIEW_PITCH, pullBack)
+    const pivot = _anchor.copy(playerPos)
+    pivot.y += MathUtils.lerp(this.eyeOffset.y, -0.4, pullBack)
+    const back = _back.set(0, 0, 1).applyEuler(_e.set(pitch, yaw, 0, 'YXZ'))
+    const reach = MathUtils.lerp(0.4, DEATH_VIEW_DISTANCE, pullBack)
+    const free = physics.spherecast(pivot, back, this.tppShapecastRadius, reach, playerBody)
+    this.three.position.copy(pivot).addScaledVector(back, Math.max(0.3, free - 0.05))
+    // Looking a little lower lifts the body clear of the message below it.
+    this.three.rotation.set(pitch - 0.2 * pullBack, yaw, 0, 'YXZ')
+  }
+
   /** Camera-forward unit vector, identical across modes. */
   getForward(out = new Vector3()): Vector3 {
     return out.set(0, 0, -1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
@@ -141,10 +183,6 @@ export class CameraRig {
     const origin = new Vector3().copy(this.three.position)
     const dir = this.getForward()
     return { origin, dir }
-  }
-
-  attachHelper(obj: Object3D) {
-    this.three.add(obj)
   }
 }
 

@@ -1,10 +1,11 @@
 import {
   AnimationClip,
-  AnimationUtils,
+  AnimationMixer,
   Box3,
   Mesh,
   Object3D,
   SkinnedMesh,
+  Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CharacterDefinition } from './characterRegistry'
@@ -17,62 +18,111 @@ import { findBoneByAnySuffix } from './rigHelpers'
  * to whatever skeleton the mixer is rooted on, by bone name, so one clip drives
  * the player and all enemies without copying.
  *
- * This mirrors the processing `ThirdPersonCharacter.load()` does (rescale to
- * ~1.8 m, strip Hips drift, synthesize the additive jump leg-tuck) so cloned
- * enemy rigs animate identically to the player character.
+ * The player and the enemy pool both load through here, so they animate the same.
  */
 export interface CharacterAssets {
   /** Template skinned root (already rescaled). Clone this — never add it to the scene directly. */
   baseRoot: Object3D
   /** logical name → processed clip (shared). */
   clips: Map<string, AnimationClip>
-  /** Distance from the GLB origin down to the feet (for capsule-bottom placement). */
+  /** Distance from the GLB origin down to the soles (for capsule-bottom placement). */
   feetOffset: number
 }
 
-const OVERLAY_NAMES = new Set(['firing_rifle', 'reload_rifle', 'aim_idle', 'knife_stab'])
+/** Hip height of the rig the clips were made on, standing in its bind pose. */
+const CLIP_RIG_HIPS = 1.037
+/** Hip height (clip units) at which the feet leave and touch the ground in a jump. */
+const JUMP_HIPS = 1.02
+/** Hip height (clip units) while hanging still from a ledge. */
+const HANG_HIPS = 1.22
 
-/** Clips authored with a deliberately LOWERED pelvis (the feet stay planted while
- *  the hips drop). For these we must NOT snap the Hips back to the standing bind
- *  height — that would lift the pelvis to standing level while the legs remain
- *  folded, leaving the feet dangling in mid-air. We keep their absolute authored
- *  Hips Y and only zero the horizontal (X/Z) drift. */
-function isLoweredPelvisClip(name: string): boolean {
-  return /crouch/i.test(name)
-}
-
-/** Strip/zero Hips position drift the same way ThirdPersonCharacter does. */
-function processClipTracks(name: string, clip: AnimationClip, bindHipsY: number) {
-  const isOverlay = OVERLAY_NAMES.has(name)
-  const keepAbsoluteY = isLoweredPelvisClip(name)
-  clip.tracks = clip.tracks.filter((track) => {
-    if (!track.name.endsWith('.position')) return true
-    if (!/Hips/i.test(track.name)) return true
-    if (isOverlay) return false
-    if (track.values && track.values.length % 3 === 0) {
-      const v = track.values as Float32Array
-      const firstY = v[1] ?? bindHipsY
-      for (let i = 0; i < v.length; i += 3) {
-        v[i] = 0
-        // Crouch clips keep their authored (low) pelvis height so the feet stay
-        // on the ground; everything else re-anchors to the standing bind height.
-        v[i + 1] = keepAbsoluteY ? v[i + 1] : bindHipsY + (v[i + 1] - firstY)
-        v[i + 2] = 0
-      }
+/**
+ * Make a clip's hip movement fit this rig and leave travel to the game.
+ *
+ * Forward and sideways movement always comes from physics, so X/Z are zeroed.
+ * Height is scaled from the clip's rig to this one, otherwise rigs with other
+ * units float or sink. The jump arc, hang height and pull-up come from the game
+ * too, so for those clips only the movement on top of that is kept.
+ */
+function fitHipsTrack(name: string, clip: AnimationClip, bindHipsY: number) {
+  const scale = bindHipsY / CLIP_RIG_HIPS
+  const fitHeight = (y: number) => {
+    if (name === 'ledge_climb_up') return bindHipsY
+    if (name.startsWith('ledge_')) return bindHipsY + (y - HANG_HIPS) * scale
+    if (/jump|falling/.test(name)) return Math.min(y, JUMP_HIPS) * scale
+    return y * scale
+  }
+  for (const track of clip.tracks) {
+    if (!/Hips\.position$/i.test(track.name)) continue
+    for (let i = 0; i < track.values.length; i += 3) {
+      track.values[i] = 0
+      track.values[i + 1] = fitHeight(track.values[i + 1])
+      track.values[i + 2] = 0
     }
-    return true
-  })
+  }
 }
 
-/** Legs-only additive (jump leg-tuck), identical to ThirdPersonCharacter's. */
-function buildLegsOnlyAdditive(source: AnimationClip, name: string): AnimationClip {
-  const clone = source.clone()
-  clone.name = name
-  clone.tracks = clone.tracks.filter(
-    (track) => /(UpLeg|Leg|Foot|Toe)/i.test(track.name) && !/Hips/i.test(track.name),
-  )
-  AnimationUtils.makeClipAdditive(clone)
-  return clone
+/** Clips where the feet are never flat on the ground, or the body lies down. */
+const UNGROUNDED = /^(ledge_|falling|death|dying)/
+
+/**
+ * Shift each clip's hips so its lowest foot position matches the idle stance.
+ * The clips were made on slightly different stances, which would otherwise push
+ * the feet a few centimetres into the floor.
+ */
+function alignFeet(root: Object3D, clips: Map<string, AnimationClip>) {
+  const toes = ['LeftToeBase', 'RightToeBase'].map((name) => findBoneByAnySuffix(root, [name]))
+  const hipsParent = findBoneByAnySuffix(root, ['Hips'])?.parent
+  const idle = clips.get('idle')
+  if (!idle || !hipsParent) return
+
+  const mixer = new AnimationMixer(root)
+  const position = new Vector3()
+  const lowestToe = (clip: AnimationClip) => {
+    const action = mixer.clipAction(clip).play()
+    let lowest = Infinity
+    const samples = 24
+    for (let i = 0; i < samples; i++) {
+      action.time = (clip.duration * i) / samples
+      mixer.update(0)
+      for (const toe of toes) if (toe) lowest = Math.min(lowest, toe.getWorldPosition(position).y)
+    }
+    action.stop()
+    // Shifting the track afterwards only takes effect on a fresh action.
+    mixer.uncacheClip(clip)
+    return lowest
+  }
+
+  const ground = lowestToe(idle)
+  const scale = hipsParent.getWorldScale(new Vector3()).y
+  for (const [name, clip] of clips) {
+    if (clip === idle || UNGROUNDED.test(name)) continue
+    const shift = (ground - lowestToe(clip)) / scale
+    const track = clip.tracks.find((t) => /Hips\.position$/i.test(t.name))
+    if (!track || !Number.isFinite(shift)) continue
+    for (let i = 1; i < track.values.length; i += 3) track.values[i] += shift
+  }
+}
+
+/** Height of the lowest skin vertex above the rig's origin in a clip's first frame. */
+function measureSoles(root: Object3D, clip: AnimationClip): number {
+  const mixer = new AnimationMixer(root)
+  mixer.clipAction(clip).play()
+  mixer.update(0)
+  root.updateMatrixWorld(true)
+  const vertex = new Vector3()
+  let lowest = Infinity
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isSkinnedMesh) return
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld)
+      lowest = Math.min(lowest, vertex.y)
+    }
+  })
+  // Puts the rig back in its bind pose.
+  mixer.stopAllAction()
+  return lowest
 }
 
 /**
@@ -104,7 +154,6 @@ export async function loadCharacterAssets(definition: CharacterDefinition): Prom
     baseRoot.updateMatrixWorld(true)
     bbox.setFromObject(baseRoot)
   }
-  const feetOffset = -bbox.min.y + (definition.groundOffset ?? 0)
   const bindHipsY =
     findBoneByAnySuffix(baseRoot, ['Hips', 'mixamorigHips'])?.position.y ?? 0
 
@@ -125,23 +174,16 @@ export async function loadCharacterAssets(definition: CharacterDefinition): Prom
   )
   for (const [name, clip] of loaded) {
     if (!clip) continue
-    processClipTracks(name, clip, bindHipsY)
+    fitHipsTrack(name, clip, bindHipsY)
     clips.set(name, clip)
   }
 
-  // Synthesize additive air layers (shared across clones).
-  const jump = clips.get('jump')
-  if (jump) clips.set('jump_air', buildLegsOnlyAdditive(jump, 'jump_air'))
-  const pistolJump = clips.get('pistol_jump')
-  if (pistolJump) clips.set('pistol_jump_air', buildLegsOnlyAdditive(pistolJump, 'pistol_jump_air'))
+  alignFeet(baseRoot, clips)
 
-  // Rifle-specific additive air layers from the new rifle jump clips.
-  const rifleJumpInPlace = clips.get('rifle_jump_in_place')
-  if (rifleJumpInPlace) clips.set('rifle_jump_in_place_air', buildLegsOnlyAdditive(rifleJumpInPlace, 'rifle_jump_in_place_air'))
-  const jump2 = clips.get('jump_2')
-  if (jump2) clips.set('jump_2_air', buildLegsOnlyAdditive(jump2, 'jump_2_air'))
-  const jumpForward = clips.get('jump_forward')
-  if (jumpForward) clips.set('jump_forward_air', buildLegsOnlyAdditive(jumpForward, 'jump_forward_air'))
+  // The bind pose points the toes down, so measure the feet standing in idle.
+  const idle = clips.get('idle')
+  const soles = idle ? measureSoles(baseRoot, idle) : bbox.min.y
+  const feetOffset = -(Number.isFinite(soles) ? soles : bbox.min.y) + (definition.groundOffset ?? 0)
 
   return { baseRoot, clips, feetOffset }
 }

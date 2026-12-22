@@ -4,8 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { state } from './state'
 import { clearAllEntities, updatePropertiesPanel } from './entities'
-import { clearWaypointLines, rebuildWaypointLines } from './waypoints'
-import { updateStatus } from './ui'
+import { rebuildWaypointLines } from './waypoints'
 import { pushUndo } from './undo'
 import type { Entity } from './types'
 

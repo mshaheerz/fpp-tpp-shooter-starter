@@ -1,16 +1,15 @@
 import * as THREE from 'three'
 import { state } from './state'
 import { injectStyles } from './styles'
-import { initScene, loadMap, updateStatusBarMessage } from './scene'
+import { initScene, loadMap } from './scene'
 import { buildPalette } from './palette'
 import { setActiveTool } from './tools'
-import { rebuildWaypointLines } from './waypoints'
-import { updateSelectionCount, getSelectionSet, deleteSelected, duplicateSelected, createEntity, updateInspector, updateHierarchy } from './entities'
+import { getSelectionSet, deleteSelected, duplicateSelected, createEntity, updateHierarchy } from './entities'
 import { getGroundPoint } from './scene'
 import { selectEntity, clearMultiSelection, getEntityAtPointer, updateSelectionBox, selectEntitiesInBox, toggleMultiSelect } from './selection'
 import { updateGhost } from './scene'
 import { undo, redo } from './undo'
-import { exportLayout, importLayout, buildLayoutJSON } from './importexport'
+import { importLayout, buildLayoutJSON } from './importexport'
 import { updateStatus, updateUndoButtons } from './ui'
 import { saveLayoutToIndexedDB, loadLayoutFromIndexedDB } from './storage'
 
@@ -36,7 +35,6 @@ function main() {
 
 let selBoxActive = false
 let selBoxStartPt: { x: number; z: number } | null = null
-let _isRestoring = false
 
 function setupPointerEvents() {
   const el = state.renderer!.domElement
@@ -223,7 +221,7 @@ function setupToolbar() {
     if (!state.mapId) { alert('Load a map first!'); return }
     await saveLayoutToIndexedDB(state.mapId, buildLayoutJSON())
     showSavedIndicator()
-    window.open(`/index.html?mode=roam&map=${state.mapId}`, '_blank')
+    window.open(`/index.html?mode=roam&map=${state.mapId}&studio=1`, '_blank')
   })
 
   const fileInput = document.getElementById('file-input') as HTMLInputElement
@@ -253,7 +251,7 @@ function setupModals() {
     if (state.mapId) {
       await saveLayoutToIndexedDB(state.mapId, json)
       showSavedIndicator()
-      window.open(`/index.html#mode=roam&map=${state.mapId}`, '_blank')
+      window.open(`/index.html?mode=roam&map=${state.mapId}&studio=1`, '_blank')
       document.getElementById('export-modal')?.classList.add('hidden')
     }
   })
@@ -294,16 +292,16 @@ async function loadMapAndRestore(mapId: string) {
     if (json) {
       const parsed = tryParseJSON(json)
       if (parsed && parsed.version) {
-        _isRestoring = true; importLayout(json); _isRestoring = false
+        importLayout(json)
         updateStatus(); showSavedIndicator(); return
       }
     }
     try {
-      const res = await fetch(`./assets/maps/${mapId}.layout.json`)
+      const res = await fetch(`../assets/maps/${mapId}.layout.json`)
       if (res.ok) {
         json = await res.text()
         const parsed = tryParseJSON(json)
-        if (parsed && parsed.version) { _isRestoring = true; importLayout(json); _isRestoring = false; updateStatus() }
+        if (parsed && parsed.version) { importLayout(json); updateStatus() }
       }
     } catch { }
   }

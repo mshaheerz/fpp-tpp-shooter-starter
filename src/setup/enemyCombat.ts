@@ -1,44 +1,27 @@
 import { Vector3 } from 'three'
-import type RAPIER from '@dimforge/rapier3d-compat'
-import type { PhysicsSystem } from '../PhysicsSystem'
 import type AudioManager from '../audio/AudioManager'
+import { stepVolume } from '../audio/StepTracker'
+import type { EnemyEvents } from '../ai/Enemy'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
-import { playSpatialWeaponSound, spawnMuzzleFlash } from './muzzleFx'
+import { spawnMuzzleFlash } from './muzzleFx'
 
-const _losDir = new Vector3()
-const _muzzleDir = new Vector3()
+const _passing = new Vector3()
 
 export interface EnemyCombatDeps {
-  physics: PhysicsSystem
   audio: AudioManager
   muzzleFx: GLSLParticleSystem
   getFlashSprites: () => SpriteFxSystem | null
-  /** The player's rigid body – excluded from the LoS raycast so the enemy's
-   *  sight-line doesn't self-intersect the player's own capsule. */
-  playerBody?: RAPIER.RigidBody
+  /** Where the player's ears are. */
+  getEarPosition: () => Vector3
 }
 
-export function createEnemyCombatHelpers(deps: EnemyCombatDeps) {
+/** Sounds and effects for what enemies do. */
+export function createEnemyEvents({ audio, muzzleFx, getFlashSprites, getEarPosition }: EnemyCombatDeps): EnemyEvents {
   return {
-    losClear(from: Vector3, to: Vector3): boolean {
-      _losDir.set(to.x - from.x, to.y - from.y, to.z - from.z)
-      const dist = _losDir.length()
-      if (dist < 0.01) return true
-      _losDir.multiplyScalar(1 / dist)
-      const hit = deps.physics.raycast(
-        { x: from.x, y: from.y, z: from.z },
-        { x: _losDir.x, y: _losDir.y, z: _losDir.z },
-        dist - 0.4,
-        deps.playerBody, // exclude the player's own capsule from LoS ray
-      )
-      return !hit
-    },
-
-    enemyFireFx(muzzle: Vector3, dir: Vector3) {
-      _muzzleDir.copy(dir)
-      deps.muzzleFx.spawn(muzzle, 1, 0.025, 0.6, 3, _muzzleDir)
-      spawnMuzzleFlash(deps.getFlashSprites(), muzzle, _muzzleDir, {
+    onFire(muzzle, dir, hit) {
+      muzzleFx.spawn(muzzle, 1, 0.025, 0.6, 3, dir)
+      spawnMuzzleFlash(getFlashSprites(), muzzle, dir, {
         count: 1,
         life: [0.025, 0.045],
         speed: [0.03, 0.1],
@@ -49,9 +32,15 @@ export function createEnemyCombatHelpers(deps: EnemyCombatDeps) {
         gravity: 0,
         drag: 4,
       })
-      try {
-        playSpatialWeaponSound(deps.audio, 'ak47', muzzle, 0.5, 0.08)
-      } catch {}
+      audio.play('ak47', { position: muzzle, echo: 0.3 })
+      // A miss cracks past just behind the player's head.
+      if (!hit) audio.play('bulletPass', { position: _passing.copy(getEarPosition()).addScaledVector(dir, 1.5) })
+    },
+    onStep(position, speed) {
+      audio.play('footstep', { position, volume: 1.6 * stepVolume(speed) })
+    },
+    onDeath(enemy) {
+      audio.play('collapse', { position: enemy.position })
     },
   }
 }

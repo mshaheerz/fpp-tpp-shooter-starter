@@ -1,5 +1,4 @@
 import type { Vector3 } from 'three'
-import type AudioManager from '../audio/AudioManager'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
 
 export interface MuzzleFlashConfig {
@@ -12,20 +11,6 @@ export interface MuzzleFlashConfig {
   opacity: number
   gravity: number
   drag: number
-}
-
-export function playSpatialWeaponSound(
-  audio: AudioManager,
-  id: string,
-  position: Vector3,
-  volume: number,
-  rateJitter: number,
-) {
-  audio.play(id, {
-    position: { x: position.x, y: position.y, z: position.z },
-    volume,
-    rate: 1 + (Math.random() - 0.5) * rateJitter,
-  })
 }
 
 export function spawnMuzzleFlash(
