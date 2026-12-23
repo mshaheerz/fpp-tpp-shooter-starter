@@ -1,0 +1,1549 @@
+{
+  "version": 1,
+  "mapId": "scrap-yard",
+  "playerSpawn": {
+    "x": -30,
+    "y": 0.5,
+    "z": 16.5
+  },
+  "enemies": [
+    {
+      "x": 30,
+      "y": 0.5,
+      "z": -16,
+      "rotY": 0,
+      "patrolId": 1
+    },
+    {
+      "x": 30,
+      "y": 0.5,
+      "z": 16,
+      "rotY": 0,
+      "patrolId": 2
+    },
+    {
+      "x": -16,
+      "y": 0.5,
+      "z": -20,
+      "rotY": 0,
+      "patrolId": 3
+    },
+    {
+      "x": 5,
+      "y": 0.5,
+      "z": 5,
+      "rotY": -1.373
+    },
+    {
+      "x": 14,
+      "y": 0.5,
+      "z": -22,
+      "rotY": -0.567
+    },
+    {
+      "x": 8,
+      "y": 0.5,
+      "z": 22.5,
+      "rotY": -1.917
+    },
+    {
+      "x": 26,
+      "y": 0.5,
+      "z": 0.5,
+      "rotY": -1.59
+    },
+    {
+      "x": -14,
+      "y": 0.5,
+      "z": -3,
+      "rotY": 2.034
+    },
+    {
+      "x": -7,
+      "y": 5.2,
+      "z": 20,
+      "rotY": -1.722,
+      "territoryRadius": 9
+    },
+    {
+      "x": 15,
+      "y": 5.2,
+      "z": -15.5,
+      "rotY": -0.953,
+      "territoryRadius": 9
+    }
+  ],
+  "waypoints": [
+    {
+      "id": 1,
+      "points": [
+        {
+          "x": 30,
+          "y": 0.5,
+          "z": -16
+        },
+        {
+          "x": 6,
+          "y": 0.5,
+          "z": -11.5
+        },
+        {
+          "x": 14,
+          "y": 0.5,
+          "z": -6
+        },
+        {
+          "x": 30,
+          "y": 0.5,
+          "z": -3
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "points": [
+        {
+          "x": 30,
+          "y": 0.5,
+          "z": 16
+        },
+        {
+          "x": 7,
+          "y": 0.5,
+          "z": 11.5
+        },
+        {
+          "x": 14,
+          "y": 0.5,
+          "z": 6
+        },
+        {
+          "x": 30,
+          "y": 0.5,
+          "z": 3
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "points": [
+        {
+          "x": -16,
+          "y": 0.5,
+          "z": -20
+        },
+        {
+          "x": -28,
+          "y": 0.5,
+          "z": -14
+        },
+        {
+          "x": -14,
+          "y": 0.5,
+          "z": -6
+        },
+        {
+          "x": -5,
+          "y": 0.5,
+          "z": -11
+        }
+      ]
+    }
+  ],
+  "props": [
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -32,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -28,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -24,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -20,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -16,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -12,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -8,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -4,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 0,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 4,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 8,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 12,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 16,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 20,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 24,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 28,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 32,
+      "y": 0,
+      "z": -26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -32,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -28,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -24,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -20,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -16,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -12,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -8,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -4,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 0,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 4,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 8,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 12,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 16,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 20,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 24,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 28,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 32,
+      "y": 0,
+      "z": 26,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -24,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -20,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -16,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -12,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -8,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": -4,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 0,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 4,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 8,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 12,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 16,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 20,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -34,
+      "y": 0,
+      "z": 24,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -24,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -20,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -16,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -12,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -8,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": -4,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 0,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 4,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 8,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 12,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 16,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 20,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 34,
+      "y": 0,
+      "z": 24,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 7,
+      "y": 0,
+      "z": 9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 11,
+      "y": 0,
+      "z": 9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 19,
+      "y": 0,
+      "z": 9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 23,
+      "y": 0,
+      "z": 9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/structure-metal-roof.glb",
+      "x": 14.69,
+      "y": 0,
+      "z": 15.5,
+      "rotY": 0,
+      "scale": 6
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": 13.9,
+      "y": 0,
+      "z": 17.2,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": 15.9,
+      "y": 0,
+      "z": 17.2,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": 20,
+      "y": 0,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 24,
+      "y": 0,
+      "z": 19.896,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 24,
+      "y": 0,
+      "z": 21.204,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": 9.5,
+      "y": 0,
+      "z": 21,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": 11,
+      "y": 0,
+      "z": 17.5,
+      "rotY": 0,
+      "scale": 2.6
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": 4,
+      "y": 0,
+      "z": 20,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": 26.947,
+      "y": 0,
+      "z": 11,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": 27.853,
+      "y": 0,
+      "z": 11.6,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 8,
+      "y": 0,
+      "z": 5.5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 20,
+      "y": 0,
+      "z": 5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 29,
+      "y": 0,
+      "z": 6,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 13,
+      "y": 0,
+      "z": 3.6,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 7,
+      "y": 0,
+      "z": -9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 11,
+      "y": 0,
+      "z": -9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 19,
+      "y": 0,
+      "z": -9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": 23,
+      "y": 0,
+      "z": -9,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": 20,
+      "y": 0,
+      "z": -14,
+      "rotY": 1.571,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 24,
+      "y": 0,
+      "z": -19.896,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 24,
+      "y": 0,
+      "z": -21.204,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": 4,
+      "y": 0,
+      "z": -20,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": 26.947,
+      "y": 0,
+      "z": -11,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": 27.853,
+      "y": 0,
+      "z": -11.6,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 8,
+      "y": 0,
+      "z": -5.5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 20,
+      "y": 0,
+      "z": -5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": 29,
+      "y": 0,
+      "z": -6,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 13,
+      "y": 0,
+      "z": -3.6,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -7,
+      "y": 0,
+      "z": 9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -11,
+      "y": 0,
+      "z": 9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -19,
+      "y": 0,
+      "z": 9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -23,
+      "y": 0,
+      "z": 9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -20,
+      "y": 0,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -24,
+      "y": 0,
+      "z": 19.896,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -24,
+      "y": 0,
+      "z": 21.204,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -4,
+      "y": 0,
+      "z": 20,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -26.947,
+      "y": 0,
+      "z": 11,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -27.853,
+      "y": 0,
+      "z": 11.6,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -20,
+      "y": 0,
+      "z": 5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -29,
+      "y": 0,
+      "z": 6,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -13,
+      "y": 0,
+      "z": 3.6,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -7,
+      "y": 0,
+      "z": -9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -11,
+      "y": 0,
+      "z": -9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -19,
+      "y": 0,
+      "z": -9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -23,
+      "y": 0,
+      "z": -9,
+      "rotY": -1.571,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/structure-metal-roof.glb",
+      "x": -14.71,
+      "y": 0,
+      "z": -15.5,
+      "rotY": 0,
+      "scale": 6
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": -13.9,
+      "y": 0,
+      "z": -17.2,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": -15.9,
+      "y": 0,
+      "z": -17.2,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -20,
+      "y": 0,
+      "z": -14,
+      "rotY": 1.571,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -24,
+      "y": 0,
+      "z": -19.896,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -24,
+      "y": 0,
+      "z": -21.204,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -9.5,
+      "y": 0,
+      "z": -21,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -11,
+      "y": 0,
+      "z": -17.5,
+      "rotY": 0,
+      "scale": 2.6
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -4,
+      "y": 0,
+      "z": -20,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -26.947,
+      "y": 0,
+      "z": -11,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -27.853,
+      "y": 0,
+      "z": -11.6,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -20,
+      "y": 0,
+      "z": -5,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -29,
+      "y": 0,
+      "z": -6,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -13,
+      "y": 0,
+      "z": -3.6,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "industrial/Models/GLB format/detail-tank.glb",
+      "x": 5.5,
+      "y": 0,
+      "z": 2.5,
+      "rotY": 0,
+      "scale": 3.1,
+      "reactive": "barrel",
+      "hp": 120
+    },
+    {
+      "asset": "industrial/Models/GLB format/detail-tank.glb",
+      "x": 17,
+      "y": 0,
+      "z": -1,
+      "rotY": 0,
+      "scale": 3.1,
+      "reactive": "barrel",
+      "hp": 120
+    },
+    {
+      "asset": "industrial/Models/GLB format/detail-tank.glb",
+      "x": -17,
+      "y": 0,
+      "z": 1,
+      "rotY": 0,
+      "scale": 3.1,
+      "reactive": "barrel",
+      "hp": 120
+    },
+    {
+      "asset": "cars/Models/GLB format/truck.glb",
+      "x": 22.039,
+      "y": 0,
+      "z": -0.993,
+      "rotY": 1.396,
+      "scale": 1.6
+    },
+    {
+      "asset": "cars/Models/GLB format/van.glb",
+      "x": -21.961,
+      "y": 0,
+      "z": 1.01,
+      "rotY": 1.309,
+      "scale": 1.6
+    },
+    {
+      "asset": "cars/Models/GLB format/truck-flat.glb",
+      "x": 0,
+      "y": 0,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 1.6
+    },
+    {
+      "asset": "cars/Models/GLB format/delivery.glb",
+      "x": 0.04,
+      "y": 0,
+      "z": -14,
+      "rotY": 1.571,
+      "scale": 1.6
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": 9,
+      "y": 0,
+      "z": -1,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "survival/Models/GLB format/metal-panel.glb",
+      "x": 9,
+      "y": 0,
+      "z": 1,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "cars/Models/GLB format/debris-tire.glb",
+      "x": 25,
+      "y": 0,
+      "z": -4,
+      "rotY": 0,
+      "scale": 1.6
+    },
+    {
+      "asset": "cars/Models/GLB format/debris-tire.glb",
+      "x": -25,
+      "y": 0,
+      "z": 4,
+      "rotY": 0,
+      "scale": 1.6
+    },
+    {
+      "asset": "cars/Models/GLB format/debris-tire.glb",
+      "x": 3,
+      "y": 0,
+      "z": -17.5,
+      "rotY": 0,
+      "scale": 1.6
+    },
+    {
+      "asset": "roads/Models/GLB format/light-curved.glb",
+      "x": 31,
+      "y": 0,
+      "z": 23.656,
+      "rotY": 0,
+      "scale": 7.5
+    },
+    {
+      "asset": "roads/Models/GLB format/light-curved.glb",
+      "x": -31,
+      "y": 0,
+      "z": -22.344,
+      "rotY": 0,
+      "scale": 7.5
+    },
+    {
+      "asset": "roads/Models/GLB format/light-curved.glb",
+      "x": 31,
+      "y": 0,
+      "z": -22.344,
+      "rotY": 0,
+      "scale": 7.5
+    },
+    {
+      "asset": "roads/Models/GLB format/light-curved.glb",
+      "x": -31,
+      "y": 0,
+      "z": 23.656,
+      "rotY": 0,
+      "scale": 7.5
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -7,
+      "y": 0,
+      "z": 20,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -7,
+      "y": 2.6,
+      "z": 20,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -11,
+      "y": 0,
+      "z": 20,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -15,
+      "y": 0,
+      "z": 20,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -11.015,
+      "y": 2.6,
+      "z": 20.95,
+      "rotY": 4.712,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-wood.glb",
+      "x": -15,
+      "y": 0,
+      "z": 15.4,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -7,
+      "y": 5.2,
+      "z": 18.5,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 15,
+      "y": 0,
+      "z": -15.5,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 15,
+      "y": 2.6,
+      "z": -15.5,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 11,
+      "y": 0,
+      "z": -15.5,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 7,
+      "y": 0,
+      "z": -15.5,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": 10.985,
+      "y": 2.6,
+      "z": -14.55,
+      "rotY": 4.712,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-wood.glb",
+      "x": 7,
+      "y": 0,
+      "z": -20.1,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": 15,
+      "y": 5.2,
+      "z": -17,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 0,
+      "y": 0,
+      "z": -6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 0,
+      "y": 0,
+      "z": 6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/bridge-wood.glb",
+      "x": 0,
+      "y": 2.35,
+      "z": 0,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -3.965,
+      "y": 0,
+      "z": -6,
+      "rotY": -1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -3.965,
+      "y": 0,
+      "z": 6,
+      "rotY": -1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-blue.glb",
+      "x": -9.5,
+      "y": 0,
+      "z": -14.2,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": -9.5,
+      "y": 0,
+      "z": -11.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": -9.5,
+      "y": 2.6,
+      "z": -14.2,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -14.465,
+      "y": 0,
+      "z": -11.8,
+      "rotY": -1.571,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -7.3,
+      "y": 2.6,
+      "z": -11.6,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "structures/Models/GLB format/container-blue.glb",
+      "x": 20,
+      "y": 0,
+      "z": 19.3,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": 20,
+      "y": 0,
+      "z": 21.7,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": 20,
+      "y": 2.6,
+      "z": 19.3,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": 15.035,
+      "y": 0,
+      "z": 21.7,
+      "rotY": -1.571,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 22.2,
+      "y": 2.6,
+      "z": 21.9,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-concrete.glb",
+      "x": -28,
+      "y": 0,
+      "z": -1,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-concrete.glb",
+      "x": 24,
+      "y": 0,
+      "z": -13.5,
+      "rotY": 3.142,
+      "scale": 1
+    }
+  ]
+}

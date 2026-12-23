@@ -1,4 +1,5 @@
 import type { MapBuilder } from '../Scene'
+import { CUSTOM_MAPS } from './mapScenes'
 
 /**
  * Metadata for a map shown in the menu. Only id, name, and description are
@@ -22,6 +23,8 @@ export interface MapDefinition extends MapMeta {
    *  flat plane entirely — set `noDefaultGround: true` for monolithic GLB maps
    *  that ship their own floor geometry). */
   scene?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean }
+  /** Only the ground is enough, e.g. for a new map without props yet. */
+  canBeEmpty?: boolean
   /** Place props / set up reactive targets here. */
   build: (b: MapBuilder) => Promise<void>
 }
@@ -29,7 +32,8 @@ export interface MapDefinition extends MapMeta {
 /**
  * Metadata registry of all selectable maps shown in the menu.
  * Order here is the order shown in the menu.
- * To add a new map, add an entry here and implement the loader in `loadMap()`.
+ * Maps made in the Studio follow the built-in ones. To add a built-in map, add an
+ * entry here and implement the loader in `loadMap()`.
  */
 export const MAPS: MapMeta[] = [
   {
@@ -48,11 +52,6 @@ export const MAPS: MapMeta[] = [
     description: 'An open yard with low cover, ringed by factories.',
   },
   {
-    id: 'ghostCity',
-    name: 'Ghost City',
-    description: 'Dark, narrow streets between abandoned blocks.',
-  },
-  {
     id: 'deathmatch1',
     name: 'Team deathmatch 1',
     description: 'A walled arena packed with containers and ramps.',
@@ -62,6 +61,7 @@ export const MAPS: MapMeta[] = [
     name: 'Team deathmatch 2',
     description: 'A wide scrapyard with towers and wrecks to climb.',
   },
+  ...CUSTOM_MAPS.map(({ id, name }) => ({ id, name, description: 'Made in the Map Studio.' })),
 ]
 
 /**
@@ -77,15 +77,16 @@ export async function loadMap(id: string): Promise<MapDefinition | null> {
         return (await import('./suburbanStreet')).suburbanStreet
       case 'industrialYard':
         return (await import('./industrialYard')).industrialYard
-      case 'ghostCity':
-        return (await import('./ghostCity')).ghostCity
       case 'deathmatch1':
         return (await import('./deathmatch1')).deathMatch1
       case 'deathmatch2':
         return (await import('./deathmatch2')).deathMatch2
-      default:
+      default: {
+        const custom = CUSTOM_MAPS.find((map) => map.id === id)
+        if (custom) return (await import('./customMap')).defineCustomMap(custom)
         console.warn('[maps] unknown map id:', id)
         return null
+      }
     }
   } catch (e) {
     console.error('[maps] failed to load map:', id, e)

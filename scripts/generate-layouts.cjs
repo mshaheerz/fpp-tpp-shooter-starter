@@ -17,7 +17,7 @@ const path = require('path')
 const ASSETS = path.join(__dirname, '..', 'public', 'assets')
 const QUARTER = Math.PI / 2
 
-const SCALE = { road: 8, house: 8, factory: 6, wall: 4, cover: 2.4, crate: 2, tank: 2, target: 2.4 }
+const SCALE = { road: 8, house: 8, factory: 6, wall: 4, cover: 2.6, crate: 2.6, tank: 3.1, barrier: 11, target: 2.4 }
 const ROAD_TILE = SCALE.road
 /** Sinks road tiles so the asphalt sits just above the ground, with a low kerb. */
 const ROAD_Y = -0.05
@@ -95,7 +95,7 @@ function createLayout(mapId, extras = {}) {
     /** Targets face along X at rotY 0. */
     target: (model, x, z, rotY = 0) =>
       add('prototype', `target-${model}`, x, z, SCALE.target, { rotY, reactive: 'target', hp: 40 }),
-    /** Waist-high wall running along Z at rotY 0. */
+    /** Low wall, tall enough to crouch behind, running along Z at rotY 0. */
     cover: (x, z, rotY = 0) => add('prototype', 'wall-low', x, z, SCALE.cover, { rotY }),
     /** Closed square of walls, `half` metres from the centre (multiple of 4). */
     perimeter(half) {
@@ -178,7 +178,7 @@ function shootRange() {
   map.target('b-round', 5.5, -18, QUARTER)
   map.target('a-square', -5.5, -18, QUARTER)
 
-  for (const [x, z, rot] of [[7, 7, 0.2], [8.3, 7.4, -0.3], [-7, 8, 0.6], [-6.5, -8, 0.1], [8, -7, -0.4], [26, 14, 0.3]]) {
+  for (const [x, z, rot] of [[7, 7, 0.2], [8.5, 7.5, -0.3], [-7, 8, 0.6], [-6.5, -8, 0.1], [8, -7, -0.4], [26, 14, 0.3]]) {
     map.crate(x, z, rot, x > 0 ? 'crate-color' : 'crate')
   }
   map.tank(-9, 6, 0.3)
@@ -230,7 +230,7 @@ function suburbanStreet() {
 
   // Cover along the road.
   for (const [x, z, rot] of [[-22, 1.5, 0.2], [-8, -1.8, -0.3], [6, 1.6, 0.1], [21, -1.5, -0.2]]) {
-    map.add('roads', 'construction-barrier', x, z, 8, { rotY: rot })
+    map.add('roads', 'construction-barrier', x, z, SCALE.barrier, { rotY: rot })
     map.add('roads', 'construction-cone', x + 2, z + 0.6, 7)
   }
   for (const [x, z, rot] of [[-29, 2, 0.2], [-15, -2.4, 0.5], [0, -2.2, -0.3], [13, 2.3, 0.4], [29, 2.2, -0.1]]) {
@@ -278,13 +278,13 @@ function industrialYard() {
       map.cover(at, side * 7, QUARTER)
     }
   }
-  const crates = [[-1, -1, 0.2], [0.6, 0.5, 0.7], [-12, -4, 0.4], [-12.4, -2.6, 0], [12, 3, 1.1], [12.2, 5, 0.2], [-4, 13, 0.3], [5, -13, 0.9]]
+  const crates = [[-1, -1, 0.2], [0.6, 0.5, 0.7], [-12, -4, 0.4], [-12.5, -2.3, 0], [12, 3, 1.1], [12.2, 5, 0.2], [-4, 13, 0.3], [5, -13, 0.9]]
   crates.forEach(([x, z, rot], i) => map.crate(x, z, rot, i % 2 ? 'crate' : 'crate-color'))
   for (const [x, z, rot] of [[-13, 9, 0.6], [13, -8, 1.8], [-9, -13, 0.1], [9, 13, 0.4], [-16.5, 1, 1.5], [16, 10, 0.8]]) {
     map.tank(x, z, rot)
   }
   for (const [x, z, rot] of [[-5, -18, 0], [5, -18, 0], [-15, 15, 0.8], [15, 16, -0.8]]) {
-    map.add('roads', 'construction-barrier', x, z, 8, { rotY: rot + QUARTER })
+    map.add('roads', 'construction-barrier', x, z, SCALE.barrier, { rotY: rot + QUARTER })
     map.add('roads', 'construction-cone', x + 2, z, 7)
   }
   map.add('roads', 'construction-light', -15.5, -14, 15)

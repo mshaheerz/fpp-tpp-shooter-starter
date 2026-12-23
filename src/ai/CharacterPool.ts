@@ -1,10 +1,12 @@
-import { Object3D } from 'three'
+import { Object3D, type BufferGeometry, type SkinnedMesh } from 'three'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CharacterAnimator } from '../character/CharacterAnimator'
 import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import type { CharacterDefinition } from '../character/characterRegistry'
 import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from '../character/rigHelpers'
+import { coarseGeometry } from '../character/coarseGeometry'
 import { bindStance } from '../character/locomotionBindings'
+import { LegIK } from '../character/LegIK'
 import { SpineAim } from '../character/SpineAim'
 
 /**
@@ -19,8 +21,11 @@ export interface CharacterRig {
   /** Weapon attach bone (right hand) — non-null (placeholder proxy if no rig). */
   readonly rightHand: Object3D
   readonly spineAim: SpineAim
+  readonly legIK: LegIK
   /** Distance from object origin down to feet (capsule-bottom placement). */
   readonly feetOffset: number
+  /** Draw a rougher model, for soldiers far from the player. */
+  readonly setCoarse: (coarse: boolean) => void
   /** True if this is the primitive placeholder (no Mixamo assets). */
   readonly placeholder: boolean
 }
@@ -32,6 +37,8 @@ export interface CharacterRig {
  */
 export class CharacterPool {
   private assets: CharacterAssets | null = null
+  /** The rougher version of each of the model's geometries. */
+  private coarse = new Map<BufferGeometry, BufferGeometry>()
   private ready = false
   private characterId: string | null = null
 
@@ -41,6 +48,7 @@ export class CharacterPool {
     if (this.ready && this.characterId === definition.id) return
     try {
       this.assets = await loadCharacterAssets(definition)
+      this.coarse = prepareForCrowds(this.assets.baseRoot)
       this.characterId = definition.id
     } catch (e) {
       console.warn('[CharacterPool] using placeholder rigs — no Mixamo assets', e)
@@ -71,8 +79,22 @@ export class CharacterPool {
       animator,
       rightHand,
       spineAim: new SpineAim(findSpine(object)),
+      legIK: new LegIK(object),
       feetOffset: this.assets.feetOffset,
+      setCoarse: this.detailSwitch(object),
       placeholder: false,
+    }
+  }
+
+  private detailSwitch(object: Object3D): CharacterRig['setCoarse'] {
+    const meshes: Array<[mesh: SkinnedMesh, fine: BufferGeometry, coarse: BufferGeometry]> = []
+    object.traverse((node) => {
+      const mesh = node as SkinnedMesh
+      const coarse = mesh.isSkinnedMesh && this.coarse.get(mesh.geometry)
+      if (coarse) meshes.push([mesh, mesh.geometry, coarse])
+    })
+    return (useCoarse) => {
+      for (const [mesh, fine, coarse] of meshes) mesh.geometry = useCoarse ? coarse : fine
     }
   }
 
@@ -86,8 +108,38 @@ export class CharacterPool {
       animator,
       rightHand: ph.rightHand,
       spineAim: new SpineAim([]),
+      legIK: new LegIK(ph.root),
       feetOffset: 0,
+      setCoarse: () => {},
       placeholder: true,
     }
   }
+}
+
+/** Room (m) around the standing body for any pose, such as lying dead. */
+const POSE_MARGIN = 1.3
+/** Size (m) of the smallest detail on soldiers far away. */
+const COARSE_DETAIL = 0.035
+
+/**
+ * Lets the renderer leave out soldiers nobody can see, and makes the rougher
+ * geometry for those far away. Bounds are measured in the standing pose, so
+ * they get room for the others.
+ */
+function prepareForCrowds(root: Object3D): Map<BufferGeometry, BufferGeometry> {
+  const coarse = new Map<BufferGeometry, BufferGeometry>()
+  root.updateMatrixWorld(true)
+  root.traverse((node) => {
+    const mesh = node as SkinnedMesh
+    if (!mesh.isSkinnedMesh) return
+    mesh.computeBoundingSphere()
+    mesh.geometry.computeBoundingSphere()
+    const worldScale = mesh.matrixWorld.getMaxScaleOnAxis()
+    // The skeleton may scale the mesh too, so compare its size with and without it.
+    const skinScale = mesh.boundingSphere.radius / mesh.geometry.boundingSphere!.radius
+    coarse.set(mesh.geometry, coarseGeometry(mesh.geometry, COARSE_DETAIL / (worldScale * skinScale)))
+    mesh.boundingSphere.radius += POSE_MARGIN / worldScale
+    mesh.frustumCulled = true
+  })
+  return coarse
 }

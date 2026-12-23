@@ -1,0 +1,31 @@
+[
+  {
+    "id": "man",
+    "name": "man",
+    "scene": {
+      "kind": "props",
+      "groundSize": 220,
+      "groundColor": 11901546
+    }
+  },
+  {
+    "id": "pine-valley",
+    "name": "Pine Valley",
+    "scene": {
+      "kind": "props",
+      "groundSize": 420,
+      "groundColor": 7175266,
+      "playArea": 190
+    }
+  },
+  {
+    "id": "scrap-yard",
+    "name": "Scrap Yard",
+    "scene": {
+      "kind": "props",
+      "groundSize": 90,
+      "groundColor": 11901546,
+      "playArea": 36
+    }
+  }
+]

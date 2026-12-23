@@ -8,7 +8,9 @@ import {
   Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDefinition } from './characterRegistry'
+import { buildKnifeClips } from './knifeClips'
 import { findBoneByAnySuffix } from './rigHelpers'
 
 /**
@@ -179,6 +181,8 @@ export async function loadCharacterAssets(definition: CharacterDefinition): Prom
   }
 
   alignFeet(baseRoot, clips)
+  // On a copy, because posing it moves the bones.
+  for (const [name, clip] of buildKnifeClips(cloneSkeleton(baseRoot))) clips.set(name, clip)
 
   // The bind pose points the toes down, so measure the feet standing in idle.
   const idle = clips.get('idle')

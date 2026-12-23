@@ -1,29 +1,34 @@
 import type { Vector3 } from 'three'
 import { settings, watchSettings } from '../settings'
-import { GENERATED_SOUNDS, RECORDED_SOUNDS, type SoundName } from './soundBank'
-import { outdoorEcho, wind } from './synth'
+import type { AmbienceMix } from './Surroundings'
+import {
+  AMBIENCE, GENERATED_SOUNDS, RECORDED_SOUNDS, soundUrl,
+  type AmbienceName, type SoundName, type SoundSettings,
+} from './soundBank'
 
 export interface PlayOptions {
   /** Where the sound comes from. Leave out for the player's own sounds and the UI. */
   position?: { x: number; y: number; z: number }
   volume?: number
   rate?: number
-  /** How much outdoor echo to add, 0..1. */
-  echo?: number
 }
 
-/** Sounds beyond this many metres are skipped. */
-const MAX_DISTANCE = 90
-/** Distance at which a positioned sound plays at its full level. */
-const FULL_VOLUME_DISTANCE = 4
-const MAX_VOICES = 40
+const DEFAULT_REACH = 4
+const DEFAULT_MAX_DISTANCE = 70
+const MAX_VOICES = 64
 /** Distance (m) over which the air removes most of the high frequencies. */
-const MUFFLE_DISTANCE = 30
+const MUFFLE_DISTANCE = 45
+/** Between these distances (m) a sound changes over to its far recording. */
+const FAR_BLEND = [20, 80]
+const SPEED_OF_SOUND = 343
+const AMBIENCE_LEVEL = 0.5
+/** Smaller changes in the background sound can't be heard. */
+const AMBIENCE_STEP = 0.03
 
-interface Entry {
+interface Entry extends SoundSettings {
   buffers: AudioBuffer[]
-  level: number
-  jitter: number
+  /** The variation played last, so it isn't repeated right away. */
+  last: number
 }
 
 /**
@@ -33,9 +38,8 @@ interface Entry {
 export default class AudioManager {
   private ctx: AudioContext | null = null
   private master!: GainNode
-  private echo!: ConvolverNode
-  private windGain!: GainNode
-  private windLevel = 0
+  private ambienceGains = new Map<AmbienceName, GainNode>()
+  private ambience: AmbienceMix = {}
   private entries = new Map<SoundName, Entry>()
   private voices = 0
   private readonly ear = { x: 0, y: 0, z: 0 }
@@ -63,36 +67,46 @@ export default class AudioManager {
     this.master = ctx.createGain()
     this.master.connect(limiter)
 
-    this.echo = ctx.createConvolver()
-    this.echo.buffer = this.toBuffer(outdoorEcho(ctx.sampleRate))
-    this.echo.connect(this.master)
-
-    this.windGain = ctx.createGain()
-    this.windGain.gain.value = 0
-    this.windGain.connect(this.master)
-
+    for (const name of Object.keys(AMBIENCE) as AmbienceName[]) {
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      gain.connect(this.master)
+      this.ambienceGains.set(name, gain)
+    }
     watchSettings(() => this.applyLevels())
 
-    for (const [name, sound] of GENERATED_SOUNDS) {
-      const buffers = sound.make.map((make) => this.toBuffer(make(ctx.sampleRate)))
-      this.entries.set(name, { buffers, level: sound.level, jitter: sound.jitter ?? 0 })
+    for (const [name, { make, ...sound }] of GENERATED_SOUNDS) {
+      const samples = make(ctx.sampleRate)
+      const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
+      buffer.copyToChannel(samples, 0)
+      this.entries.set(name, { ...sound, buffers: [buffer], last: -1 })
     }
-    const loop = ctx.createBufferSource()
-    loop.buffer = this.toBuffer(wind(ctx.sampleRate))
-    loop.loop = true
-    loop.connect(this.windGain)
-    loop.start()
 
-    await Promise.all(RECORDED_SOUNDS.map(async ([name, { url, level, jitter }]) => {
-      try {
-        const response = await fetch(url)
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
-        this.entries.set(name, { buffers: [buffer], level, jitter })
-      } catch (error) {
-        console.warn('[audio] could not load', url, error)
-      }
+    await Promise.all(RECORDED_SOUNDS.map(async ([name, { files, ...sound }]) => {
+      const buffers = (await Promise.all(files.map((file) => this.load(file)))).filter((buffer) => buffer !== null)
+      if (buffers.length > 0) this.entries.set(name, { ...sound, buffers, last: -1 })
     }))
+    for (const [name, gain] of this.ambienceGains) {
+      const buffer = await this.load(AMBIENCE[name])
+      if (!buffer) continue
+      const loop = ctx.createBufferSource()
+      loop.buffer = buffer
+      loop.loop = true
+      loop.connect(gain)
+      loop.start()
+    }
+  }
+
+  private async load(file: string): Promise<AudioBuffer | null> {
+    const url = soundUrl(file)
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return await this.ctx!.decodeAudioData(await response.arrayBuffer())
+    } catch (error) {
+      console.warn('[audio] could not load', url, error)
+      return null
+    }
   }
 
   /** Move the listener to the camera, so positioned sounds pan and fade correctly. */
@@ -116,10 +130,16 @@ export default class AudioManager {
     }
   }
 
-  /** Background wind, 0..1. */
-  setWind(level: number) {
-    if (level === this.windLevel) return
-    this.windLevel = level
+  /** Fade to these background sounds; an empty mix is silence. */
+  setAmbience(mix: AmbienceMix, volume = 1) {
+    const names = Object.keys(AMBIENCE) as AmbienceName[]
+    const levels: AmbienceMix = Object.fromEntries(names.map((name) => [name, (mix[name] ?? 0) * volume]))
+    const changed = names.some((name) => {
+      const [level, before] = [levels[name] ?? 0, this.ambience[name] ?? 0]
+      return Math.abs(level - before) > AMBIENCE_STEP || (level === 0 && before > 0)
+    })
+    if (!changed) return
+    this.ambience = levels
     this.applyLevels()
   }
 
@@ -128,21 +148,36 @@ export default class AudioManager {
     const now = this.ctx.currentTime
     // Squared, because loudness is heard roughly that way.
     this.master.gain.setTargetAtTime(settings.volume ** 2, now, 0.03)
-    this.windGain.gain.setTargetAtTime(this.windLevel * settings.ambience ** 2 * 0.35, now, 0.6)
+    for (const [name, gain] of this.ambienceGains) {
+      gain.gain.setTargetAtTime((this.ambience[name] ?? 0) * settings.ambience ** 2 * AMBIENCE_LEVEL, now, 0.6)
+    }
   }
 
-  play(name: SoundName, { position, volume = 1, rate = 1, echo = 0 }: PlayOptions = {}) {
+  play(name: SoundName, { position, volume = 1, rate = 1 }: PlayOptions = {}) {
     const entry = this.entries.get(name)
-    if (!entry || !this.ctx || this.ctx.state !== 'running' || this.voices >= MAX_VOICES) return
-    const { ctx } = this
+    if (!entry || !this.ctx || this.ctx.state !== 'running') return
     const distance = position
       ? Math.hypot(position.x - this.ear.x, position.y - this.ear.y, position.z - this.ear.z)
       : 0
-    if (distance > MAX_DISTANCE) return
+    if (distance > (entry.maxDistance ?? DEFAULT_MAX_DISTANCE)) return
+
+    const far = entry.far && this.entries.get(entry.far)
+    if (!far || !position) {
+      this.playEntry(entry, volume, rate, distance, position)
+      return
+    }
+    const blend = Math.min(1, Math.max(0, (distance - FAR_BLEND[0]) / (FAR_BLEND[1] - FAR_BLEND[0])))
+    if (blend < 1) this.playEntry(entry, volume * Math.sqrt(1 - blend), rate, distance, position)
+    if (blend > 0) this.playEntry(far, volume * Math.sqrt(blend), rate, distance, position)
+  }
+
+  private playEntry(entry: Entry, volume: number, rate: number, distance: number, position: PlayOptions['position']) {
+    const { ctx } = this
+    if (!ctx || this.voices >= MAX_VOICES) return
 
     const source = ctx.createBufferSource()
-    source.buffer = entry.buffers[Math.floor(Math.random() * entry.buffers.length)]
-    source.playbackRate.value = rate * (1 + (Math.random() - 0.5) * entry.jitter)
+    source.buffer = this.pickVariation(entry)
+    source.playbackRate.value = rate * (1 + (Math.random() - 0.5) * (entry.jitter ?? 0))
     const gain = ctx.createGain()
     gain.gain.value = entry.level * volume
     source.connect(gain)
@@ -151,11 +186,12 @@ export default class AudioManager {
     if (position) {
       const muffle = ctx.createBiquadFilter()
       muffle.type = 'lowpass'
-      muffle.frequency.value = Math.max(900, 18000 * Math.exp(-distance / MUFFLE_DISTANCE))
+      muffle.frequency.value = Math.max(1200, 18000 * Math.exp(-distance / MUFFLE_DISTANCE))
       const panner = ctx.createPanner()
-      panner.panningModel = 'equalpower'
+      // Head-related filtering, so it's clear whether a sound is in front or behind.
+      panner.panningModel = 'HRTF'
       panner.distanceModel = 'inverse'
-      panner.refDistance = FULL_VOLUME_DISTANCE
+      panner.refDistance = entry.reach ?? DEFAULT_REACH
       panner.positionX.value = position.x
       panner.positionY.value = position.y
       panner.positionZ.value = position.z
@@ -163,26 +199,25 @@ export default class AudioManager {
       output = panner
     }
     output.connect(this.master)
-    if (echo > 0) {
-      const send = ctx.createGain()
-      send.gain.value = echo
-      output.connect(send).connect(this.echo)
-      source.addEventListener('ended', () => send.disconnect())
-    }
 
     this.voices++
     source.addEventListener('ended', () => {
       this.voices--
       output.disconnect()
     })
-    source.start()
+    // Far away, the flash is seen before the shot is heard.
+    source.start(ctx.currentTime + distance / SPEED_OF_SOUND)
   }
 
-  private toBuffer(samples: Float32Array<ArrayBuffer>): AudioBuffer {
-    const { ctx } = this
-    if (!ctx) throw new Error('The audio context has not started')
-    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
-    buffer.copyToChannel(samples, 0)
-    return buffer
+  private pickVariation(entry: Entry): AudioBuffer {
+    const { buffers, last } = entry
+    if (buffers.length > 1) {
+      // Skip over the last one played.
+      const pick = Math.floor(Math.random() * (last < 0 ? buffers.length : buffers.length - 1))
+      entry.last = last >= 0 && pick >= last ? pick + 1 : pick
+    } else {
+      entry.last = 0
+    }
+    return buffers[entry.last]
   }
 }

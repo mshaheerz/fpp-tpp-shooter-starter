@@ -3,115 +3,122 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Map Studio — Visual Level Editor</title>
+  <title>Map Studio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
 </head>
 <body>
   <div id="viewport"></div>
+  <div id="select-box" class="hidden"></div>
 
-  <!-- Top Toolbar -->
   <div id="toolbar">
     <div class="logo">Map <span>Studio</span></div>
+    <div id="map-dropdown"></div>
+    <button id="new-map-btn" class="tb-btn" title="Create a map">New map</button>
+    <span id="draft-state"></span>
+    <button id="discard-btn" class="tb-btn" title="Go back to the saved version" hidden>Discard</button>
     <div class="tb-sep"></div>
-    <div class="tb-group">
-      <select id="map-select" class="tb-select">
-        <option value="">— Load a map —</option>
-        <option value="shootRange" data-type="canvas">🎨 Shooting Range</option>
-        <option value="suburbanStreet" data-type="canvas">🎨 Suburban Street</option>
-        <option value="industrialYard" data-type="canvas">🎨 Industrial Yard</option>
-        <option value="ghostCity" data-type="map">🏙️ Ghost City</option>
-        <option value="deathmatch1" data-type="map">🏙️ Team Deathmatch 1</option>
-        <option value="deathmatch2" data-type="map">🏙️ Team Deathmatch 2</option>
-      </select>
-      <button id="load-map-btn" class="tb-btn">Load</button>
-      <span id="map-type-badge"></span>
-    </div>
+    <button id="undo-btn" class="tb-btn" title="Undo (Ctrl+Z)" aria-label="Undo">↩</button>
+    <button id="redo-btn" class="tb-btn" title="Redo (Ctrl+Y)" aria-label="Redo">↪</button>
     <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button id="undo-btn" class="tb-btn" title="Undo (Ctrl+Z)">↩</button>
-      <button id="redo-btn" class="tb-btn" title="Redo (Ctrl+Y)">↪</button>
-    </div>
+    <button id="mode-translate" class="tb-btn" title="Move (W)">Move</button>
+    <button id="mode-rotate" class="tb-btn" title="Turn (E)">Turn</button>
+    <button id="mode-scale" class="tb-btn" title="Scale (R)">Scale</button>
     <div class="tb-sep"></div>
-    <div class="tb-group" id="transform-group">
-      <button id="mode-translate" class="tb-btn active" title="Move (W)">↕ Move</button>
-      <button id="mode-rotate" class="tb-btn" title="Rotate (E)">↻ Rotate</button>
-      <button id="mode-scale" class="tb-btn" title="Scale (R)">⇔ Scale</button>
-      <button id="focus-btn" class="tb-btn" title="Focus on selected (F)">◎ Focus</button>
-    </div>
-    <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button id="delete-btn" class="tb-btn" title="Delete selected (Del)">🗑️ Delete</button>
-      <button id="duplicate-btn" class="tb-btn" title="Duplicate selected (Ctrl+D)">📋 Dup</button>
-    </div>
-    <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button id="import-btn" class="tb-btn">Import JSON</button>
-      <button id="export-btn" class="tb-btn">Export JSON</button>
-      <button id="run-btn" class="tb-btn primary">▶ Run</button>
-    </div>
-    <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
-      <span id="save-indicator" style="font-size:11px;color:var(--accent);display:none">💾 Saved</span>
-      <span style="font-size:11px;color:var(--text-dim)">Grid:</span>
-      <button id="grid-toggle" class="tb-btn" style="padding:4px 10px">⬜</button>
-      <span style="font-size:11px;color:var(--text-dim)">Snap:</span>
-      <select id="snap-select" class="tb-select" style="width:60px;padding:4px 6px">
-        <option value="0.5">0.5m</option>
-        <option value="1">1m</option>
-        <option value="2">2m</option>
-        <option value="0">Off</option>
-      </select>
-    </div>
-    <input type="file" id="file-input" accept=".json" style="display:none" />
+    <button id="focus-btn" class="tb-btn" title="Look at the selection (F)">Focus</button>
+    <button id="top-btn" class="tb-btn" title="View from above (T)">Top</button>
+    <button id="measure-btn" class="tb-btn" title="Measure a distance (M)">Measure</button>
+    <button id="grid-toggle" class="tb-btn">Grid</button>
+    <div id="snap-dropdown"></div>
+    <div class="tb-spacer"></div>
+    <button id="check-btn" class="tb-btn" title="Look for mistakes in the map">Check</button>
+    <button id="ai-btn" class="tb-btn" title="Let an AI build the map">AI</button>
+    <button id="import-btn" class="tb-btn">Import</button>
+    <button id="export-btn" class="tb-btn">Export</button>
+    <button id="save-btn" class="tb-btn" title="Write the map into the project (Ctrl+S)">Save</button>
+    <button id="run-btn" class="tb-btn primary" title="Play the map as it is now">▶ Play</button>
   </div>
 
-  <!-- Left Panel: Palette + Scene Hierarchy -->
   <div id="left-panel">
     <div class="panel-tabs">
-      <button class="panel-tab active" data-tab="palette">🎨 Assets</button>
-      <button class="panel-tab" data-tab="hierarchy">📋 Scene</button>
+      <button class="panel-tab active" data-tab="palette">Place</button>
+      <button class="panel-tab" data-tab="hierarchy">On the map (<span id="entity-count">0</span>)</button>
     </div>
     <div id="palette" class="panel-content active"></div>
-    <div id="hierarchy" class="panel-content">
-      <div class="hierarchy-header">Scene Entities <span id="entity-count">(0)</span></div>
-      <div id="hierarchy-list"></div>
-    </div>
+    <div id="hierarchy" class="panel-content"><div id="hierarchy-list"></div></div>
   </div>
 
-  <!-- Right Panel: Inspector -->
-  <div id="inspector-panel">
-    <div class="inspector-header">Inspector</div>
-    <div id="inspector-content">
-      <div class="inspector-empty">Select an entity to inspect</div>
-    </div>
-  </div>
+  <div id="inspector-panel"><div id="inspector-content"></div></div>
 
-  <div class="selection-count" id="selection-count"></div>
-  <div id="status">Select a tool from the palette & click on the map to place · Shift+click to multi-select</div>
+  <div id="status"></div>
+  <div id="toast" role="status"></div>
+  <div id="loading-map">Loading the map…</div>
 
-  <!-- Modals -->
-  <div id="export-modal" class="modal-overlay hidden">
+  <dialog id="export-modal">
     <div class="modal">
-      <h2>Export Layout JSON</h2>
-      <p>Copy this JSON and save it as <code>public/assets/maps/<mapId>.layout.json</code></p>
-      <textarea id="export-text" readonly></textarea>
+      <h2>Export layout</h2>
+      <textarea id="export-text" readonly aria-label="Layout JSON"></textarea>
       <div class="modal-actions">
-        <button id="export-save" class="tb-btn primary">Save & Run</button>
-        <button id="export-copy" class="tb-btn">Copy</button>
-        <button id="export-close" class="tb-btn">Close</button>
+        <button data-close class="tb-btn">Close</button>
+        <button id="export-download" class="tb-btn">Download</button>
+        <button id="export-copy" class="tb-btn primary">Copy</button>
       </div>
     </div>
-  </div>
-  <div id="import-modal" class="modal-overlay hidden">
+  </dialog>
+  <dialog id="import-modal">
     <div class="modal">
-      <h2>Import Layout JSON</h2>
-      <p>Paste a layout JSON to load existing placed entities.</p>
-      <textarea id="import-text" placeholder="Paste JSON here..."></textarea>
+      <h2>Import layout</h2>
+      <p>This replaces everything on the map. You can undo it.</p>
+      <textarea id="import-text" placeholder="Paste a layout, or open a file" aria-label="Layout JSON"></textarea>
+      <input type="file" id="file-input" accept=".json" hidden />
       <div class="modal-actions">
-        <button id="import-close" class="tb-btn">Cancel</button>
+        <button data-close class="tb-btn">Cancel</button>
+        <button id="import-file" class="tb-btn">Open file</button>
         <button id="import-apply" class="tb-btn primary">Import</button>
       </div>
     </div>
-  </div>
+  </dialog>
+  <dialog id="new-map-modal">
+    <form id="new-map-form" class="modal">
+      <h2>New map</h2>
+      <label class="field">Name <input name="name" maxlength="40" required autofocus autocomplete="off" /></label>
+      <fieldset class="field">
+        <legend>Start with</legend>
+        <label><input type="radio" name="start" value="0x6d7c62" checked /> Empty grass</label>
+        <label><input type="radio" name="start" value="0x595c52" /> Empty concrete</label>
+        <label><input type="radio" name="start" value="0xb59a6a" /> Empty sand</label>
+        <label><input type="radio" name="start" value="copy" /> <span id="new-map-copy"></span></label>
+      </fieldset>
+      <div class="modal-actions">
+        <button type="button" data-close class="tb-btn">Cancel</button>
+        <button id="new-map-create" class="tb-btn primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="ai-modal">
+    <div class="modal">
+      <h2>Build with an AI</h2>
+      <label class="field">1. Say what you want
+        <textarea id="ai-wish" rows="3" placeholder="A small desert village with a wall around it and 6 enemies in the north"></textarea>
+      </label>
+      <p>2. Copy the instructions into a chat with any AI. <button id="ai-copy" class="tb-btn">Copy instructions</button></p>
+      <label class="field">3. Paste its answer
+        <textarea id="ai-steps" rows="6" spellcheck="false"></textarea>
+      </label>
+      <p id="ai-result" role="status"></p>
+      <div class="modal-actions">
+        <button data-close class="tb-btn">Close</button>
+        <button id="ai-build" class="tb-btn primary">Build</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="check-modal">
+    <div class="modal">
+      <h2>Map check</h2>
+      <p id="check-summary"></p>
+      <div id="check-list"></div>
+      <div class="modal-actions"><button data-close class="tb-btn">Close</button></div>
+    </div>
+  </dialog>
 
   <script type="module" src="/src/studio/index.ts"></script>
 </body>

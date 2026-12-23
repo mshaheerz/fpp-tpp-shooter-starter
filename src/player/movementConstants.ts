@@ -3,10 +3,16 @@ export const PLAYER_MAX_HP = 100
 export const CAPSULE_RADIUS = 0.36
 export const CAPSULE_HALF_HEIGHT = 0.55
 export const EYE_HEIGHT_FRACTION = 0.82
-export const GROUND_CHECK_DIST = 0.08
+/** Closer to the ground than this (m) counts as standing on it. */
+export const GROUND_CHECK_DIST = 0.1
+/** The feet are kept this far (m) above the ground, so it can't push the player. */
+export const GROUND_SKIN = 0.005
+/** Steepest ground to stand on: 0.6 is about 53 degrees. */
 export const GROUND_NORMAL_Y_MIN = 0.6
 
 export const CROUCH_HALF_HEIGHT_SCALE = 0.45
+/** Highest (m) the head may be above the ground while crouching, moving or not. */
+export const CROUCHED_TOP = 1.15
 export const CROUCH_SPEED_SCALE = 0.5
 export const CROUCH_TRANSITION_SPEED = 9
 
@@ -28,19 +34,13 @@ export const MAX_FALL_SPEED = -53
 /** Below this height (m) a player has left the map and is put back. */
 export const FALL_OUT_Y = -10
 
-// ── Stair / step-up assist ─────────────────────────────────────────────────
-// The player is a velocity-driven dynamic capsule (no Rapier autostep), so it
-// can't climb stair risers on its own. `tryStepUp` lifts the capsule onto a low
-// obstacle ahead when the space above it is clear. STEP_MAX_HEIGHT is the tallest
-// step auto-mounted; anything taller reads as a wall (or a ledge to grab).
+// ── Slopes and stairs ──────────────────────────────────────────────────────
+/** Tallest step (m) walked up or down; anything taller is a wall, ledge or drop. */
 export const STEP_MAX_HEIGHT = 0.4
-export const STEP_FORWARD_MARGIN = 0.12
-// Visual smoothing after a step snap (Source-style): the body teleports up, but
-// the rendered eye/character ease up to it so the climb looks smooth, not poppy.
-// RATE is the exponential catch-up (1/s); MIN_SPEED is a floor so big steps still
-// close quickly. Together they erase a 0.4 m step in roughly 90–120 ms.
+// The body follows every step exactly, but the camera and character ease after
+// it. RATE is the exponential catch-up (1/s), MIN_SPEED a floor for its end.
 export const STEP_SMOOTH_RATE = 12
-export const STEP_SMOOTH_MIN_SPEED = 1.5
+export const STEP_SMOOTH_MIN_SPEED = 0.3
 
 // ── Ledge grab / climb ─────────────────────────────────────────────────────
 // Heights are relative to the capsule center unless noted.

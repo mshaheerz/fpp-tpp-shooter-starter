@@ -230,9 +230,9 @@ FPP + TPP map starter — Blender scene
    - Save as: public/assets/maps/<your_map>.glb in this project.
 
 4) REGISTERING IN CODE
-   Copy src/maps/ghostCity.ts to src/maps/<yourMap>.ts and edit the id, name,
-   and URL. Then add it to MAPS in src/maps/index.ts. The map selection menu
-   picks it up automatically.
+   Copy src/maps/deathmatch1.ts to src/maps/<yourMap>.ts and edit the id and
+   name. Add its file and scale to src/maps/mapScenes.ts. Then add it to
+   MAPS and loadMap() in src/maps/index.ts, and the map menu picks it up.
 
 5) GOTCHAS
    - Imported FBX-via-glTF assets sometimes come in at huge scale; before

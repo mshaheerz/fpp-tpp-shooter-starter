@@ -13,8 +13,10 @@ import {
 import { bindStance, type WeaponStance } from './locomotionBindings'
 import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
+import { LegIK } from './LegIK'
+import type { PhysicsSystem } from '../PhysicsSystem'
 import { clamp, wrapAngle } from '../common/math'
-import { JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
+import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
 
 // Three.js's GLTFLoader replaces ':' with '' in bone names by default, so the
 // Mixamo bones come through as `mixamorigRightHand` / `mixamorigSpine1` etc.
@@ -62,6 +64,7 @@ export class ThirdPersonCharacter {
   private jump: { state: 'jump' | 'jumpRun'; progress: number } | null = null
   private wasClimbing = false
   private spineAim: SpineAim
+  private legIK: LegIK
 
   /** Direction the upper body faces. */
   private yaw = 0
@@ -72,7 +75,7 @@ export class ThirdPersonCharacter {
    *  Placeholder humanoid has its feet at local y=0 → 0. */
   private feetOffset = 0
 
-  constructor() {
+  constructor(private readonly physics: PhysicsSystem) {
     // Build a placeholder humanoid by default. `load()` replaces it.
     const ph = buildPlaceholderHumanoid({ skin: 0xd9c39a, cloth: 0x556b2f, withSpine: true })
     this.object.add(ph.root)
@@ -80,6 +83,7 @@ export class ThirdPersonCharacter {
     this.object.rotation.order = 'YXZ'
     this.rightHand = ph.rightHand
     this.spineAim = new SpineAim([ph.spine ?? null])
+    this.legIK = new LegIK(ph.root)
     this.animator = new CharacterAnimator(ph.root)
   }
 
@@ -97,6 +101,7 @@ export class ThirdPersonCharacter {
     const hand = findBoneByAnySuffix(baseRoot, ['RightHand', 'mixamorigRightHand'])
     if (hand) this.rightHand = hand
     this.spineAim = new SpineAim(findSpine(baseRoot))
+    this.legIK = new LegIK(baseRoot)
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
     // Fresh animator bound to the new skinned mesh root; load the shared clips.
@@ -129,6 +134,7 @@ export class ThirdPersonCharacter {
     // to face the wall and play a dedicated state. We still pin the mesh to
     // the capsule transform so the rest of the camera/anchor code keeps working.
     this.spineAim.restore()
+    this.legIK.restore()
     if (ledge) {
       // The spine isn't twisted here, so carry on from where the legs point.
       this.yaw = wrapAngle(this.yaw + this.legYaw)
@@ -204,6 +210,12 @@ export class ThirdPersonCharacter {
     if (this.jump) this.animator.setJump(this.jump.state, this.jump.progress)
     else this.animator.setLocomotion(move.state, move.speed)
     this.animator.update(dt)
+    this.legIK.apply({
+      physics: this.physics,
+      soleY: playerPos.y - capsuleBottom,
+      planted: grounded && !this.jump,
+      maxHeight: crouching ? CROUCHED_TOP : undefined,
+    }, dt)
   }
 
   /**
@@ -258,6 +270,7 @@ export class ThirdPersonCharacter {
   /** Use instead of `update()` while dead: lie where the body is, facing the same way. */
   updateDead(playerPos: Vector3, capsuleBottom: number, dt: number) {
     this.spineAim.restore()
+    this.legIK.restore()
     this.object.position.set(playerPos.x, playerPos.y - capsuleBottom + this.feetOffset, playerPos.z)
     this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
     this.animator.update(dt)
