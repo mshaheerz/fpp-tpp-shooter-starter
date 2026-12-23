@@ -1,24 +1,24 @@
 import type { MapDefinition } from './index'
+import { MAP_SCENES } from './mapScenes'
+import { loadLayout } from './layoutLoader'
+import { placePropsFromLayout } from './entitySpawner'
+
+const { file, scale } = MAP_SCENES.deathmatch1
 
 /**
- * Ghost City: a pre-authored monolithic GLB (`public/assets/maps/ghost_city.glb`).
- *
- * Unlike the Kenney-prop maps (shoot-range, suburban street, industrial yard)
- * which compose a scene out of many small placed GLBs, this one ships the
- * entire environment — terrain, buildings, props — as a single file. The
- * builder's `loadGlb` walks every mesh and creates per-submesh trimesh
- * colliders, so collisions match the visual geometry exactly.
- *
- * `noDefaultGround: true` because the GLB has its own floor; otherwise the
- * default flat plane would z-fight with whatever ground geometry the file
- * already contains.
+ * A pre-authored map shipped as one GLB: terrain, buildings and props together.
+ * `loadGlb` gives every mesh its own collider. The file has its own floor, so
+ * the default ground plane is off; it would z-fight. Props placed in the Map
+ * Studio are added on top.
  */
 export const deathMatch1: MapDefinition = {
   id: 'deathmatch1',
   name: 'Team death match 1',
-  description: 'A pre-authored tdm (monolithic GLB). Atmospheric, large, no reactive props.',
+  description: 'A pre-authored team deathmatch arena in one GLB.',
   scene: { noDefaultGround: true },
   async build(b) {
-    await b.loadGlb('./assets/maps/lowpoly__fps__tdm__game__map_by_resoforge.glb', { scale: 4, yOffset: 0 })
+    await b.loadGlb(`./assets/maps/${file}`, { scale, yOffset: 0 })
+    const layout = await loadLayout('deathmatch1')
+    if (layout) await placePropsFromLayout(b, layout)
   },
 }

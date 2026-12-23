@@ -90,7 +90,23 @@ export class DamageSystem {
     return true
   }
 
-  /** Direct damage (used by melee / explosions that already know the target). */
+  /**
+   * An explosion caused by `source`: it hurts everyone, `source` included, by
+   * what `damageTo` returns for them.
+   */
+  applyBlast(damageTo: (target: Combatant) => number, source: Combatant) {
+    for (const target of [...this.combatants]) {
+      if (!target.alive) continue
+      const amount = Math.round(damageTo(target))
+      if (amount <= 0) continue
+      // Nobody is their own attacker, so their screen shouldn't point at one.
+      const attacker = target === source ? undefined : source
+      const killed = target.takeDamage(amount, source.team, attacker)
+      this.onDamage?.({ target, amount, fromTeam: source.team, source: attacker, killed })
+    }
+  }
+
+  /** Direct damage (used by enemies, which already know the target). */
   applyDamage(target: Combatant, amount: number, fromTeam: Team, source?: Combatant): boolean {
     if (!target.alive) return false
     if (!this.friendlyFire && target.team === fromTeam) return false

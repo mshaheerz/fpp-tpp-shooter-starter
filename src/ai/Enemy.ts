@@ -65,6 +65,8 @@ export interface EnemyContext {
   nav: NavGrid
   target: Combatant
   targetPos: Vector3
+  /** From the target's centre to the top of its head (m); less when it crouches. */
+  targetHalfHeight: number
   /** How fast the target moves (m/s); a moving target is harder to hit. */
   targetSpeed: number
   dealDamage: (dmg: number) => void
@@ -78,15 +80,32 @@ const _eye = new Vector3()
 const _muzzle = new Vector3()
 const _aimDir = new Vector3()
 const _point = new Vector3()
+const DOWN = new Vector3(0, -1, 0)
+
+/** Ground between these (upward part of the normal) counts as a slope to walk on. */
+const SLOPE_NORMAL_Y_MIN = 0.7
+const SLOPE_NORMAL_Y_MAX = 0.999
+/** How far (m) below the feet a slope is still followed instead of falling. */
+const SLOPE_REACH = 0.35
 
 /** Distance (m) at which a path point counts as reached. */
 const ARRIVE_DISTANCE = 0.35
-/** Aim points above the target's centre: chest, then head. */
-const SIGHT_HEIGHTS = [0.25, 0.65]
+/** Aim points above the target's centre, as a share of `targetHalfHeight`. */
+const CHEST = 0.27
+const HEAD = 0.71
 /** Seconds the gun stays raised after a shot, so bursts don't lower it. */
 const FIRE_POSE_TIME = FIRE_INTERVAL + 0.15
 const FLINCH_TIME = 0.35
 const FLINCH_ANGLE = 0.4
+/** Farther than this (m) from the player, the model and its movement are rougher. */
+const FULL_DETAIL_RANGE = 50
+/** Closer than this (m) to the player, the feet follow slopes and steps. */
+const FOOT_DETAIL_RANGE = 25
+const FAR_ANIMATION_STEP = 1 / 15
+/** Farther than this (m) a soldier is a few pixels in the haze and isn't drawn. */
+const DRAW_RANGE = 200
+/** Farther than this (m) the rifle is too small to make out. */
+const GUN_DRAW_RANGE = 90
 /** Seconds between checks that a moving enemy is getting somewhere. */
 const STUCK_CHECK_TIME = 1
 
@@ -116,6 +135,9 @@ export class Enemy implements Combatant {
   /** Horizontal velocity the enemy wants, and the smoothed one it has. */
   private readonly wishVelocity = new Vector3()
   private readonly velocity = new Vector3()
+  private onSlope = false
+  /** How far (m) the feet are off the slope they stand on. */
+  private feetGap = 0
   /** Direction the body faces. */
   private yaw = Math.random() * Math.PI * 2
   private previousYaw = this.yaw
@@ -125,6 +147,10 @@ export class Enemy implements Combatant {
   private legYaw = 0
   private move: GroundMove = { state: 'idle', speed: 0, legYaw: 0 }
   private readonly steps = new StepTracker()
+  /** Time since the pose was last updated. Starts at random to spread the work over frames. */
+  private poseAge = Math.random() * FAR_ANIMATION_STEP
+  /** What the model belongs to while it is taken out for being too far away. */
+  private hiddenFrom: Object3D | null = null
 
   aiState: EnemyAiState = 'patrol'
   private deadTimer = 0
@@ -192,6 +218,11 @@ export class Enemy implements Combatant {
   setTerritory(center: Vector3, radius: number) {
     this.territoryCenter.copy(center)
     this.territoryRadius = Math.max(0, radius)
+  }
+
+  /** Turn to `yaw` at once, e.g. the direction set in a map layout. */
+  face(yaw: number) {
+    this.yaw = this.previousYaw = yaw
   }
 
   /** Walk these points in a loop instead of wandering around the territory. */
@@ -276,7 +307,7 @@ export class Enemy implements Combatant {
     this.lookTimer -= dt
     if (this.lookTimer <= 0) {
       this.lookTimer = LOOK_INTERVAL
-      this.seesTarget = this.canSee(ctx.targetPos)
+      this.seesTarget = this.canSee(ctx)
     }
 
     if (!this.seesTarget) {
@@ -295,7 +326,7 @@ export class Enemy implements Combatant {
     if (spotted) ctx.callOut(this, ctx.targetPos)
   }
 
-  private canSee(target: Vector3): boolean {
+  private canSee({ targetPos: target, targetHalfHeight }: EnemyContext): boolean {
     _toTarget.subVectors(target, this.position)
     const distance = Math.hypot(_toTarget.x, _toTarget.z)
     if (distance > VISION_RANGE) return false
@@ -305,7 +336,7 @@ export class Enemy implements Combatant {
     }
     _eye.copy(this.position)
     _eye.y += ENEMY_HALF_HEIGHT
-    return SIGHT_HEIGHTS.some((height) => this.isLineClear(_eye, _point.copy(target).setY(target.y + height)))
+    return [CHEST, HEAD].some((share) => this.isLineClear(_eye, _point.copy(target).setY(target.y + share * targetHalfHeight)))
   }
 
   /** True when nothing stands between `from` and the target's body around `to`. */
@@ -439,7 +470,7 @@ export class Enemy implements Combatant {
       this.turnTo(toTarget, dt, 12)
     }
 
-    const drop = this.position.y + ENEMY_HALF_HEIGHT * 0.6 - (ctx.targetPos.y + SIGHT_HEIGHTS[0])
+    const drop = this.position.y + ENEMY_HALF_HEIGHT * 0.6 - chestHeight(ctx)
     this.easeLook(0, -Math.atan2(drop, Math.max(1, distance)), dt, 10)
     // Don't shoot sideways while still turning.
     if (distance <= ATTACK_RANGE && Math.abs(wrapAngle(toTarget - this.yaw)) < 0.35) this.tryFire(ctx, distance)
@@ -474,8 +505,7 @@ export class Enemy implements Combatant {
     if (this.wishVelocity.lengthSq() === 0) return
     this.wishVelocity.setLength(STRAFE_SPEED)
 
-    const { c, r } = nav.worldToCell(_point.copy(this.position).addScaledVector(this.wishVelocity, 0.6))
-    if (nav.isWalkable(c, r)) return
+    if (nav.canStandAt(_point.copy(this.position).addScaledVector(this.wishVelocity, 0.6))) return
     this.wishVelocity.set(0, 0, 0)
     this.strafeDir *= -1
   }
@@ -562,7 +592,7 @@ export class Enemy implements Combatant {
 
     // The eyes may see over a wall that the gun is still behind.
     const muzzle = this.muzzle.getWorldPosition(_muzzle)
-    if (!this.isLineClear(muzzle, _point.copy(ctx.targetPos).setY(ctx.targetPos.y + SIGHT_HEIGHTS[0]))) return
+    if (!this.isLineClear(muzzle, _point.copy(ctx.targetPos).setY(chestHeight(ctx)))) return
 
     const settle = Math.min(1, this.alertTimer / AIM_SETTLE_TIME)
     const error = lerp(AIM_ERROR_BASE, AIM_ERROR_SETTLED, settle)
@@ -586,7 +616,7 @@ export class Enemy implements Combatant {
 
   // ── Body and animation ────────────────────────────────────────────────────
 
-  update(dt: number) {
+  update(dt: number, playerPos: Vector3) {
     const t = this.body.translation()
     this.previousPosition.copy(this.position)
     this.previousYaw = this.yaw + this.legYaw
@@ -596,18 +626,44 @@ export class Enemy implements Combatant {
 
     if (this.alive) {
       this.velocity.lerp(this.wishVelocity, 1 - Math.exp(-ACCELERATION * dt))
-      const { y } = this.body.linvel()
-      this.body.setLinvel({ x: this.velocity.x, y, z: this.velocity.z }, true)
+      this.body.setLinvel({ x: this.velocity.x, y: this.climbSpeed(), z: this.velocity.z }, true)
     } else {
       this.deadTimer += dt
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
-    this.animate(dt)
+    this.poseAge += dt
+    const distance = distXZ(this.position, playerPos)
+    if (distance > FULL_DETAIL_RANGE && this.poseAge < FAR_ANIMATION_STEP) return
+    this.animate(this.poseAge, distance < FOOT_DETAIL_RANGE)
+    this.poseAge = 0
   }
 
-  private animate(dt: number) {
-    const { animator, spineAim, object } = this.rig
+  /** Upward speed that keeps the body on a slope, instead of hopping down it or sliding off. */
+  private climbSpeed(): number {
+    const { y } = this.body.linvel()
+    // Those who stand still don't need to look for the ground again.
+    const isStill = this.velocity.lengthSq() < 0.0025
+    if (isStill && this.onSlope && this.feetGap < 0.02) return 0
+    if (isStill && !this.onSlope && Math.abs(y) < 0.02) return y
+    const ground = this.physics.raycast(this.position, DOWN, ENEMY_FULL_HALF + SLOPE_REACH, this.body)
+    const onSlope = !!ground && ground.normal.y > SLOPE_NORMAL_Y_MIN && ground.normal.y < SLOPE_NORMAL_Y_MAX
+    if (onSlope !== this.onSlope) {
+      this.onSlope = onSlope
+      this.body.setGravityScale(onSlope ? 0 : 1, true)
+    }
+    if (!onSlope) return y
+    const { normal, toi } = ground
+    // On a slope a round-bottomed body touches the ground beside its middle.
+    const gap = toi - ENEMY_FULL_HALF - ENEMY_RADIUS * (1 / normal.y - 1)
+    this.feetGap = Math.abs(gap)
+    const along = -(this.velocity.x * normal.x + this.velocity.z * normal.z) / normal.y
+    return along - clamp(gap, -0.1, 0.3) * 8
+  }
+
+  private animate(dt: number, fitFeet: boolean) {
+    const { animator, spineAim, legIK, object, feetOffset } = this.rig
     spineAim.restore()
+    legIK.restore()
     if (!this.alive) {
       animator.update(dt)
       return
@@ -628,6 +684,12 @@ export class Enemy implements Combatant {
     this.flinchTimer = Math.max(0, this.flinchTimer - dt)
     const flinch = Math.sin((this.flinchTimer / FLINCH_TIME) * Math.PI) * FLINCH_ANGLE
     object.rotation.y = this.yaw + this.legYaw
+    if (fitFeet) {
+      // `interpolate` places the model for drawing; the feet need its place in this step.
+      const soleY = this.position.y - ENEMY_FULL_HALF
+      object.position.copy(this.position).setY(soleY + feetOffset)
+      legIK.apply({ physics: this.physics, soleY, planted: Math.abs(this.body.linvel().y) < 2 }, dt)
+    }
     spineAim.apply(
       object.rotation.y,
       this.lookPitch + flinch,
@@ -637,7 +699,9 @@ export class Enemy implements Combatant {
 
   /** Place the model between the last two physics steps, so movement is smooth
    *  on displays faster than the physics rate. */
-  interpolate(alpha: number) {
+  interpolate(alpha: number, playerPos: Vector3) {
+    this.setDetail(distXZ(this.position, playerPos))
+    if (this.hiddenFrom) return
     const { object, feetOffset } = this.rig
     const sink = Math.max(0, this.deadTimer - CORPSE_TIME) * 0.4
     object.visible = sink < 0.8
@@ -646,11 +710,29 @@ export class Enemy implements Combatant {
     object.rotation.y = this.previousYaw + wrapAngle(this.yaw + this.legYaw - this.previousYaw) * alpha
   }
 
+  private setDetail(distance: number) {
+    const { object, setCoarse } = this.rig
+    setCoarse(distance > FULL_DETAIL_RANGE)
+    for (const part of this.rig.rightHand.children) {
+      if (part !== this.muzzle) part.visible = distance < GUN_DRAW_RANGE
+    }
+    // Out of the scene, since even invisible models have every bone updated.
+    if (distance > DRAW_RANGE && object.parent) {
+      this.hiddenFrom = object.parent
+      object.removeFromParent()
+    } else if (distance <= DRAW_RANGE && this.hiddenFrom) {
+      this.hiddenFrom.add(object)
+      this.hiddenFrom = null
+    }
+  }
+
   dispose() {
     try { this.physics.world.removeRigidBody(this.body) } catch {}
     this.rig.object.removeFromParent()
   }
 }
+
+const chestHeight = ({ targetPos, targetHalfHeight }: EnemyContext) => targetPos.y + CHEST * targetHalfHeight
 
 /** A random walkable point within `radius` of `center`. */
 function pointNear(nav: NavGrid, center: Vector3, radius: number): Vector3 | null {

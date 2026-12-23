@@ -1,89 +1,62 @@
-# Map Studio — Visual 3D Level Editor
+# Map Studio
 
-A standalone 3D level editor for placing spawns, enemies, waypoints, and Kenney props on your game maps. Built as a proper TypeScript project that builds alongside the main game via Vite's multi-page mode.
+The level editor of the game. Run `npm run studio`, or open **http://localhost:5173/studio** while `npm run dev` is running.
 
-## File structure
-```
-studio/
-  index.html              ← HTML shell (loads /src/studio/index.ts)
-src/studio/
-  index.ts                ← Entry — wires everything
-  state.ts                ← Global state object
-  types.ts                ← Entity class, types
-  scene.ts                ← Three.js init, lights, grid
-  entities.ts             ← createEntity, properties panel
-  selection.ts            ← Single/multi-select, selection box
-  tools.ts                ← Active tool + ghost preview
-  palette.ts              ← Kenney catalog → palette DOM
-  undo.ts                 ← Undo/redo
-  waypoints.ts            ← Patrol route lines
-  importexport.ts         ← Export/import layout JSON
-  ui.ts                   ← Status bar
-  styles.ts               ← CSS injection
-```
+## Using it
 
-## How to Use
+1. Pick a map in the toolbar, or press **New map** to start an empty one or a copy. Your last map opens by itself.
+2. Pick something in the **Place** panel and click the map. `Esc` stops placing.
+3. Press **Play** to try the map, and **Save** to write it into the project.
 
-### 1. Start the game
-```bash
-npm run dev
-```
+Every change is kept as a draft in the browser. **Discard** goes back to the saved version. **Save** needs the dev server; use **Export** in a built version.
 
-### 2. Open the editor
-Open **http://localhost:5173/studio/** in Chrome.
-
-### 3. Load a map
-1. Select a map from the dropdown (e.g. "Ghost City", "Team Deathmatch 1")
-2. Click **Load** — the 3D environment appears in the viewport
-
-### 4. Place entities
-1. Click a tool in the **Palette** (left panel)
-2. A **blue ghost** follows your mouse — shows exactly where the entity will land
-3. Click on the map to place it
-
-### 5. Move, scale, rotate
-- **Drag** an entity to move it
-- **Click** to select → **Properties panel** (right) shows X, Z, Rotation, Scale, HP
-- **Shift+click** for multi-select
-- **Drag on empty space** to draw a **selection box**
-
-### 6. Keyboard shortcuts
-| Key | Action |
+| Tool | What it does |
 |---|---|
-| `1` | Player Spawn tool |
-| `2` | Enemy Spawn tool |
-| `3` | Waypoint tool |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Y` | Redo |
-| `Ctrl+D` | Duplicate selected |
-| `Del` / `Backspace` | Delete selected |
-| `Shift+click` | Multi-select |
-| `Esc` | Deselect + clear tool |
+| Waypoint | Each click adds a point to a route. Then choose the route in an enemy's **Patrol** setting. |
+| Scatter | With a prop picked, places many at once in a circle, with random turns and sizes. |
+| Repeat | Copies the selection in a row, e.g. for fences and walls. |
+| Align, Space evenly | Line up several selected things. |
+| Drop to floor | Puts things on the surface below them. |
+| Measure | Click two points to see the distance. |
+| Check | Lists mistakes, such as spawns inside walls or patrols without a route. Click one to go to it. |
 
-### 7. Export
-Click **Export JSON** → copy the JSON → save as:
+| Input | Action |
+|---|---|
+| Drag something | Move it along the floor |
+| Drag empty ground | Select with a box |
+| `Shift`+click | Add to the selection |
+| Middle button / right button / wheel | Turn / move / zoom the view |
+| `W` `E` `R` | Move, turn, scale |
+| `1` `2` `3` | Player spawn, enemy spawn, waypoint |
+| `F` `T` `M` | Focus, view from above, measure |
+| `Ctrl+Z` `Ctrl+Y` | Undo, redo |
+| `Ctrl+D` `Ctrl+A` `Ctrl+S` | Duplicate, select all, save |
+| `Del` | Delete |
+
+## Building maps with an AI
+
+An AI that can run commands, such as Claude Code, uses the same maps without a mouse. Ask it for a map and it finds its way from `AGENTS.md`:
+
 ```
-public/assets/maps/<mapId>.layout.json
+npm run map -- guide                         how to write steps, and all props with their sizes
+npm run map -- new "Dust Town" --ground sand
+npm run map -- build dust-town steps.json    add things; shows the map as text and lists mistakes
+npm run map -- picture dust-town town.png    needs `npm run dev`
+npm run map -- undo dust-town                go back to before the last build
 ```
 
-### 8. Play
-Refresh **http://localhost:5173/** — enemies, player spawn, and patrol routes load from the layout file.
+An open Studio shows each build at once, unless you have an unsaved draft of that map.
 
-## How it builds
+With a chat AI, press **AI** in the toolbar: copy the instructions into the chat, and paste its answer back.
 
-Vite is configured for multi-page builds (`vite.config.ts`):
+A step says what to do in metres, for example `{"do": "line", "prop": "wall", "from": [-20, 0], "to": [20, 0]}`. The steps only change the layout file, so you can edit the result by hand and let the AI continue from there.
 
-```typescript
-rollupOptions: {
-  input: {
-    main: 'index.html',
-    studio: 'studio/index.html',
-  },
-  ...
-}
-```
+## Code
 
-Running `npm run build` produces:
-- `dist/index.html` (the game)
-- `dist/studio/index.html` (the editor)
-- Shared chunks for Three.js, Rapier, etc.
+`src/studio/index.ts` wires everything together. `state.ts` holds what is being edited, `actions.ts` everything the user can do to it, and `history.ts` undo and redo. Call `commit()` after an edit; the panels and overlays then redraw themselves.
+
+`scripts/studio-plugin.ts` serves the page at `/studio` and writes saved layouts. `src/maps/mapScenes.ts` describes each map for both the game and the Studio. `src/maps/build/` turns steps into layouts and finds mistakes, for both the Studio and `scripts/map.ts`.
+
+New props go in `src/studio/catalog.ts`; the palette and the AI guide both read it.
+
+**New map** adds an entry to `src/maps/customMaps.json` and a layout file in `public/assets/maps/`. To remove such a map, delete both. An optional menu picture goes in `public/assets/maps/previews/<id>.webp`.

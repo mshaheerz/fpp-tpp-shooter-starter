@@ -7,7 +7,6 @@ import { BulletInstancedParticleSystem } from '../particle/BulletInstancedPartic
 
 export interface Particles {
   muzzleFx: GLSLParticleSystem
-  smokeFx: GLSLParticleSystem
   impactFx: ImpactParticle
   decals: DecalSystem
   shells: BulletInstancedParticleSystem
@@ -23,8 +22,6 @@ export interface Particles {
 export function createParticles(scene: Scene): Particles {
   const muzzleFx = new GLSLParticleSystem(new Color(0xffe07a), 0)
   scene.add(muzzleFx.points)
-  const smokeFx = new GLSLParticleSystem(new Color(0x9da4ad), -0.6)
-  scene.add(smokeFx.points)
   const impactFx = new ImpactParticle()
   scene.add(impactFx.system.points)
   const decals = new DecalSystem()
@@ -34,13 +31,11 @@ export function createParticles(scene: Scene): Particles {
 
   return {
     muzzleFx,
-    smokeFx,
     impactFx,
     decals,
     shells,
     update(dt: number) {
       muzzleFx.update(dt)
-      smokeFx.update(dt)
       impactFx.update(dt)
       decals.update(dt)
       shells.update(dt)

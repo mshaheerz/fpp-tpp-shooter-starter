@@ -129,15 +129,17 @@ export class TdmMatch {
   private pickBotSpawn(nav: NavGrid, playerPos: Vector3, existingSpawns: Vector3[]): Vector3 {
     const physics = this.deps.physics
     const MIN_PLAYER_DIST = 12
+    // On a large map nobody would find each other from farther away.
+    const MAX_PLAYER_DIST = 90
     const MIN_SPAWN_DIST = 3
-    const MAX_ATTEMPTS = 300
+    const MAX_ATTEMPTS = 600
 
     for (let tries = 0; tries < MAX_ATTEMPTS; tries++) {
       const p = nav.randomWalkable()
       if (!p) continue
-      p.y = 0
-      // Must be far enough from the player
-      if (p.distanceTo(playerPos) < MIN_PLAYER_DIST) continue
+      // Must be a fair distance from the player
+      const distance = p.distanceTo(playerPos)
+      if (distance < MIN_PLAYER_DIST || distance > MAX_PLAYER_DIST) continue
       // Must not overlap existing spawns
       let tooClose = false
       for (const s of existingSpawns) {
@@ -145,7 +147,6 @@ export class TdmMatch {
       }
       if (tooClose) continue
       // Must be on safe ground
-      p.y = 1
       if (isSpawnSafe(physics, p)) {
         dlog(`[TDM] bot spawn: tries=${tries}, dist=${p.distanceTo(playerPos).toFixed(1)}m`)
         return p
@@ -157,9 +158,8 @@ export class TdmMatch {
       const r = 14 + Math.random() * 6
       const x = playerPos.x + Math.cos(angle) * r
       const z = playerPos.z + Math.sin(angle) * r
-      const p = nav.nearestWalkable(new Vector3(x, 0, z), 10)
+      const p = nav.nearestWalkable(new Vector3(x, playerPos.y, z), 10)
       if (p) {
-        p.y = 1
         if (isSpawnSafe(physics, p)) return p
       }
     }

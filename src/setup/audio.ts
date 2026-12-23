@@ -1,7 +1,9 @@
 import type { Vector3 } from 'three'
 import type AudioManager from '../audio/AudioManager'
 import { StepTracker, stepVolume } from '../audio/StepTracker'
+import { stepSound } from '../audio/surfaces'
 import type { Player } from '../Player'
+import type { Scene } from '../Scene'
 import type { TdmState } from '../modes/TdmMatch'
 
 /** Health at which the heartbeat starts. */
@@ -12,7 +14,7 @@ const QUIET_LANDING_SPEED = 2
 const LOUD_LANDING_SPEED = 9
 
 /** Sounds that follow from what the player is doing. Call `update` every frame. */
-export function createPlayerSounds(audio: AudioManager, player: Player) {
+export function createPlayerSounds(audio: AudioManager, player: Player, scene: Scene) {
   const steps = new StepTracker()
   let wasGrounded = true
   let wasJumping = false
@@ -27,12 +29,14 @@ export function createPlayerSounds(audio: AudioManager, player: Player) {
     const speed = Math.hypot(player.velocity.x, player.velocity.z)
     const walking = player.grounded && player.mode === 'normal'
     if (steps.update(speed, walking, dt)) {
-      audio.play('footstep', { volume: stepVolume(speed) * (player.crouching ? 0.35 : 0.8) })
+      audio.play(stepSound(scene.surfaceBelow(player.position)), { volume: stepVolume(speed) * (player.crouching ? 0.35 : 0.8) })
     }
 
     if (player.jumping && !wasJumping) audio.play('rustle')
     if (player.grounded && !wasGrounded && fallSpeed > QUIET_LANDING_SPEED) {
-      audio.play('landing', { volume: Math.min(1, fallSpeed / LOUD_LANDING_SPEED) })
+      const volume = Math.min(1, fallSpeed / LOUD_LANDING_SPEED)
+      audio.play('landing', { volume })
+      audio.play(stepSound(scene.surfaceBelow(player.position)), { volume })
     }
     // Grabbing a ledge and pulling up onto it.
     if (player.mode !== previousMode && player.mode !== 'normal') audio.play('rustle', { volume: 1.5 })

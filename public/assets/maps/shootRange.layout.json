@@ -24,6 +24,20 @@
       "y": 0.5,
       "z": -1.5,
       "rotY": 0
+    },
+    {
+      "x": 24,
+      "y": 2.6,
+      "z": -12.8,
+      "rotY": 0.097,
+      "territoryRadius": 9
+    },
+    {
+      "x": -17.9,
+      "y": 2.6,
+      "z": -1,
+      "rotY": 1.085,
+      "territoryRadius": 9
     }
   ],
   "waypoints": [
@@ -757,7 +771,7 @@
       "y": 0,
       "z": -14,
       "rotY": 0,
-      "scale": 2.4
+      "scale": 2.6
     },
     {
       "asset": "prototype/Models/GLB format/target-b-square.glb",
@@ -775,7 +789,7 @@
       "y": 0,
       "z": -9,
       "rotY": 0,
-      "scale": 2.4
+      "scale": 2.6
     },
     {
       "asset": "prototype/Models/GLB format/target-a-round.glb",
@@ -793,7 +807,7 @@
       "y": 0,
       "z": 9,
       "rotY": 0,
-      "scale": 2.4
+      "scale": 2.6
     },
     {
       "asset": "prototype/Models/GLB format/target-a-round.glb",
@@ -811,7 +825,7 @@
       "y": 0,
       "z": 14,
       "rotY": 0,
-      "scale": 2.4
+      "scale": 2.6
     },
     {
       "asset": "prototype/Models/GLB format/target-b-square.glb",
@@ -845,21 +859,21 @@
     },
     {
       "asset": "prototype/Models/GLB format/crate-color.glb",
-      "x": 7,
+      "x": 6.914,
       "y": 0,
-      "z": 7,
+      "z": 6.973,
       "rotY": 0.2,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
     {
       "asset": "prototype/Models/GLB format/crate-color.glb",
-      "x": 8.3,
+      "x": 8.386,
       "y": 0,
-      "z": 7.4,
+      "z": 7.427,
       "rotY": -0.3,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
@@ -869,7 +883,7 @@
       "y": 0,
       "z": 8,
       "rotY": 0.6,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
@@ -879,7 +893,7 @@
       "y": 0,
       "z": -8,
       "rotY": 0.1,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
@@ -889,7 +903,7 @@
       "y": 0,
       "z": -7,
       "rotY": -0.4,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
@@ -899,7 +913,7 @@
       "y": 0,
       "z": 14,
       "rotY": 0.3,
-      "scale": 2,
+      "scale": 2.6,
       "reactive": "crate",
       "hp": 70
     },
@@ -909,7 +923,7 @@
       "y": 0,
       "z": 6,
       "rotY": 0.3,
-      "scale": 2,
+      "scale": 3.1,
       "reactive": "barrel",
       "hp": 120
     },
@@ -919,7 +933,7 @@
       "y": 0,
       "z": -12,
       "rotY": -0.2,
-      "scale": 2,
+      "scale": 3.1,
       "reactive": "barrel",
       "hp": 120
     },
@@ -929,7 +943,7 @@
       "y": 0,
       "z": 9,
       "rotY": 1.2,
-      "scale": 2,
+      "scale": 3.1,
       "reactive": "barrel",
       "hp": 120
     },
@@ -956,6 +970,142 @@
       "z": 13,
       "rotY": 0,
       "scale": 7
+    },
+    {
+      "asset": "structures/Models/GLB format/hill-small.glb",
+      "x": -22,
+      "y": 0,
+      "z": -12,
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -22,
+      "y": 1.92,
+      "z": -12,
+      "rotY": 1.571,
+      "scale": 2.6
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": 24,
+      "y": 0,
+      "z": -13,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-wood.glb",
+      "x": 24,
+      "y": 0,
+      "z": -8.4,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": 24,
+      "y": 2.6,
+      "z": -14.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": -9.1,
+      "y": 0,
+      "z": 1,
+      "rotY": 4.712,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-blue.glb",
+      "x": -17.9,
+      "y": 0,
+      "z": 1,
+      "rotY": 4.712,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/bridge-wood.glb",
+      "x": -13.5,
+      "y": 2.6,
+      "z": 1,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -17.9,
+      "y": 0,
+      "z": 5.965,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-wood.glb",
+      "x": -9.1,
+      "y": 0,
+      "z": -4.6,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -9.1,
+      "y": 2.6,
+      "z": 3.2,
+      "rotY": 3.142,
+      "scale": 5.2
+    },
+    {
+      "asset": "structures/Models/GLB format/container-blue.glb",
+      "x": 19.3,
+      "y": 0,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": 21.7,
+      "y": 0,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": 19.3,
+      "y": 2.6,
+      "z": 14,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": 21.7,
+      "y": 0,
+      "z": 18.965,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": 21.9,
+      "y": 2.6,
+      "z": 11.8,
+      "rotY": 1.571,
+      "scale": 5.2
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-concrete.glb",
+      "x": -9,
+      "y": 0,
+      "z": -17,
+      "rotY": 0,
+      "scale": 1
     }
   ]
 }

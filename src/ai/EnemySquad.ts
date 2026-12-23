@@ -35,6 +35,7 @@ export class EnemySquad {
           nav,
           target: player,
           targetPos: player.position,
+          targetHalfHeight: player.capsuleBottomOffset,
           targetSpeed: Math.hypot(player.velocity.x, player.velocity.z),
           dealDamage: (amount) => damage.applyDamage(player, amount, enemy.team, enemy),
           events,
@@ -45,7 +46,7 @@ export class EnemySquad {
       } else {
         enemy.standDown(dt)
       }
-      enemy.update(dt)
+      enemy.update(dt, player.position)
     }
   }
 
@@ -55,7 +56,7 @@ export class EnemySquad {
   }
 
   interpolate(alpha: number) {
-    for (const enemy of this.members) enemy.interpolate(alpha)
+    for (const enemy of this.members) enemy.interpolate(alpha, this.deps.player.position)
   }
 
   clear() {

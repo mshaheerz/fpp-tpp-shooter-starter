@@ -8,6 +8,7 @@ import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
 import type { WeaponId } from './weapon/WeaponData'
+import { MeleeAttack } from './weapon/MeleeAttack'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
@@ -29,8 +30,10 @@ import { dlog, isDebug } from './debug/log'
 import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
+import { playAreaOf } from './maps/mapScenes'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
+import { createExplosions } from './setup/explosions'
 import { createWeaponHitHandlers } from './setup/weaponHitHandlers'
 import { createEnemyEvents } from './setup/enemyCombat'
 import { createMatchController } from './setup/matchController'
@@ -124,7 +127,7 @@ async function main() {
 
   if (isDebug()) new PlayerDebugger(player)
 
-  const character = new ThirdPersonCharacter()
+  const character = new ThirdPersonCharacter(physics)
   scene.add(character.object)
   const enemyPool = new CharacterPool()
   let activePlayerCharacterId: string | null = null
@@ -183,9 +186,9 @@ async function main() {
     // Rapier's queries only see newly added colliders after a step, and enemy
     // spawning relies on them to check that a spot is free.
     physics.step(0)
-    nav = new NavGrid(physics, { halfExtent: 60, cell: 0.9 })
-    const { x = 0, z = 0 } = layout?.playerSpawn ?? {}
-    nav.keepReachableFrom(new Vector3(x, 0, z))
+    nav = new NavGrid(physics, { halfExtent: playAreaOf(currentMapId), cell: 0.9 })
+    const { x = 0, y = 0, z = 0 } = layout?.playerSpawn ?? {}
+    nav.keepReachableFrom(new Vector3(x, y + 1, z))
 
     if (navDebug) scene.remove(navDebug)
     navDebug = params.has('nav') ? nav.buildDebugObject() : null
@@ -215,13 +218,17 @@ async function main() {
 
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
-  const { muzzleFx, smokeFx, impactFx, decals, shells } = particles
+  const { muzzleFx, impactFx, decals, shells } = particles
+  const explosions = createExplosions({ scene, physics, damage, player, cam, audio })
 
   const weaponHitHandlers = createWeaponHitHandlers({
-    damage, player, scene, smokeSprites, flashSprites, smokeFx, impactFx, audio,
+    damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
+    onBarrelDestroyed: (center) => explosions.trigger(center),
     onGunshot: () => getSquad().hearGunshot(player.position),
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle)
+
+  const melee = new MeleeAttack(physics, (handle) => damage.isCombatant(handle), weaponHitHandlers.onHit)
 
   let currentWeaponId: WeaponId = 'ak47'
   function updateStance() {
@@ -243,7 +250,7 @@ async function main() {
   await equip('ak47')
   applyMode()
 
-  const logic = new WeaponLogicSystem(input, cam, shooter, character, player.body, equip)
+  const logic = new WeaponLogicSystem(input, cam, shooter, melee, character, player.body, equip)
   logic.onSound = (name) => audio.play(name)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
 
@@ -255,7 +262,7 @@ async function main() {
   let sessionConfig: TdmConfig | null = null
 
   const enemyEvents = createEnemyEvents({
-    audio, muzzleFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
+    audio, scene, muzzleFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
   })
   const getPlayerSpawn = () => findPlayerSpawn(nav, layout)
   const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents })
@@ -276,13 +283,13 @@ async function main() {
       audio.play(killed ? 'kill' : 'hitMarker')
       if (killed) kills++
     }
-    if (killed) hud.addKill(source?.name ?? 'The map', target.name, target !== player)
+    if (killed) hud.addKill(source?.name ?? 'Explosion', target.name, target !== player)
   }
   player.onDamaged = (_amount, source) => {
     audio.play('bodyHit')
     if (!source) {
       hud.flashDamage()
-      deathCause = ''
+      deathCause = 'Caught in an explosion'
       return
     }
     const { x, z } = source.getPosition(_eyeTmp).sub(player.position)
@@ -320,6 +327,7 @@ async function main() {
   function endSession() {
     endMatch()
     roam.squad.clear()
+    explosions.clear()
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -361,7 +369,7 @@ async function main() {
 
   // ── Frame loop ────────────────────────────────────────────────────────────
 
-  const playerSounds = createPlayerSounds(audio, player)
+  const playerSounds = createPlayerSounds(audio, player, scene)
   const updateCountdownSound = createCountdownSound(audio)
   let last = performance.now()
   let prevGrounded = player.grounded
@@ -382,7 +390,7 @@ async function main() {
     while (acc >= FIXED_DT) {
       const match = getMatch()
       if (player.alive) player.update(FIXED_DT, input, cam)
-      else player.updateDead()
+      else player.updateDead(FIXED_DT)
       if (player.position.y < FALL_OUT_Y) player.placeAt(getPlayerSpawn())
       // Enemies wait until the player has clicked into the game.
       if (input.engaged) {
@@ -412,8 +420,9 @@ async function main() {
   }
 
   function updateAnimationAndFx(dt: number) {
-    scene.update(player.renderPosition)
+    scene.update(player.renderPosition, dt)
     particles.update(dt)
+    explosions.update(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
     if (!player.alive) {
@@ -456,7 +465,7 @@ async function main() {
     const inMenu = mapMenu.isOpen()
     const paused = pauseMenu.isOpen()
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
-    audio.setWind(inMenu || paused ? 0.4 : 1)
+    audio.setAmbience(inMenu ? {} : scene.surroundings.mixAt(player.position), paused ? 0.4 : 1)
     if (inMenu || paused) {
       // Drop key presses meant for the menu.
       input.endStep()

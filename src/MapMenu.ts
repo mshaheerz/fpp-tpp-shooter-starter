@@ -155,6 +155,8 @@ export class MapMenu {
       const picture = el('img')
       picture.src = mapPicture(map.id)
       picture.alt = ''
+      // Maps made in the Studio have no picture.
+      picture.addEventListener('error', () => picture.remove())
       const tile = el('button', 'map-tile', picture, el('span', '', map.name))
       tile.type = 'button'
       tile.dataset.nav = ''

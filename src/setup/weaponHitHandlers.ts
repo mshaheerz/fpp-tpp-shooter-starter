@@ -4,15 +4,14 @@ import type { Scene } from '../Scene'
 import type { Player } from '../Player'
 import type { DamageSystem } from '../ai/DamageSystem'
 import type AudioManager from '../audio/AudioManager'
+import { bulletHitSound } from '../audio/surfaces'
 import type { WeaponStats } from '../weapon/WeaponData'
-import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
 import type { ImpactParticle } from '../particle/ImpactParticle'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
 import { spawnMuzzleFlash } from './muzzleFx'
 
 const _hitPoint = new Vector3()
 const _hitNormal = new Vector3()
-const _up = new Vector3(0, 1, 0)
 
 /** Milliseconds until a spent shell reaches the ground. */
 const SHELL_FALL_TIME = 480
@@ -23,9 +22,10 @@ export interface WeaponHitHandlerDeps {
   scene: Scene
   smokeSprites: SpriteFxSystem | null
   flashSprites: SpriteFxSystem | null
-  smokeFx: GLSLParticleSystem
   impactFx: ImpactParticle
   audio: AudioManager
+  /** Fired when a shot destroys a barrel. */
+  onBarrelDestroyed: (center: Vector3) => void
   /** Fired when the player's gun goes off, so enemies can hear it. */
   onGunshot: () => void
 }
@@ -61,21 +61,6 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
     })
   }
 
-  const spawnBarrelSmoke = (point: Vector3) => {
-    deps.smokeSprites?.spawn(point, {
-      count: 16,
-      life: [0.7, 1.4],
-      speed: [0.25, 0.95],
-      size: [0.45, 0.9],
-      grow: 2.6,
-      spread: 0.9,
-      dir: _up,
-      opacity: 0.62,
-      gravity: -0.2,
-      drag: 1.0,
-    })
-  }
-
   return {
     onHit(hit: HitInfo, stats: WeaponStats, shotDir: Vector3) {
       _hitPoint.set(hit.point.x, hit.point.y, hit.point.z)
@@ -86,7 +71,7 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
         deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
         return
       }
-      deps.audio.play('wallHit', { position: _hitPoint, volume: 1.5 })
+      deps.audio.play(bulletHitSound(deps.scene.surfaceOf(hit.colliderHandle)), { position: _hitPoint, volume: 1.5 })
 
       deps.scene.applyBulletImpulse(hit.colliderHandle, _hitPoint, shotDir, stats.damage)
       const reaction = deps.scene.applyBulletHit(hit.colliderHandle, stats.damage)
@@ -97,15 +82,11 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
         deps.impactFx.spawn(_hitPoint, _hitNormal, 4)
       }
 
-      if (reaction.destroyed && reaction.kind === 'barrel') {
-        deps.smokeFx.spawn(_hitPoint, 24, 1.1, 1.4, 18, _up)
-        if (!deps.smokeSprites) deps.impactFx.spawn(_hitPoint, _up, 22)
-        spawnBarrelSmoke(_hitPoint)
-      }
+      if (reaction.kind === 'barrel' && reaction.center) deps.onBarrelDestroyed(reaction.center)
     },
 
     onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats) {
-      if (stats && stats.id !== 'knife') deps.audio.play(stats.id, { echo: 0.35 })
+      if (stats && stats.id !== 'knife') deps.audio.play(stats.id)
       setTimeout(() => deps.audio.play('shell'), SHELL_FALL_TIME)
       deps.onGunshot()
 

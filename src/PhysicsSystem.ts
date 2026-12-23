@@ -89,7 +89,12 @@ export class PhysicsSystem {
       indices = new Uint32Array(posAttr.count)
       for (let i = 0; i < posAttr.count; i++) indices[i] = i
     }
-    const desc = RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(0.4).setRestitution(0)
+    return this.createTrimesh(verts, indices)
+  }
+
+  /** Static map collider from triangles in world coordinates. */
+  createTrimesh(vertices: Float32Array, indices: Uint32Array): RAPIER.Collider {
+    const desc = RAPIER.ColliderDesc.trimesh(vertices, indices).setFriction(0.4).setRestitution(0)
     return this.world.createCollider(desc)
   }
 
@@ -102,6 +107,7 @@ export class PhysicsSystem {
     dir: { x: number; y: number; z: number },
     maxToi = 200,
     excludeBody?: RAPIER.RigidBody,
+    accepts?: (collider: RAPIER.Collider) => boolean,
   ): HitInfo | null {
     const ray = new RAPIER.Ray(origin, dir)
     const hit = this.world.castRayAndGetNormal(
@@ -112,6 +118,7 @@ export class PhysicsSystem {
       undefined,
       undefined,
       excludeBody,
+      accepts,
     )
     if (!hit) return null
     const p = ray.pointAt(hit.timeOfImpact)
@@ -121,6 +128,15 @@ export class PhysicsSystem {
       toi: hit.timeOfImpact,
       colliderHandle: hit.collider.handle,
     }
+  }
+
+  /** Like `raycast`, but passes through characters, which are the only capsules. */
+  raycastMap(
+    origin: { x: number; y: number; z: number },
+    dir: { x: number; y: number; z: number },
+    maxToi: number,
+  ): HitInfo | null {
+    return this.raycast(origin, dir, maxToi, undefined, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
   }
 
   /**
@@ -151,6 +167,39 @@ export class PhysicsSystem {
     return hit ? hit.time_of_impact : maxToi
   }
 
+  /** Move a sphere along `dir` and return the first collider it touches that `accepts` allows. */
+  sweepSphere(
+    origin: { x: number; y: number; z: number },
+    dir: { x: number; y: number; z: number },
+    radius: number,
+    maxToi: number,
+    excludeBody: RAPIER.RigidBody,
+    accepts: (colliderHandle: number) => boolean,
+  ): HitInfo | null {
+    const hit = this.world.castShape(
+      origin,
+      { x: 0, y: 0, z: 0, w: 1 },
+      dir,
+      new RAPIER.Ball(radius),
+      0, // targetDist
+      maxToi,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody,
+      (collider) => accepts(collider.handle),
+    )
+    if (!hit) return null
+    const { x, y, z } = hit.witness1
+    return {
+      point: { x, y, z },
+      normal: { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z },
+      toi: hit.time_of_impact,
+      colliderHandle: hit.collider.handle,
+    }
+  }
+
   /**
    * True if any collider overlaps an axis-aligned box centered at `center` with
    * the given half-extents. Used by the nav grid to mark cells blocked by static
@@ -172,6 +221,38 @@ export class PhysicsSystem {
       exclude,
     )
     return hit !== null
+  }
+
+  /**
+   * Move an upright capsule along `dir` (length 1) until it touches something.
+   * The normal points from what it touched to the capsule.
+   */
+  sweepCapsule(
+    origin: { x: number; y: number; z: number },
+    dir: { x: number; y: number; z: number },
+    halfHeight: number,
+    radius: number,
+    maxToi: number,
+    excludeBody?: RAPIER.RigidBody,
+  ): { toi: number; normal: { x: number; y: number; z: number } } | null {
+    const hit = this.world.castShape(
+      origin,
+      { x: 0, y: 0, z: 0, w: 1 },
+      dir,
+      new RAPIER.Capsule(halfHeight, radius),
+      0, // targetDist
+      maxToi,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody,
+    )
+    if (!hit) return null
+    // The capsule is upright, so its own normal is already in world directions.
+    const { x, y, z } = hit.normal2
+    const sign = x * dir.x + y * dir.y + z * dir.z > 0 ? -1 : 1
+    return { toi: hit.time_of_impact, normal: { x: x * sign, y: y * sign, z: z * sign } }
   }
 
   /** True if an upright capsule at `center` touches any map surface. */

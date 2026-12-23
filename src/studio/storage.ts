@@ -1,20 +1,28 @@
 /**
- * IndexedDB persistence for Map Studio.
- * Stores the current layout JSON per mapId so work is never lost,
- * and so the game can load layouts produced by the studio.
+ * Unsaved Map Studio work, kept in the browser (IndexedDB) per map. The game
+ * reads it too when the Studio launches it.
  */
 
 const DB_NAME = 'map-studio'
 const DB_VERSION = 1
 const STORE_NAME = 'layouts'
 
+/** Drafts without this were made when the Studio showed GLB maps at the wrong size. */
+const DRAFT_FORMAT = 2
+
+interface DraftRecord {
+  mapId: string
+  json: string
+  updatedAt: number
+  format?: number
+}
+
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION)
     req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'mapId' })
+      if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+        req.result.createObjectStore(STORE_NAME, { keyPath: 'mapId' })
       }
     }
     req.onsuccess = () => resolve(req.result)
@@ -22,63 +30,41 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-/** Save a layout JSON string for a mapId. */
-export async function saveLayoutToIndexedDB(mapId: string, json: string): Promise<void> {
+async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDB()
   try {
-    const db = await openDB()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      tx.objectStore(STORE_NAME).put({ mapId, json, updatedAt: Date.now() })
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, mode)
+      const request = run(tx.objectStore(STORE_NAME))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onerror = tx.onabort = () => reject(tx.error)
     })
-  } catch (e) {
-    console.warn('[storage] IndexedDB save failed:', e)
+  } finally {
+    db.close()
   }
 }
 
-/** Load a layout JSON string for a mapId from IndexedDB. */
+/** Save a draft. Rejects if the browser can't store it. */
+export async function saveLayoutToIndexedDB(mapId: string, json: string): Promise<void> {
+  const record: DraftRecord = { mapId, json, updatedAt: Date.now(), format: DRAFT_FORMAT }
+  await withStore('readwrite', (store) => store.put(record))
+}
+
+/** Load a map's draft, or null if there is none. */
 export async function loadLayoutFromIndexedDB(mapId: string): Promise<string | null> {
+  return (await loadDraft(mapId))?.json ?? null
+}
+
+export async function loadDraft(mapId: string): Promise<{ json: string; isOldFormat: boolean } | null> {
   try {
-    const db = await openDB()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly')
-      const req = tx.objectStore(STORE_NAME).get(mapId)
-      req.onsuccess = () => resolve(req.result?.json ?? null)
-      req.onerror = () => reject(req.error)
-    })
-  } catch (e) {
-    console.warn('[storage] IndexedDB load failed:', e)
+    const record = await withStore<DraftRecord | undefined>('readonly', (store) => store.get(mapId))
+    return record ? { json: record.json, isOldFormat: record.format !== DRAFT_FORMAT } : null
+  } catch (error) {
+    console.warn('[storage] could not read the draft of', mapId, error)
     return null
   }
 }
 
-/** Delete a stored layout for a mapId. */
 export async function deleteLayoutFromIndexedDB(mapId: string): Promise<void> {
-  try {
-    const db = await openDB()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      tx.objectStore(STORE_NAME).delete(mapId)
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-  } catch (e) {
-    console.warn('[storage] IndexedDB delete failed:', e)
-  }
-}
-
-/** List all stored mapIds with their update timestamps. */
-export async function listStoredLayouts(): Promise<Array<{ mapId: string; updatedAt: number }>> {
-  try {
-    const db = await openDB()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly')
-      const req = tx.objectStore(STORE_NAME).getAll()
-      req.onsuccess = () => resolve(req.result.map((r: any) => ({ mapId: r.mapId, updatedAt: r.updatedAt })))
-      req.onerror = () => reject(req.error)
-    })
-  } catch {
-    return []
-  }
+  await withStore('readwrite', (store) => store.delete(mapId))
 }

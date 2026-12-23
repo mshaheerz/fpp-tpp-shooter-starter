@@ -5,8 +5,10 @@ import type { NavGrid } from '../ai/NavGrid'
 import { spawnRegisteredEnemy, type EnemyLifecycleDeps } from '../setup/enemyLifecycle'
 import type { MapLayout } from './layoutTypes'
 
-/** Height enemies are dropped from, so their capsule settles on the ground. */
+/** Middle of an enemy above its feet, with some room to settle on the ground. */
 const ENEMY_SPAWN_HEIGHT = 1.2
+/** Layouts give the height of the feet, the navigation grid that of the body's middle. */
+const FEET_TO_BODY = 1
 
 /** Spawn the enemies placed in a layout, moved off any geometry they overlap. */
 export function spawnEnemiesFromLayout(
@@ -14,14 +16,15 @@ export function spawnEnemiesFromLayout(
   layout: MapLayout,
 ): Enemy[] {
   return (layout.enemies ?? []).map((def) => {
-    const spawn = new Vector3(def.x, def.y ?? 0, def.z)
+    const spawn = new Vector3(def.x, (def.y ?? 0) + FEET_TO_BODY, def.z)
     deps.nav.nearestWalkable(spawn, 10, spawn)
-    spawn.y = ENEMY_SPAWN_HEIGHT
+    spawn.y += ENEMY_SPAWN_HEIGHT - FEET_TO_BODY
     const enemy = spawnRegisteredEnemy(deps, spawn, def.territoryRadius)
+    if (def.rotY !== undefined) enemy.face(def.rotY)
     if (def.hp) enemy.hp = enemy.maxHp = def.hp
 
     const route = layout.waypoints?.find((r) => r.id === def.patrolId)
-    if (route) enemy.setPatrolRoute(route.points.map(({ x, y, z }) => new Vector3(x, y ?? 0, z)))
+    if (route) enemy.setPatrolRoute(route.points.map(({ x, y, z }) => new Vector3(x, (y ?? 0) + FEET_TO_BODY, z)))
     return enemy
   })
 }
