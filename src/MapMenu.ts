@@ -59,6 +59,9 @@ export class MapMenu {
   private rounds = 2
 
   readonly lobby: OnlineLobby
+  /** The menu shows this map: it was selected, or picked for the room. */
+  onShowMap?: (id: string) => void
+  shownMap = ''
 
   constructor(audio: AudioManager, connection: RoomClient) {
     this.root = document.getElementById('map-menu')!
@@ -278,6 +281,8 @@ export class MapMenu {
   }
 
   private showBackdrop(mapId: string) {
+    this.shownMap = mapId
+    this.onShowMap?.(mapId)
     this.backdrop.style.backgroundImage = `url("${mapPicture(mapId)}")`
   }
 

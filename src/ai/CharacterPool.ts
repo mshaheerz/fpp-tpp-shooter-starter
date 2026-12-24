@@ -47,7 +47,9 @@ export class CharacterPool {
   async init(definition: CharacterDefinition) {
     if (this.ready && this.characterId === definition.id) return
     try {
-      this.assets = await loadCharacterAssets(definition)
+      const assets = await loadCharacterAssets(definition)
+      // A copy, because the player's soldier may come from the same assets.
+      this.assets = { ...assets, baseRoot: cloneSkeleton(assets.baseRoot) }
       this.coarse = prepareForCrowds(this.assets.baseRoot)
       this.characterId = definition.id
     } catch (e) {

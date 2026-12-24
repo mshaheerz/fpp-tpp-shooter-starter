@@ -1,5 +1,4 @@
-import { Mesh, Vector3, type Object3D } from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Vector3 } from 'three'
 import { distXZ } from '../ai/enemyConstants'
 import type { Combatant, DamageSystem } from '../ai/DamageSystem'
 import type { NavGrid } from '../ai/NavGrid'
@@ -14,9 +13,9 @@ import type { Player } from '../Player'
 import { FALL_OUT_Y } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import { OPEN_MAP_PLAY_AREA } from '../maps/mapScenes'
+import { loadCarModel } from './carModels'
 import { Vehicle, VEHICLE_HEALTH, VEHICLE_KINDS, type VehiclePose } from './Vehicle'
 
-const MODELS = './assets/kenney/cars/Models/GLB%20format/'
 const COUNT = 9
 /** How far apart they stand (m), and how close the first one is to the player. */
 const GAP = 55
@@ -71,8 +70,7 @@ const UP = new Vector3(0, 1, 0)
 /** The cars on large maps: where they stand, driving them, and what they run into. */
 export class Garage {
   private vehicles: Vehicle[] = []
-  private readonly loader = new GLTFLoader()
-  private readonly models = new Map<string, Promise<Object3D>>()
+  private loading: Promise<void>[] = []
   private readonly recentlyHit = new Map<Combatant, number>()
   private smokeTimer = 0
   /** The car the player drives. */
@@ -149,22 +147,14 @@ export class Garage {
     const vehicle = new Vehicle(this.deps.physics, kind, id, floor, yaw)
     this.vehicles.push(vehicle)
     this.deps.scene.add(vehicle.object)
-    void this.modelOf(kind.model).then((model) => vehicle.setModel(model.clone()), (error) => console.warn('[vehicles] could not load', kind.model, error))
+    this.loading.push(loadCarModel(kind.model).then((model) => vehicle.setModel(model.clone()), (error) => console.warn('[vehicles] could not load', kind.model, error)))
     return vehicle
   }
 
-  private modelOf(name: string): Promise<Object3D> {
-    let model = this.models.get(name)
-    if (!model) {
-      model = this.loader.loadAsync(`${MODELS}${name}.glb`).then(({ scene }) => {
-        scene.traverse((part) => {
-          if (part instanceof Mesh) part.castShadow = part.receiveShadow = true
-        })
-        return scene
-      })
-      this.models.set(name, model)
-    }
-    return model
+  /** Resolves once the cars that were parked have their models. */
+  async modelsReady() {
+    await Promise.allSettled(this.loading)
+    this.loading = []
   }
 
   clear() {

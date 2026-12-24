@@ -127,12 +127,25 @@ function measureSoles(root: Object3D, clip: AnimationClip): number {
   return lowest
 }
 
+const loadedCharacters = new Map<string, Promise<CharacterAssets>>()
+
 /**
  * Load the Mixamo base mesh + every animation clip once. Returns a template to
  * clone from. Throws if the base mesh can't be loaded (caller falls back to the
  * placeholder humanoid).
  */
-export async function loadCharacterAssets(definition: CharacterDefinition): Promise<CharacterAssets> {
+export function loadCharacterAssets(definition: CharacterDefinition): Promise<CharacterAssets> {
+  let assets = loadedCharacters.get(definition.id)
+  if (!assets) {
+    assets = loadFiles(definition)
+    // Let a failed download be tried again.
+    assets.catch(() => loadedCharacters.delete(definition.id))
+    loadedCharacters.set(definition.id, assets)
+  }
+  return assets
+}
+
+async function loadFiles(definition: CharacterDefinition): Promise<CharacterAssets> {
   const loader = new GLTFLoader()
   const baseGltf = await loader.loadAsync(definition.base)
   const baseRoot = baseGltf.scene

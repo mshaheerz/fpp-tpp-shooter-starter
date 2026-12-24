@@ -1,10 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
-import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { ZONE_TEAM, type Combatant, type DamageSystem, type Team } from '../ai/DamageSystem'
 import { StepTracker } from '../audio/StepTracker'
-import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import { getCharacterDefinition } from '../character/characterRegistry'
+import { disposeSkeletons } from '../character/rigHelpers'
 import { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
 import { lerp, wrapAngle } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
@@ -24,19 +23,6 @@ const DELAY = 0.11
 const JUMP = 8
 /** Without news for this long (s) they stop. */
 const STALE = 0.4
-
-const loadedSoldiers = new Map<string, Promise<CharacterAssets>>()
-
-function soldierAssets(id: string): Promise<CharacterAssets> {
-  const definition = getCharacterDefinition(id, 'player')
-  let assets = loadedSoldiers.get(definition.id)
-  if (!assets) {
-    assets = loadCharacterAssets(definition)
-    assets.catch(() => loadedSoldiers.delete(definition.id))
-    loadedSoldiers.set(definition.id, assets)
-  }
-  return assets
-}
 
 export interface RemotePlayerDeps {
   physics: PhysicsSystem
@@ -94,8 +80,7 @@ export class RemotePlayer implements Combatant {
 
   async load() {
     try {
-      const assets = await soldierAssets(this.soldier)
-      await this.character.load(getCharacterDefinition(this.soldier, 'player'), { ...assets, baseRoot: cloneSkeleton(assets.baseRoot) })
+      await this.character.load(getCharacterDefinition(this.soldier, 'player'))
     } catch (error) {
       console.warn('[online] using placeholder humanoid for', this.name, error)
     }
@@ -229,6 +214,7 @@ export class RemotePlayer implements Combatant {
   dispose() {
     this.deps.damage.unregister(this)
     this.character.object.removeFromParent()
+    disposeSkeletons(this.character.object)
     try { this.deps.physics.world.removeRigidBody(this.body) } catch { /* already gone */ }
   }
 }

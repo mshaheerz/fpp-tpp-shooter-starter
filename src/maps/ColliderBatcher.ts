@@ -1,4 +1,4 @@
-import { Vector3, type Matrix4, type Mesh } from 'three'
+import { Vector3, type Mesh } from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Surface } from '../audio/surfaces'
 import type { PhysicsSystem } from '../PhysicsSystem'
@@ -13,6 +13,7 @@ interface Batch {
 }
 
 const _vertex = new Vector3()
+const _origin = new Vector3()
 
 /**
  * Joins the shapes of nearby props into one collider per square and surface.
@@ -22,7 +23,8 @@ const _vertex = new Vector3()
 export class ColliderBatcher {
   private batches = new Map<string, Batch>()
 
-  addMesh(mesh: Mesh, surface: Surface) {
+  /** `at` decides which square it belongs to. */
+  addMesh(mesh: Mesh, surface: Surface, at = _origin.setFromMatrixPosition(mesh.matrixWorld)) {
     const position = mesh.geometry.getAttribute('position')
     if (!position) return
     const points: number[] = []
@@ -31,7 +33,7 @@ export class ColliderBatcher {
       points.push(_vertex.x, _vertex.y, _vertex.z)
     }
     const index = mesh.geometry.getIndex()
-    this.add(points, index ? index.array : Array.from({ length: position.count }, (_, i) => i), mesh.matrixWorld, surface)
+    this.add(points, index ? index.array : Array.from({ length: position.count }, (_, i) => i), at, surface)
   }
 
   /** Add everything collected so far to the physics world, and start over. */
@@ -42,8 +44,8 @@ export class ColliderBatcher {
     this.batches.clear()
   }
 
-  private add(points: number[], indices: Iterable<number>, at: Matrix4, surface: Surface) {
-    const square = `${Math.floor(at.elements[12] / SQUARE)},${Math.floor(at.elements[14] / SQUARE)}`
+  private add(points: number[], indices: Iterable<number>, at: Vector3, surface: Surface) {
+    const square = `${Math.floor(at.x / SQUARE)},${Math.floor(at.z / SQUARE)}`
     const key = `${square}|${surface}`
     let batch = this.batches.get(key)
     if (!batch) this.batches.set(key, (batch = { surface, vertices: [], indices: [] }))

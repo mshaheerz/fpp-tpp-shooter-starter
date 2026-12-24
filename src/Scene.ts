@@ -21,11 +21,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 import { loadMap } from './maps'
+import { modelsOfMap } from './maps/modelsOfMap'
 import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
 import { Sky } from './Sky'
 import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
 import { ColliderBatcher } from './maps/ColliderBatcher'
-import { PropBatcher } from './maps/PropBatcher'
+import { canBatch, PropBatcher } from './maps/PropBatcher'
+import { disposeObject } from './maps/disposeObject'
 import { bodyOfAsset, isHill } from './maps/propTraits'
 import { Surroundings } from './audio/Surroundings'
 import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
@@ -295,30 +297,34 @@ export class Scene {
     }
 
     /**
-     * Load a pre-authored monolithic GLB as the entire map. Walks every mesh
-     * and creates a Rapier trimesh collider per submesh so collisions match
-     * the visual geometry exactly. Use this for Blender / SketchUp / Sketchfab
+     * Load a pre-authored monolithic GLB as the entire map. Collisions match the
+     * visual geometry exactly. Its meshes are joined like props are, because such
+     * files can hold a thousand of them. Use this for Blender / SketchUp / Sketchfab
      * scenes that already contain the floor, walls, and props as one scene.
      */
     const loadGlb: MapBuilder['loadGlb'] = async (url, glbOpts) => {
       try {
-        const loader = new GLTFLoader()
-        const gltf = await loader.loadAsync(url)
-        const sceneRoot = gltf.scene
+        const sceneRoot = await this.takeModel(url)
         const scale = glbOpts?.scale ?? 1
         const yOffset = glbOpts?.yOffset ?? 0
         sceneRoot.scale.setScalar(scale)
         sceneRoot.position.y += yOffset
-        sceneRoot.traverse((o) => {
-          if ((o as Mesh).isMesh) {
-            const m = o as Mesh
-            m.castShadow = true
-            m.receiveShadow = true
-          }
-        })
-        root.add(sceneRoot)
         sceneRoot.updateMatrixWorld(true)
-        this.registerObjectColliders(sceneRoot, physics, this.groundSurface)
+        const meshes: Mesh[] = []
+        sceneRoot.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh) })
+        for (const mesh of meshes) {
+          // Where it is, because the origins of such meshes can be anywhere.
+          const middle = new Box3().setFromObject(mesh).getCenter(new Vector3())
+          colliders.addMesh(mesh, this.groundSurface, middle)
+          if (canBatch(mesh) && mesh.children.length === 0) {
+            batcher.add(mesh, null, middle)
+            mesh.removeFromParent()
+          } else {
+            mesh.castShadow = true
+            mesh.receiveShadow = true
+          }
+        }
+        root.add(sceneRoot)
         loadedAny = true
       } catch (e) {
         console.warn('[map] failed to load GLB', url, e)
@@ -361,6 +367,7 @@ export class Scene {
     this.reactiveByCollider.clear()
     if (this.activeMapRoot) {
       this.three.remove(this.activeMapRoot)
+      disposeObject(this.activeMapRoot)
       this.activeMapRoot = null
     }
   }
@@ -612,12 +619,32 @@ export class Scene {
   }
 
   private async loadProp(url: string): Promise<Object3D> {
+    return (await this.fetchModel(url)).clone(true)
+  }
+
+  /** Load a model, or get the one that was loaded before. */
+  private fetchModel(url: string): Promise<Object3D> {
     let template = this.propCache.get(url)
     if (!template) {
       template = this.propLoader.loadAsync(url).then((gltf) => gltf.scene)
+      // Let a failed download be tried again.
+      template.catch(() => this.propCache.delete(url))
       this.propCache.set(url, template)
     }
-    return (await template).clone(true)
+    return template
+  }
+
+  /** A model that is used once, so it isn't kept. */
+  private takeModel(url: string): Promise<Object3D> {
+    const model = this.fetchModel(url)
+    this.propCache.delete(url)
+    return model
+  }
+
+  /** Download a map's models ahead of time. Building the map then finds them ready. */
+  async preloadMap(id: string) {
+    const urls = await modelsOfMap(id)
+    await Promise.allSettled(urls.map((url) => this.fetchModel(url)))
   }
 
   private registerDynamicReactive(object: Object3D, physics: PhysicsSystem, reactive: ReactiveTarget) {

@@ -6,7 +6,13 @@ import {
   Mesh,
   MeshStandardMaterial,
   Object3D,
+  type SkinnedMesh,
 } from 'three'
+
+/** Free the graphics memory that holds a soldier's bones. The shared model stays. */
+export function disposeSkeletons(root: Object3D) {
+  root.traverse((node) => (node as SkinnedMesh).skeleton?.dispose())
+}
 
 /**
  * Depth-first search for the first `Bone` whose name equals or ends with any of

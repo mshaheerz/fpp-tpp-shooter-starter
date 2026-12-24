@@ -6,6 +6,7 @@ import {
   ACESFilmicToneMapping,
   ColorManagement,
 } from 'three'
+import { isDebug } from './debug/log'
 
 /**
  * Owns the WebGL renderer + the 2D HUD canvas overlay.
@@ -30,6 +31,8 @@ export class Renderer {
     this.gl.shadowMap.type = PCFSoftShadowMap
     this.gl.toneMapping = ACESFilmicToneMapping
     this.gl.toneMappingExposure = 1.0
+    // Asking the driver for error messages makes it wait for every shader.
+    this.gl.debug.checkShaderErrors = import.meta.env.DEV || isDebug()
     appEl.appendChild(this.gl.domElement)
 
     this.hudCanvas = document.getElementById('hud') as HTMLCanvasElement

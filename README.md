@@ -398,6 +398,7 @@ public/assets/     Models, animations, sounds and map layouts
 | `npm run studio` | Opens the Map Studio |
 | `npm run map` | Builds maps from the command line |
 | `npm run structures` | Makes the ramp, stairs, container and hill models again |
+| `npm run slim-animations` | Removes the unused body copies from animation files |
 | `npm run inspect-glb <file>` | Lists the animations and bones in a model |
 
 **Debugging:** `?debug` shows the tools (F7 for player physics), `?nav` draws where bots can walk, and N opens the lighting panel.
@@ -407,7 +408,7 @@ public/assets/     Models, animations, sounds and map layouts
 ## Making it your own
 
 - **A new map:** use the Studio's **New map**. It appears in the menu by itself.
-- **A new character:** add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations.
+- **A new character:** add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations. After adding animations of your own, run `npm run slim-animations`, or each one downloads a whole body with it.
 - **A new weapon model:** replace a file in `public/assets/weapons/`, then set its length and grip in [WeaponData.ts](src/weapon/WeaponData.ts).
 - **Other weather:** add an entry to [conditions.ts](src/weather/conditions.ts).
 

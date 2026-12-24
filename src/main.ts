@@ -41,6 +41,8 @@ import { createRoamSession } from './setup/roamSession'
 import { createMapLoader, getRequestedSession, pickInitialMap } from './setup/mapFlow'
 import { drawHudFrame } from './setup/hudState'
 import { drawMapPicture } from './setup/mapPicture'
+import { preloadDuringMenu } from './setup/preload'
+import { prepareShaders, uploadTextures } from './setup/prepareShaders'
 import { LightingDebugger } from './debug/LightingDebugger'
 import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
@@ -66,15 +68,18 @@ async function main() {
   function setLoading(t: string) {
     if (loadingText) loadingText.textContent = t
   }
+  let hideTimer = 0
   function hideLoading() {
     if (!loadingEl) return
+    clearTimeout(hideTimer)
     // Fade out (CSS transition), then remove from layout so it can't block clicks.
     loadingEl.classList.add('fade-out')
-    setTimeout(() => { loadingEl.style.display = 'none' }, 500)
+    hideTimer = window.setTimeout(() => { loadingEl.style.display = 'none' }, 500)
   }
   const loadingUi = {
     show(text: string) {
       setLoading(text)
+      clearTimeout(hideTimer)
       if (loadingEl) {
         loadingEl.classList.remove('fade-out')
         loadingEl.style.display = ''
@@ -99,6 +104,7 @@ async function main() {
 
   const connection = new RoomClient()
   const mapMenu = new MapMenu(audio, connection)
+  preloadDuringMenu(mapMenu, scene)
   let currentMapId = 'shootRange'
   const loadMap = createMapLoader(scene, physics, loadingUi, (id) => {
     currentMapId = id
@@ -268,13 +274,14 @@ async function main() {
   logic.onSound = (name) => audio.play(name)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
-  function updateMinimap() {
+  async function updateMinimap() {
     // Seen in daylight, whatever the weather was.
     weather.set(DEFAULT_CONDITIONS)
     const halfExtent = playAreaOf(currentMapId)
-    hud.minimap.setMap(drawMapPicture(renderer.gl, scene, halfExtent, [character.object]), halfExtent)
+    hud.minimap.setMap(await drawMapPicture(renderer.gl, scene, halfExtent, [character.object]), halfExtent)
   }
-  updateMinimap()
+  loadingUi.show('Preparing the map')
+  await updateMinimap()
 
   function showPlayer(visible: boolean) {
     character.object.visible = visible
@@ -293,6 +300,10 @@ async function main() {
   let death: { cause: string; time: number } | null = null
   let deathCause = ''
   let sessionConfig: SessionConfig = initialSelection.session
+  /** Nothing is drawn meanwhile, and offline the game stands still. */
+  let isPreparing = false
+  /** Increases with every session, so an old one can't end the loading of a newer one. */
+  let preparation = 0
 
   const enemyEvents = createEnemyEvents({
     audio, scene, muzzleFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
@@ -377,6 +388,7 @@ async function main() {
 
   /** Join the others in the room on the current map. */
   async function startOnline() {
+    isPreparing = true
     loadingUi.show('Waiting for the host')
     const online = new OnlineMatch({
       connection, physics, scene, pool: enemyPool, player, damage, logic, cam, garage, explosions, enemyEvents, nav, layout,
@@ -399,7 +411,29 @@ async function main() {
     adoptMatch(online)
     await online.begin()
     // The match may have ended meanwhile.
-    if (getMatch() === online) loadingUi.hide()
+    if (getMatch() === online) await prepareToDraw()
+  }
+
+  /** Get everything in the scene ready to be drawn, behind the loading screen. */
+  async function prepareToDraw() {
+    const turn = ++preparation
+    isPreparing = true
+    const isCurrent = () => turn === preparation
+    // Restarting a match has nothing to prepare, so don't flash the loading screen.
+    const notice = window.setTimeout(() => { if (isCurrent()) loadingUi.show('Getting ready') }, 80)
+    try {
+      await garage.modelsReady()
+      if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three)
+      if (isCurrent()) await uploadTextures(renderer.gl, scene.three)
+      // The first picture still takes longer than others; have it done while nobody is looking.
+      if (isCurrent()) renderer.render(scene.three, cam.three)
+    } catch (error) {
+      console.warn('[loading] could not prepare everything', error)
+    }
+    clearTimeout(notice)
+    if (!isCurrent()) return
+    isPreparing = false
+    loadingUi.hide()
   }
 
   /** Start a match or free roam on the current map. */
@@ -418,6 +452,7 @@ async function main() {
     if (config.mode !== 'roam') startMatch(config)
     else roam.start(nav, layout, getPlayerSpawn())
     garage.fill(nav, layout, playAreaOf(currentMapId), player.position)
+    void prepareToDraw()
   }
 
   function endSession() {
@@ -451,6 +486,8 @@ async function main() {
   function openMenu(screen?: 'online' | 'room') {
     endSession()
     pauseMenu.close()
+    preparation++
+    isPreparing = false
     loadingUi.hide()
     void mapMenu.show(screen).then(applyMenuSelection)
   }
@@ -468,12 +505,14 @@ async function main() {
     // Wait for a click if the browser doesn't hand over the mouse right away.
     input.engaged = false
     void input.capture()
+    isPreparing = true
     await applyCharacterSelection(selection.characters)
     // Online, everyone starts with the same props in the same places.
     if (selection.mapId !== currentMapId || selection.session.mode === 'online') {
       await loadMap(selection.mapId)
+      loadingUi.show('Preparing the map')
       await prepareMap()
-      updateMinimap()
+      await updateMinimap()
     }
     startSession(selection.session)
   }
@@ -583,7 +622,7 @@ async function main() {
     cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     weather.update(dt, cam.three, garage.driving, player.alive)
-    renderer.render(scene.three, cam.three)
+    if (!isPreparing) renderer.render(scene.three, cam.three)
   }
 
   function drawHud(dt: number) {
@@ -608,12 +647,13 @@ async function main() {
     input.muted = isOnline && paused
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
     audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(player.position)), paused ? 0.4 : 1)
-    if (inMenu || (paused && !isOnline)) {
+    const isWaiting = inMenu || (isPreparing && !isOnline)
+    if (isWaiting || (paused && !isOnline)) {
       // Drop key presses meant for the menu.
       input.endStep()
       input.endFrame()
     }
-    if (inMenu) return
+    if (isWaiting) return
 
     const dt = paused && !isOnline ? 0 : elapsed
     handleFrameInput()

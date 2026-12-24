@@ -7,6 +7,7 @@ import type { NavGrid } from './NavGrid'
 import { StepTracker } from '../audio/StepTracker'
 import { pickGroundMove, type GroundMove } from '../character/groundMove'
 import { LEG_YAW_LERP_RATE } from '../character/locomotionConstants'
+import { disposeSkeletons } from '../character/rigHelpers'
 import { clamp, lerp, wrapAngle } from '../common/math'
 import { CROUCHED_TOP, FALL_OUT_Y, RUN_SPEED } from '../player/movementConstants'
 import { findCover, hidesBody, pathLength, type CoverSpot } from './cover'
@@ -1150,6 +1151,7 @@ export class Enemy implements Combatant {
   dispose() {
     try { this.physics.world.removeRigidBody(this.body) } catch {}
     this.rig.object.removeFromParent()
+    disposeSkeletons(this.rig.object)
   }
 }
 

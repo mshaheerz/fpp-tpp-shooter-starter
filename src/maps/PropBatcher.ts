@@ -4,11 +4,12 @@ import {
   Color,
   Matrix3,
   Mesh,
+  MeshStandardMaterial,
   Vector3,
   type Group,
   type Material,
-  type MeshStandardMaterial,
   type Object3D,
+  type SkinnedMesh,
 } from 'three'
 
 /** Side (m) of the squares props are grouped by; squares out of view are not drawn. */
@@ -34,10 +35,13 @@ const _normalMatrix = new Matrix3()
 export class PropBatcher {
   private batches = new Map<string, Batch>()
 
-  /** Collect a copy of `object`. Models in the same `kit` folder share their textures. */
-  add(object: Object3D, kit: string) {
+  /**
+   * Collect a copy of `object`, for the square that `at` is in. Models in the same
+   * `kit` folder share their textures; without a kit, no two textures are the same.
+   */
+  add(object: Object3D, kit: string | null, at = object.position) {
     object.updateMatrixWorld(true)
-    const { x, z } = object.position
+    const { x, z } = at
     const square = `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`
     object.traverse((node) => {
       if (!(node as Mesh).isMesh) return
@@ -71,7 +75,7 @@ export class PropBatcher {
     this.batches.clear()
   }
 
-  private addPart(mesh: Mesh, material: Material, start: number, count: number, square: string, kit: string) {
+  private addPart(mesh: Mesh, material: Material, start: number, count: number, square: string, kit: string | null) {
     const key = `${square}|${lookOf(material, kit)}`
     let batch = this.batches.get(key)
     if (!batch) {
@@ -108,15 +112,25 @@ export class PropBatcher {
   }
 }
 
+/** Whether joining `mesh` with others keeps everything about how it looks. */
+export function canBatch(mesh: Mesh): boolean {
+  const { attributes, morphAttributes } = mesh.geometry
+  const isPlain = Object.keys(attributes).every((name) => ['position', 'normal', 'uv', 'color'].includes(name))
+  // See-through parts are sorted one by one; bones and morphs move the points.
+  const isSolid = [mesh.material].flat().every((material) => material instanceof MeshStandardMaterial && !material.transparent)
+  return isPlain && isSolid && !(mesh as SkinnedMesh).isSkinnedMesh && Object.keys(morphAttributes).length === 0
+}
+
 /** Materials with the same look, apart from their colour, can be drawn together. */
-function lookOf(material: Material, kit: string): string {
+function lookOf(material: Material, kit: string | null): string {
   const m = material as MeshStandardMaterial
   const special = m.normalMap || m.aoMap || m.emissiveMap || m.roughnessMap || m.metalnessMap || m.alphaMap
   // Every model file loads its own copy of the kit's texture, with the same name.
   const texture = m.map ? m.map.name : 'plain'
   if (!m.isMeshStandardMaterial || special || m.transparent || !texture) return m.uuid
   const glow = m.emissive.getHex() * m.emissiveIntensity
-  return [m.map ? `${kit}/${texture}` : texture, m.roughness, m.metalness, m.side, m.alphaTest, glow].join('|')
+  const picture = m.map && (kit === null ? m.map.uuid : `${kit}/${texture}`)
+  return [picture ?? texture, m.roughness, m.metalness, m.side, m.alphaTest, m.flatShading, glow].join('|')
 }
 
 /** The same material, with its colour left to the mesh. */

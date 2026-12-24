@@ -1,0 +1,14 @@
+import { loadLayout } from './layoutLoader'
+import { getMapScene } from './mapScenes'
+
+export const MAPS_FOLDER = './assets/maps/'
+export const PROPS_FOLDER = './assets/kenney/'
+
+/** The addresses of all models a map is made of. */
+export async function modelsOfMap(id: string): Promise<string[]> {
+  const scene = getMapScene(id)
+  const layout = await loadLayout(id)
+  const urls = new Set((layout?.props ?? []).map(({ asset }) => PROPS_FOLDER + asset))
+  if (scene?.kind === 'glb') urls.add(MAPS_FOLDER + scene.file)
+  return [...urls]
+}

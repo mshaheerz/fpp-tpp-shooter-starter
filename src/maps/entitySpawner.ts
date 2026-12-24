@@ -4,6 +4,7 @@ import type { Enemy } from '../ai/Enemy'
 import type { NavGrid } from '../ai/NavGrid'
 import { spawnRegisteredEnemy, type EnemyLifecycleDeps } from '../setup/enemyLifecycle'
 import type { MapLayout } from './layoutTypes'
+import { PROPS_FOLDER } from './modelsOfMap'
 
 /** Middle of an enemy above its feet, with some room to settle on the ground. */
 const ENEMY_SPAWN_HEIGHT = 1.2
@@ -36,7 +37,7 @@ export function spawnEnemiesFromLayout(
 export async function placePropsFromLayout(
   b: MapBuilder,
   layout: MapLayout,
-  baseAssetPath = './assets/kenney/',
+  baseAssetPath = PROPS_FOLDER,
 ): Promise<void> {
   if (!layout.props) return
   await Promise.all(layout.props.map((prop) => {

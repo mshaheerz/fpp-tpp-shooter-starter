@@ -1,8 +1,9 @@
 import { Group, Object3D, Vector3 } from 'three'
 import { CharacterAnimator, type LocomotionState } from './CharacterAnimator'
-import { loadCharacterAssets, type CharacterAssets } from './characterAssets'
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { loadCharacterAssets } from './characterAssets'
 import type { CharacterDefinition } from './characterRegistry'
-import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from './rigHelpers'
+import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid, disposeSkeletons } from './rigHelpers'
 import {
   AIRBORNE_ANIM_DELAY,
   HANG_LEAN,
@@ -87,16 +88,16 @@ export class ThirdPersonCharacter {
     this.animator = new CharacterAnimator(ph.root)
   }
 
-  /** `loaded`: assets of its own to use instead of loading them again. */
-  async load(definition: CharacterDefinition, loaded?: CharacterAssets) {
+  async load(definition: CharacterDefinition) {
     // Shared loader: rescales the Mixamo base to ~1.8 m, strips Hips drift, and
     // synthesizes the additive jump leg-tuck. The enemy CharacterPool uses the
     // exact same helper, so player and bots animate identically.
-    const assets = loaded ?? await loadCharacterAssets(definition)
-    const baseRoot = assets.baseRoot
+    const assets = await loadCharacterAssets(definition)
+    const baseRoot = cloneSkeleton(assets.baseRoot)
     this.feetOffset = assets.feetOffset
 
-    // Replace placeholder.
+    // Replace the placeholder or the previous soldier.
+    disposeSkeletons(this.object)
     this.object.clear()
     this.object.add(baseRoot)
     const hand = findBoneByAnySuffix(baseRoot, ['RightHand', 'mixamorigRightHand'])

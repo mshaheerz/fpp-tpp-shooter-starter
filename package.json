@@ -22,6 +22,7 @@
     "convert-once": "npm run convert-fbx:once",
     "studio": "vite --open /studio",
     "map": "tsx scripts/map.ts",
+    "slim-animations": "tsx scripts/slim-animations.ts",
     "structures": "tsx scripts/build-structures.ts"
   },
   "dependencies": {

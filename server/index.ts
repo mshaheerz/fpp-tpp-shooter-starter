@@ -20,8 +20,8 @@ const TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
 }
 
-/** Files worth sending compressed; the models, sounds and pictures already are, or hardly shrink. */
-const COMPRESSED = new Set(['.html', '.js', '.css', '.json', '.svg', '.gltf'])
+/** Files worth sending compressed; the sounds and pictures already are, or hardly shrink. */
+const COMPRESSED = new Set(['.glb', '.bin', '.html', '.js', '.css', '.json', '.svg', '.gltf'])
 const compress = promisify(gzip)
 /** The build doesn't change while the server runs, so each file is compressed once. */
 const compressed = new Map<string, Promise<Buffer>>()
