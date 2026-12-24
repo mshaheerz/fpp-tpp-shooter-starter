@@ -1,438 +1,420 @@
-# FPP + TPP Browser FPS Starter
+# FPP TPP: a multiplayer browser shooter built with Three.js
 
-A Three.js + Rapier + TypeScript starter inspired by the NotStrike template, with
-**both first-person and third-person views** toggleable on a key. Built for the
-browser (~953 KB gzipped first load, with maps lazy-loaded) using a Mixamo-rigged humanoid for the TPP
-character.
+An open source **first-person and third-person shooter (FPS / TPS) that runs in the browser**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, cars, weather, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
+
+**[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
+
+The demo is for playing alone against bots. Online rooms need the [game's own server](#playing-online).
+
+![Third-person view of a soldier firing next to an explosion in the Scrap Yard map](docs/images/hero.webp)
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 20.19 or newer.
 
 ```
+git clone https://github.com/mshaheerz/fpp-tpp-shooter-starter.git
+cd fpp-tpp-shooter-starter
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **Start**. The menu works with the mouse or the arrow keys, Enter and Esc.
+Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **Start**. All models, animations and sounds are included.
 
-## Modes
+## Features
+
+| | |
+|---|---|
+| **Two views** | Switch between first and third person at any time. Both show the same body and weapon, and bullets go to the crosshair in both. |
+| **Movement** | Sprint, crouch, jump, climb ledges, walk up stairs and stand still on slopes. |
+| **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
+| **Combat** | Rifle, pistol and knife, headshots, explosions that spare those behind cover, and feedback on every hit. |
+| **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
+| **Three modes** | Free roam, Team deathmatch, and Battleground with loot and a shrinking zone. |
+| **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
+| **Cars** | Drive them, crash them, run people over, or shoot them until they blow up. |
+| **Weather and time of day** | Clear day, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
+| **Sound** | Recorded gunshots, steps and impacts, with distance, direction and travel time. |
+| **Map Studio** | A visual map editor in the browser, and a command that lets an AI build maps. |
+
+## Screenshots
+
+| First person | Third person |
+|---|---|
+| ![First-person view firing an AK-47 in a Team deathmatch](docs/images/first-person.webp) | ![Third-person view of the same soldier aiming](docs/images/third-person.webp) |
+| **Driving at sunset in a Battleground** | **The whole map with the next safe zone (Tab)** |
+| ![Driving a green pickup truck through Pine Valley at sunset](docs/images/driving.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
+| **Climbing a container** | **Choosing a mode and a map** |
+| ![Soldier hanging from the edge of a red container](docs/images/ledge.webp) | ![Menu with the game modes, weather and maps](docs/images/menu.webp) |
+
+**The same place in every weather:** clear day, sunset, night, rain, fog and rainy night.
+
+![Six views of one road in clear day, sunset, night, rain, fog and rainy night](docs/images/weather.webp)
+
+## Modes and maps
 
 The menu only shows the maps that suit the chosen mode.
 
-- **Free roam**: fight the guards placed on the map and come back after dying. For maps with guards.
-- **Team deathmatch**: you against a squad of bots, one life per round. For the smaller maps.
+- **Free roam**: fight the guards placed on the map, and come back after dying.
+- **Team deathmatch**: you against a squad of bots, one life per round.
 - **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins.
 
-Maps made in the Studio with a play area of 120 m or more are offered for Battleground, smaller ones for Team deathmatch. `?map=<id>&tdm=<bots>` and `?map=<id>&battleground=<bots>` start a match directly. Add `&weather=night` (or `sunset`, `rain`, `fog`, `rainyNight`, `random`) for other conditions; they are listed in `src/weather/conditions.ts`.
+| Map | Modes | What it's like |
+|---|---|---|
+| Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
+| Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
+| Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
+| Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
+| Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
+| Team deathmatch 1 | Team deathmatch | A walled arena with containers and ramps |
+| Team deathmatch 2 | Team deathmatch | A wide scrapyard with towers and wrecks |
+
+Maps made in the Studio are added to the menu. Those with a play area of 120 m or more, measured from the middle, are offered for Battleground and get cars. Smaller ones are offered for Team deathmatch.
+
+### Starting from a link
+
+| Address | What it does |
+|---|---|
+| `/?map=pine-valley` | Free roam on a map, without the menu |
+| `/?map=scrap-yard&tdm=6` | Team deathmatch against 6 bots (up to 12) |
+| `/?map=pine-valley&battleground=25` | Battleground with 25 opponents (up to 40) |
+| `&weather=night` | Also `sunset`, `rain`, `fog`, `rainyNight` or `random` |
+| `/?join=ABCDE` | Join an online room |
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D | Move |
+| Mouse, left button | Look, fire |
+| Right button | Aim down sights |
+| **V** | **Switch between first and third person** |
+| Shift | Sprint |
+| Ctrl / C | Crouch |
+| Space | Jump (hold for full height) |
+| 1 / 2 / 3 | Rifle, pistol, knife |
+| R | Reload |
+| F | Pick up (Battleground), get into or out of a car |
+| H | Use a med kit (Battleground) |
+| T | Torch or headlights, at night |
+| Tab | Hold to see the whole map, and the players online |
+| Esc / M | Pause: resume, restart, settings, quit to menu |
+
+**Climbing:** hold W at a wall while in the air to grab its edge and climb. Let go of W to stay hanging, then use A / D to move along, W or Space to climb up, and S or Ctrl to drop.
+
+**Driving:** W A S D to drive, Space for the handbrake.
 
 ## Playing online
 
-Choose **Play online**, type a name and press **Make a room**. Friends open the room's link, or type its five letters under **Play online**. Whoever made the room is the host: they choose the mode, map, weather and number of bots, and press **Start**.
+![Online room with two teams and the match settings](docs/images/online-lobby.webp)
+
+Choose **Play online**, type a name and press **Make a room**. Friends open the room's link, or type its five letters. Whoever made the room is the host: they choose the mode, map, weather and number of bots, and press **Start**.
 
 - **Team deathmatch**: pick the blue or the red team; bots fill the empty places. Those who die watch until the next round.
-- **Battleground**: play together as one squad, or each alone, against each other and the bots. Things on the ground, cars and the safe zone are the same for everyone.
+- **Battleground**: play together as one squad, or each alone. Loot, cars and the safe zone are the same for everyone.
 
-Up to 10 people fit in a room. Hold Tab to see who is playing. When the host leaves, the match ends and the others stay in the room.
+When the host leaves, the match ends and the others stay in the room.
 
-`npm run dev` hosts rooms too, but only for this computer. For others, build the game and run its server:
+### Hosting
+
+`npm run dev` hosts rooms too, but only for your own computer. For others, build the game and run its server:
 
 ```
 npm run build
 npm start
 ```
 
-This serves the game and its rooms on port 8080 (set `PORT` for another). People on the same network open `http://<this computer's address>:8080`. To play over the internet, run the same two commands on a public server with WebSocket support and HTTPS. Never put `npm run dev` on the internet: the Map Studio in it can write files.
+This serves the game and its rooms on port 8080 (set `PORT` for another).
 
-How it works: the server only passes messages between the people in a room. The host's computer runs the bots, everyone's health, the rules and the cars nobody drives. Each player moves their own soldier and decides what their bullets hit, so aiming doesn't feel delayed, but someone who changes the game on their own computer could cheat. Play with people you trust.
+- **Same network:** friends open `http://<your computer's address>:8080`.
+- **Over the internet, from your computer:** a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) gives you a temporary public link, without an account: `cloudflared tunnel --url http://localhost:8080`.
+- **On a public server:** run the same two commands on one with WebSocket support and HTTPS, as a single process. Hosts that only serve files can't run rooms.
 
-## Controls
+Never put `npm run dev` on the internet: the Map Studio in it can write files.
 
-| Key   | Action                  |
-|-------|-------------------------|
-| WASD  | Move                    |
-| Shift | Sprint                  |
-| Space | Jump (hold for full height); climb up while hanging |
-| W at a wall, in the air | Grab the edge and climb; let go of W to stay hanging |
-| A / D while hanging | Move along the edge |
-| S / Ctrl while hanging | Drop |
-| Ctrl / C | Crouch              |
-| R     | Reload                  |
-| 1/2/3 | Equip AK / pistol / knife |
-| Tab   | Hold to see the whole map, and the players online |
-| F     | Pick up (Battleground), get into or out of a car |
-| W A S D / Space in a car | Drive / handbrake |
-| H     | Use a med kit (Battleground) |
-| T     | Torch or headlights, at night |
-| LMB   | Fire                    |
-| **RMB** | **Aim Down Sights (ADS)** |
-| **V** | **Toggle FPP ↔ TPP**     |
-| Esc / M | Pause: resume, restart, settings, quit to menu |
+### Who does what in a match
 
-**Debug controls** (when `?debug` is in the URL or `localStorage.debug` is set):
-
-| Key   | Action                  |
-|-------|-------------------------|
-| F7    | Toggle player debugger  |
-
-## Architecture
-
-```
-src/
-├── main.ts                 Bootstrap, fixed-step physics loop, view toggle wiring
-├── Renderer.ts             WebGLRenderer + HUD canvas overlay
-├── Scene.ts                Lights, sky, GLB map → trimesh colliders, lazy map loader
-├── PhysicsSystem.ts        Rapier 3D world, raycast, spherecast
-├── InputManager.ts         Pointer Lock + edge-triggered keys
-├── Camera.ts               FPP/TPP rig; spherecast back-off for TPP camera
-├── Player.ts               Quake-style PM_Accelerate on a dynamic capsule
-├── MapMenu.ts              Main menu: mode, map, soldiers, settings
-├── HUD.ts                  In-game overlay: health, ammo, score, kill feed, death screen
-├── settings.ts             Volume, sensitivity and other saved preferences
-├── ui/ui.css               Styling of the menus and loading screen
-├── menu/
-│   ├── dom.ts                 Menu entries, sliders and keyboard navigation
-│   ├── panels.ts              Settings and controls, shared by both menus
-│   ├── PauseMenu.ts           Shown when Esc releases the mouse
-│   ├── OnlineLobby.ts         Making and joining rooms
-│   └── CharacterPreview.ts    The 3D soldier in the main menu
-├── weapon/
-│   ├── WeaponData.ts          AK / pistol / knife stats + size and grip in the hand
-│   ├── weaponModel.ts         Loads, normalizes and mounts models (player + enemies)
-│   ├── WeaponLogicSystem.ts   Idle / Firing / Reloading / Switching FSM
-│   ├── WeaponRenderer.ts      Shows the held weapon; muzzle / eject positions
-│   └── WeaponShooter.ts       Raycast + impact / decal / shell / muzzle FX
-├── particle/
-│   ├── GLSLParticleSystem.ts        Custom shader Points; muzzle / smoke
-│   ├── BulletInstancedParticleSystem.ts InstancedMesh brass shells
-│   ├── DecalSystem.ts               Bullet-hole decals (FIFO, fade)
-│   └── ImpactParticle.ts            Debris cone along surface normal
-├── character/
-│   ├── ThirdPersonCharacter.ts   Loads Mixamo Y Bot + anims; spine aim
-│   ├── CharacterAnimator.ts      Normalized clip blending, stride and jump syncing
-│   ├── UpperBodyLayer.ts         Weapon poses on the arms while the legs move
-│   ├── groundMove.ts             Picks the walk / run / strafe clip (player + enemies)
-│   ├── SpineAim.ts               Aims the upper body (player + enemies)
-│   ├── locomotionBindings.ts     Map Mixamo animation names to in-engine states
-│   ├── locomotionConstants.ts    Movement constants, speeds, accelerations
-│   ├── rigHelpers.ts             Bone lookup, transform helpers
-│   ├── characterAssets.ts        Asset paths and metadata
-│   └── ThirdPersonCharacter.ts   Main controller
-├── audio/
-│   ├── AudioManager.ts       Plays sounds with distance, panning and travel time
-│   ├── soundBank.ts          Every sound and how loud it is
-│   ├── synth.ts              Generates the interface and round sounds
-│   ├── Surroundings.ts       Picks the background sound from what stands nearby
-│   ├── surfaces.ts           What the ground and props are made of, for steps and hits
-│   └── StepTracker.ts        Times footsteps to the movement speed
-├── ai/
-│   ├── Enemy.ts              Patrol, search and combat; sight, movement, shooting
-│   ├── EnemySquad.ts         Runs a session's enemies and passes alerts between them
-│   ├── enemyConstants.ts     Enemy tuning: senses, speeds, accuracy
-│   ├── CharacterPool.ts      Object pool for enemy instances
-│   ├── DamageSystem.ts       Damage callbacks, health tracking
-│   └── NavGrid.ts            Pathfinding grid for waypoint navigation
-├── net/
-│   ├── room.ts               What players and the server send each other about rooms
-│   ├── messages.ts           What players send each other during a match
-│   ├── RoomClient.ts         The connection to the room server
-│   ├── OnlineMatch.ts        A match with people on other computers
-│   ├── hostRules.ts          Rounds, spawns and winners, run by the host
-│   ├── RemotePlayer.ts       A soldier moved by someone else
-│   ├── Timeline.ts           Smooths what arrives over the network
-│   ├── lerpVehicle.ts        The same for cars
-│   └── backgroundTimer.ts    Keeps the match going while the page is hidden
-├── maps/
-│   ├── index.ts              Metadata registry + lazy loader (loadMap function)
-│   ├── shootRange.ts         Kenney prop-based map
-│   ├── suburbanStreet.ts     Kenney prop-based map
-│   ├── industrialYard.ts     Kenney prop-based map
-│   ├── mapScenes.ts          Ground or GLB of each map (game + Studio)
-│   ├── propTraits.ts         Which props are solid
-│   ├── PropBatcher.ts        Draws the props of an area together
-│   ├── ColliderBatcher.ts    Joins the solid shapes of an area together
-│   ├── deathmatch1.ts        Pre-authored TDM arena
-│   └── deathmatch2.ts        Pre-authored TDM arena
-├── modes/
-│   ├── session.ts            What every mode has in common
-│   ├── TdmMatch.ts           Team deathmatch
-│   ├── BattlegroundMatch.ts  Last one alive on a large map
-│   ├── battlegroundBots.ts   Where its bots start and go
-│   ├── Backpack.ts           Med kits and ammo picked up
-│   ├── SafeZone.ts           The shrinking circle and its wall
-│   └── Loot.ts               Things to find on the ground
-├── vehicle/
-│   ├── Vehicle.ts            One car: wheels, engine, damage
-│   └── Garage.ts             Parks the cars; getting in and out, crashes, explosions
-├── weather/
-│   ├── conditions.ts         Every time of day and weather, with its colours
-│   ├── Weather.ts            Applies them; torch and headlights
-│   └── Rain.ts               Falling drops around the camera
-├── ui/
-│   └── Minimap.ts            Round map with compass, and the whole map on Tab
-├── common/
-│   └── math.ts               Utility math functions (clamp, lerp, etc.)
-├── debug/
-│   ├── log.ts                Debug logging with toggles
-│   ├── PlayerDebugger.ts     Visual debugging for player physics
-│   └── WeaponTransformDebugger.ts Bone and weapon position visualization
-├── setup/
-│   ├── mapFlow.ts            Map selection and loading flow
-│   ├── mapPicture.ts         Draws a map from above for the minimap
-│   ├── matchController.ts    Match lifecycle and state management
-│   ├── hudState.ts           HUD text and state updates
-│   ├── particles.ts          Particle system initialization
-│   ├── spriteFx.ts           Sprite FX system setup
-│   ├── weaponHitHandlers.ts  Weapon impact handlers (decals, damage)
-│   ├── enemyCombat.ts        Sounds and effects of enemy actions
-│   ├── enemyLifecycle.ts     Enemy spawning and cleanup
-│   ├── audio.ts              Player footsteps, landing, heartbeat, countdown
-│   ├── onlineEffects.ts      Shots and steps of people on other computers
-│   ├── muzzleFx.ts           Muzzle flash FX setup
-│   └── devBots.ts            Dev mode bot spawning
-```
-
-**Key architectural changes:**
-
-- **Maps** (`src/maps/index.ts`): Now uses a lazy-loader pattern. `MapMeta` (id, name, description) is metadata-only; `loadMap(id)` dynamically imports the full `MapDefinition` on demand.
-- **Scene.ts**: Now calls `loadMap()` instead of eagerly importing all maps.
-- **MapMenu.ts**: Shows only metadata from the registry; actual map code loads when selected.
-- **Setup folder**: Initialization code for various systems (match flow, HUD, particles, enemies, audio).
-- **AI folder**: Enemy spawning, character pooling, damage tracking, navigation.
-- **Debug folder**: Optional visualization tools for development.
-
-
-## Feature workflow
+The server only passes messages on, so it needs very little power. The host's browser runs the bots, the rules and everyone's health.
 
 ```mermaid
-graph TD
-    Input["InputManager<br/>WASD, Mouse, Keys"]
-    Player["Player<br/>Movement + Crouch"]
-    Physics["PhysicsSystem<br/>Raycast, Capsule"]
-    Camera["Camera<br/>FPP/TPP Toggle"]
-    
-    Weapon["WeaponLogicSystem<br/>FSM: Idle/Fire/Reload"]
-    Shooter["WeaponShooter<br/>Raycast Hit"]
-    
-    Damage["DamageSystem<br/>Health Tracking"]
-    Enemy["Enemy AI<br/>Pathfind + Combat"]
-    
-    Particles["Particles<br/>Muzzle/Decals/Shell"]
-    Audio["AudioManager<br/>Spatial Audio"]
-    
-    HUD["HUD<br/>Crosshair/Ammo/FPS"]
-    
-    Input --> Player
-    Input --> Weapon
-    Player --> Physics
-    Physics --> Camera
-    Physics --> Player
-    
-    Input --> Camera
-    Camera --> Weapon
-    Weapon --> Shooter
-    Shooter --> Damage
-    Shooter --> Particles
-    Shooter --> Audio
-    
-    Damage --> Enemy
-    Enemy --> Physics
-    
-    Weapon --> HUD
-    Player --> HUD
-    Enemy --> HUD
+sequenceDiagram
+    autonumber
+    participant H as Host's browser
+    participant S as Room server
+    participant F as Friend's browser
+    H->>S: Make a room
+    S-->>H: Room code
+    F->>S: Join with the code
+    H->>S: Start
+    S-->>H: Start
+    S-->>F: Start
+    F->>H: Map loaded
+    H->>F: Bots, cars, loot, health, score
+    loop During the match
+        H->>F: Own soldier, 20 times a second
+        F->>H: Own soldier, 20 times a second
+        H->>F: Bots, zone and score, 10 times a second
+        F->>H: I hit someone
+        H->>F: Their new health
+    end
 ```
+
+After the start, every message between the two browsers still goes through the server. Everyone moves their own soldier and decides what their own bullets hit, so aiming never feels delayed. The other side of that is trust: someone who changes the game on their own computer could cheat, so play with people you know.
+
+Others are drawn about a tenth of a second late ([Timeline.ts](src/net/Timeline.ts)), so there is nearly always a newer position to move towards and they walk smoothly on an uneven connection.
+
+## How it works
+
+```mermaid
+flowchart TB
+    subgraph IN[Input]
+        KEYS[Keyboard and mouse]
+        NET[Other players]
+    end
+    subgraph SIM[Simulation, 60 steps a second]
+        PLAYER[Player movement]
+        AI[Bots]
+        CARS[Cars]
+        MODE[Mode rules]
+        RAPIER[(Rapier physics)]
+    end
+    subgraph FIGHT[Combat]
+        WEAPON[Weapons]
+        DAMAGE[Damage and health]
+    end
+    subgraph OUT[Every frame]
+        ANIM[Animation and IK]
+        FX[Particles and sound]
+        THREE[Three.js picture]
+        HUD[HUD and minimap]
+    end
+    KEYS --> PLAYER & CARS & WEAPON
+    NET --> MODE
+    PLAYER & AI & CARS <--> RAPIER
+    MODE --> AI
+    WEAPON & AI & CARS --> DAMAGE
+    DAMAGE --> MODE
+    WEAPON & DAMAGE --> FX
+    PLAYER & AI --> ANIM --> THREE
+    FX --> THREE
+    MODE & DAMAGE --> HUD
+
+    classDef input fill:#ffc233,stroke:#b8860b,color:#141d2b
+    classDef sim fill:#2f6fb5,stroke:#1d4a7a,color:#ffffff
+    classDef fight fill:#c2452d,stroke:#7f2a1a,color:#ffffff
+    classDef out fill:#2f8f57,stroke:#1c5a36,color:#ffffff
+    class KEYS,NET input
+    class PLAYER,AI,CARS,MODE,RAPIER sim
+    class WEAPON,DAMAGE fight
+    class ANIM,FX,THREE,HUD out
+```
+
+[main.ts](src/main.ts) connects these systems and runs the frame loop. Physics and rules run in fixed steps, so the game plays the same at any frame rate. Each picture is drawn between the last two steps, so movement is smooth on fast displays.
+
+### Foot IK
+
+Animation clips are made for flat ground. On stairs, one foot would float and the other would sink in. [LegIK.ts](src/character/LegIK.ts) corrects the legs after the animation:
+
+![The same pose on stairs, without foot IK both feet are level and without support, with it each foot stands on its own step](docs/images/foot-ik.webp)
+
+*Left: the animation alone. Right: with foot IK, each foot stands on its own step.*
+
+```mermaid
+flowchart TD
+    A[Put back last frame's bones] --> B[Play the animation clips]
+    B --> C[Look for ground<br/>under each foot]
+    C --> D{Good footing?}
+    D -->|Yes| E[Raise or lower the foot<br/>and tilt it]
+    D -->|No, or in the air| F[Ease back to the clip]
+    E --> G[Lower the hips until<br/>the lower foot can reach]
+    F --> G
+    G --> H{Crouching?}
+    H -->|Yes| I[Lower the body until<br/>the head is hidden]
+    H -->|No| J
+    I --> J[Bend thigh and shin<br/>to reach the target]
+    J --> K[Turn the spine to aim]
+
+    classDef step fill:#2f6fb5,stroke:#1d4a7a,color:#ffffff
+    classDef ask fill:#ffc233,stroke:#b8860b,color:#141d2b
+    classDef ik fill:#2f8f57,stroke:#1c5a36,color:#ffffff
+    class A,B,K step
+    class D,H ask
+    class C,E,F,G,I,J ik
+```
+
+- **Two-bone solve.** Hip, knee and ankle form a triangle with known sides, so the knee's place follows from the law of cosines. It keeps bending the way it does in the clip.
+- **Swinging feet stay free.** The higher a foot is lifted in the clip, the less it tilts, so walking still looks like walking.
+- **Limits.** A foot reaches at most 0.42 m up or down, and steep surfaces don't count as footing.
+- **Smooth.** Feet and hips ease towards the ground instead of jumping from step to step.
+- **Everyone has it.** The player and other people online always use it. Bots use it within 25 m, and whenever they crouch, to save time.
+
+The same code keeps a crouching head at 1.15 m, so crates of 1.3 m really hide you.
+
+### Animation
+
+Each layer adds to the one before it:
+
+| Layer | What it does | Code |
+|---|---|---|
+| Legs | Blends walk, run, strafe, crouch and jump clips at the speed of the movement | [CharacterAnimator.ts](src/character/CharacterAnimator.ts) |
+| Arms | Holds, fires and reloads the weapon while the legs keep moving | [UpperBodyLayer.ts](src/character/UpperBodyLayer.ts) |
+| Knife | Guard, slash and thrust, posed in code instead of loaded from files | [knifeClips.ts](src/character/knifeClips.ts) |
+| Feet | Foot IK, and crouching low enough | [LegIK.ts](src/character/LegIK.ts) |
+| Spine | Bends and twists the chest so the weapon points at the crosshair | [SpineAim.ts](src/character/SpineAim.ts) |
+
+First person is the same body seen from the head bone, with the head hidden. Third person moves the camera behind the shoulder, and closer when a wall is in the way.
+
+### Slopes, stairs and ledges
+
+The player is a capsule in the physics engine. While it stands on the ground, gravity is off and its height follows the surface, so it never slides down a slope or bounces on stairs ([ground.ts](src/player/ground.ts)).
+
+| | Limit |
+|---|---|
+| Steepest slope to stand on | about 53° |
+| Tallest step to walk up | 0.4 m |
+| Jump height | 1.1 m |
+
+Taller edges can be grabbed and climbed ([ledge.ts](src/player/ledge.ts)). The numbers are in [movementConstants.ts](src/player/movementConstants.ts).
+
+### Bots
+
+![A bot crouching behind the corner of a wall with its rifle ready](docs/images/enemy-cover-wall.webp)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Patrol
+    Patrol --> Search: hears a shot or a warning
+    Patrol --> Combat: sees a target
+    Search --> Combat: sees a target
+    Search --> Patrol: finds nothing
+    Combat --> Search: loses the target
+    Combat --> Patrol: target is dead
+
+    state Combat {
+        state "Run to cover" as RunToCover
+        [*] --> Open
+        Open --> RunToCover: finds a hiding place
+        Open --> Flank: teammates keep the target busy
+        RunToCover --> Hide
+        Hide --> Peek: waited or reloaded
+        Peek --> Hide: burst is over
+        Hide --> RunToCover: been here too long
+        Hide --> Open: target came close or went quiet
+        Flank --> RunToCover: reached the side
+    }
+```
+
+- **Senses:** bots need a clear line of sight and a moment to notice you. Distance, darkness, rain and fog all help you hide.
+- **Cover:** [cover.ts](src/ai/cover.ts) tests places nearby with rays, and picks one that hides a crouching body and still allows a shot over or around it.
+- **Teamwork:** at most half of those fighting you go around the side while the rest keep shooting. A close miss makes them duck.
+- **In Battleground** they also fight each other, look for one another and run from the edge of the zone.
+
+All the numbers are in [enemyConstants.ts](src/ai/enemyConstants.ts).
+
+### The safe zone
+
+Each new circle lies inside the last one. Outside it you lose health every second ([SafeZone.ts](src/modes/SafeZone.ts)).
+
+| Stage | Wait | Shrinks for | Radius afterwards, of the play area | Damage per second |
+|---|---|---|---|---|
+| 1 | 50 s | 45 s | 62% | 1 |
+| 2 | 40 s | 35 s | 38% | 2 |
+| 3 | 35 s | 30 s | 21% | 4 |
+| 4 | 30 s | 25 s | 10% | 7 |
+| 5 | 25 s | 20 s | 3.5% | 10 |
+| 6 | 20 s | 20 s | 0 | 14 |
+
+### Weapons
+
+| | Damage | Magazine | Rounds per minute | Reload |
+|---|---|---|---|---|
+| AK-47 | 35 | 30 | 600 | 2.4 s |
+| Pistol | 24 | 15 | 360 | 1.6 s |
+| Knife | 60 | | 130 | |
+
+A headshot does 2.5 times the damage, and a vest takes half of a hit until it is used up. Each weapon's numbers, and how it sits in the hand, are in [WeaponData.ts](src/weapon/WeaponData.ts). Add `?debug` to the address to adjust the hold while playing.
 
 ## Map Studio
 
-The level editor for spawns, patrol routes and props. Start it with `npm run studio`, or open **http://localhost:5173/studio** while `npm run dev` is running. The code is in `src/studio/`; how to use it is in [studio/README.md](studio/README.md).
+![The Map Studio with Pine Valley open, props on the left and the map in the middle](docs/images/map-studio.webp)
 
-**Save** writes `public/assets/maps/<mapId>.layout.json`, which the game loads. Until then your work is a draft in the browser, and only the Studio's **Play** button uses it.
+A map editor for props, spawns and patrol routes. Run `npm run studio`, or open http://localhost:5173/studio while `npm run dev` is running. The [Studio guide](studio/README.md) explains every tool.
 
-An AI can build maps too: `npm run map -- guide` explains how, and the Studio has an **AI** button for chat AIs.
+An AI can build maps too. One that runs commands, such as Claude Code, uses `npm run map -- guide`; for a chat AI, press **AI** in the Studio.
 
-The three Kenney maps are generated by `npm run layouts`, which uses the real model sizes and fails if props overlap. Running it overwrites what you saved for those maps, including their ramps, platforms and hills.
+```mermaid
+flowchart LR
+    YOU[You, in the Studio] --> LAYOUT
+    AI[An AI, with steps in metres] --> BUILD[npm run map -- build]
+    BUILD --> CHECK{Mistakes?}
+    CHECK -->|Lists them| AI
+    CHECK -->|None| LAYOUT[(Layout file)]
+    LAYOUT --> GAME[Game]
+    LAYOUT --> YOU
 
-## How FPP and TPP stay in sync
-
-Both views show the same character with the same weapon in its right hand. First
-person places the camera at the head bone and hides the head; third person moves
-the camera behind the shoulder.
-
-The crosshair raycast always uses `camera.three.position` and the camera-forward
-direction, so shooting behavior is identical in both views — only what you *see*
-changes. In TPP, `applySpineAim(pitch)` adds an additive rotation to the
-`mixamorigSpine1` / `mixamorigSpine2` bones so the upper body actually points at
-where the crosshair is.
-
-## Asset setup (you provide)
-
-The game runs out of the box with primitive placeholders. Drop these in to upgrade:
-
-### Map
-
-```
-public/assets/maps/dust.glb         (Y-up, 1 unit = 1 m, every mesh → trimesh collider)
+    classDef who fill:#ffc233,stroke:#b8860b,color:#141d2b
+    classDef tool fill:#2f6fb5,stroke:#1d4a7a,color:#ffffff
+    classDef result fill:#2f8f57,stroke:#1c5a36,color:#ffffff
+    class YOU,AI who
+    class BUILD,CHECK tool
+    class LAYOUT,GAME result
 ```
 
-### Mixamo character
+`npm run layouts` generates the first versions of Shooting Range, Suburban Street and Industrial Yard again. It **overwrites** what was saved for them since, including their ramps, platforms and hills.
 
-1. Go to **[mixamo.com](https://www.mixamo.com)** → sign in (free Adobe account)
-2. Pick **"Y Bot"** and download:
-   - Format: **glTF Binary (.glb)** (or FBX → convert with `fbx2gltf`)
-   - Skin: **WITH SKIN**
-   - Save as `public/assets/character/ybot.glb`
-3. For each animation below, search Mixamo, click Download:
-   - Format: **glTF Binary (.glb)**
-   - Skin: **WITHOUT SKIN** ← reuses Y Bot's skeleton, no retargeting needed
-   - FPS: 30, Keyframe Reduction: none
-4. Save under `public/assets/character/animations/`:
-
-| File                  | Mixamo search term       |
-|-----------------------|--------------------------|
-| `idle.glb`            | Idle                     |
-| `walk_forward.glb`    | Walking                  |
-| `run_forward.glb`     | Running                  |
-| `strafe_left.glb`     | Left Strafe Walking      |
-| `strafe_right.glb`    | Right Strafe Walking     |
-| `walk_backward.glb`   | Walking Backwards        |
-| `jump.glb`            | Jumping                  |
-| `firing_rifle.glb`    | Firing Rifle             |
-| `reload_rifle.glb`    | Reload Rifle             |
-
-5. Rename `public/assets/character/manifest.json.example` → `manifest.json`.
-
-The runtime fetches `manifest.json`; if it's missing, you get the placeholder
-humanoid. Adding more animations is data-only — extend the manifest and the
-bindings in `ThirdPersonCharacter.load()`.
-
-## Maps
-
-Drop GLBs into `public/assets/maps/` or add new map modules under `src/maps/`. Maps are **lazy-loaded** — only metadata is in the initial bundle:
-
-1. **Metadata-only import** in `MapMenu.ts`:
-   ```typescript
-   import { MAPS } from './maps'  // Only id, name, description
-   ```
-
-2. **Dynamic import** in `Scene.ts` when a map is selected:
-   ```typescript
-   const mod = await loadMap(id)  // Full map module loaded on-demand
-   ```
-
-### Adding a new map
-
-1. Create `src/maps/myMap.ts`:
-   ```typescript
-   import type { MapDefinition } from './index'
-   
-   export const myMap: MapDefinition = {
-     id: 'myMap',
-     name: 'My Map',
-     description: 'Description here',
-     scene: { groundSize: 220, groundColor: 0x6d7c62 },
-     async build(b) {
-       // Place props and set up the map
-       await b.place('./assets/kenney/roads/tile-low.glb', [0, 0, 0], 0, 1)
-     }
-   }
-   ```
-
-2. Add to the loader switch in `src/maps/index.ts`:
-   ```typescript
-   export async function loadMap(id: string): Promise<MapDefinition | null> {
-     switch (id) {
-       case 'myMap':
-         return (await import('./myMap')).myMap
-       // ...
-     }
-   }
-   ```
-
-3. Add metadata to `MAPS` array in `src/maps/index.ts`:
-   ```typescript
-   export const MAPS: MapMeta[] = [
-     { id: 'myMap', name: 'My Map', description: 'Description here' },
-     // ...
-   ]
-   ```
-
-Each map becomes a separate JS chunk (typically 0.2–3 KB gzipped) and only loads when selected.
-
-## Weapons
-
-Drop GLBs into `public/assets/weapons/ak47.glb` etc. If absent, a chunky
-primitive rifle is rendered. Each weapon's `mount` in `src/weapon/WeaponData.ts`
-sets its real length in metres and where the hand grips it, so it is the same
-size on every character. Add `?debug` to the URL to tune it live.
-
-## Inspecting a GLB
+## Project layout
 
 ```
-npx tsx scripts/inspect-glb.ts public/assets/character/ybot.glb
+src/
+├── main.ts        Connects everything; the frame loop
+├── Player.ts      Movement of the player's capsule (more in player/)
+├── Camera.ts      First-person, third-person, driving and death views
+├── Scene.ts       Loads maps, light and props
+├── player/        Ground, stairs, crouching, ledges
+├── character/     Models, animation, foot IK, aiming
+├── weapon/        Weapon data, shooting, reloading, knife
+├── ai/            Bots: senses, cover, squads, pathfinding, damage
+├── modes/         Team deathmatch, Battleground, loot, safe zone
+├── net/           Online matches
+├── vehicle/       Cars
+├── weather/       Time of day, rain, fog, torch
+├── audio/         Sounds, surroundings, footsteps
+├── particle/      Muzzle flashes, bullet holes, explosions
+├── maps/          Map list and loader; build/ turns steps into maps
+├── studio/        Map Studio
+├── menu/, ui/     Menus, online lobby, minimap, styles
+├── setup/         Joins the systems for main.ts
+└── debug/         Tools shown with ?debug
+server/            Serves the built game and its online rooms
+scripts/           Map command, model tools, dev server plugins
+public/assets/     Models, animations, sounds and map layouts
 ```
 
-Lists animation clips, bone node names, and skins — useful to confirm the
-exact Mixamo bone names you got and adjust `WeaponData.ts` offsets.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with the game, rooms and Studio |
+| `npm run build` | Checks the types and builds into `dist/` |
+| `npm start` | Serves the built game and online rooms |
+| `npm run studio` | Opens the Map Studio |
+| `npm run map` | Builds maps from the command line |
+| `npm run structures` | Makes the ramp, stairs, container and hill models again |
+| `npm run inspect-glb <file>` | Lists the animations and bones in a model |
 
-## Build configuration
+**Debugging:** `?debug` shows the tools (F7 for player physics), `?nav` draws where bots can walk, and N opens the lighting panel.
 
-The `vite.config.ts` includes optimizations for production builds:
+**Size:** the code is about 1 MB compressed on the first load, of which Rapier is 770 KB and Three.js 160 KB. Models and sounds come on top, and each map loads when it is chosen.
 
-```typescript
-build: {
-  target: 'es2022',
-  sourcemap: false,
-  chunkSizeWarningLimit: 2100,  // Accommodate Rapier (2,055 KB)
-  rollupOptions: {
-    output: {
-      manualChunks(id) {
-        // Split Three.js and Rapier into separate chunks
-        if (id.includes('three')) return 'three'
-        if (id.includes('@dimforge/rapier3d-compat')) return 'rapier'
-      },
-      codeSplitting: true  // Enable explicit code-splitting
-    }
-  }
-}
-```
+## Making it your own
 
-Maps are dynamically imported and automatically split into separate chunks by Rollup.
+- **A new map:** use the Studio's **New map**. It appears in the menu by itself.
+- **A new character:** add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations.
+- **A new weapon model:** replace a file in `public/assets/weapons/`, then set its length and grip in [WeaponData.ts](src/weapon/WeaponData.ts).
+- **Other weather:** add an entry to [conditions.ts](src/weather/conditions.ts).
 
-## Rapier WASM note
+## Contributing
 
-This template uses **`@dimforge/rapier3d-compat`**, which inlines the WASM as
-base64 (≈ 760 KB gzipped). No extra Vite plugins. If you switch to the
-non-`-compat` `@dimforge/rapier3d`, you'll need `vite-plugin-wasm` +
-`vite-plugin-top-level-await`.
+Bug reports, ideas, maps and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. If you find the project useful, a star helps others find it.
 
-## Bundle size & optimization
+## License and credits
 
-Latest production build (with lazy-loaded maps):
-
-```
-Initial load:
-  dist/assets/index-*.js       ~31 KB gz   (app + menu code)
-  dist/assets/three-*.js      ~150 KB gz   (Three.js + GLTFLoader)
-  dist/assets/rapier-*.js     ~772 KB gz   (Rapier WASM, base64-embedded)
-                              ───────────
-                              ~953 KB gz first load
-
-Lazy-loaded on map selection:
-  dist/assets/shootRange-*.js        ~1 KB gz
-  dist/assets/suburbanStreet-*.js    ~1 KB gz
-  dist/assets/industrialYard-*.js    ~1 KB gz
-  dist/assets/deathmatch1-*.js     ~0.2 KB gz
-  dist/assets/deathmatch2-*.js     ~0.2 KB gz
-```
-
-### Optimization details
-
-- **Maps are lazy-loaded**: Only metadata (id, name, description) is in the initial bundle. The actual map code loads when the user selects a map from the menu.
-- **Code-splitting enabled**: Vite automatically splits large dependencies (Three.js, Rapier) into separate chunks.
-- **Dynamic imports**: Map modules use dynamic `import()`, keeping them out of the initial bundle.
-- **GLB assets**: Character, weapons, and map GLB files are fetched on-demand and don't count against the bundle.
-
-## Credits
-
-Sounds and models by other people are listed in [CREDITS.md](CREDITS.md), with their sources.
-
-## License
-
-MIT — go nuts.
+The code is under the [MIT license](LICENSE). Models, animations and sounds have licenses of their own; [CREDITS.md](CREDITS.md) lists sources.

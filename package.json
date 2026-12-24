@@ -2,6 +2,11 @@
   "name": "fppandtpp",
   "private": true,
   "version": "0.1.0",
+  "description": "Multiplayer first-person and third-person shooter in the browser, built with Three.js, Rapier and TypeScript",
+  "keywords": ["threejs", "rapier", "typescript", "fps", "third-person-shooter", "multiplayer", "browser-game", "webgl", "inverse-kinematics", "battle-royale"],
+  "homepage": "https://fpp-tpp-shooter-starter.vercel.app",
+  "repository": { "type": "git", "url": "git+https://github.com/mshaheerz/fpp-tpp-shooter-starter.git" },
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
