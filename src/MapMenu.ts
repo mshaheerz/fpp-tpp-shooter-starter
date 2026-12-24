@@ -1,5 +1,5 @@
 import type AudioManager from './audio/AudioManager'
-import { MAPS, type MapMeta } from './maps'
+import { PLAYABLE_MAPS, type MapMeta } from './maps'
 import { clamp } from './common/math'
 import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
@@ -52,7 +52,7 @@ export class MapMenu {
   private screen: Screen = 'home'
   private characters = loadStoredCharacterSelection()
   private mode: GameMode = 'roam'
-  private map: MapMeta = MAPS[0]
+  private map: MapMeta = PLAYABLE_MAPS[0]
   private bots = 4
   private opponents = 20
   private conditions: ConditionsChoice = 'day'
@@ -190,7 +190,7 @@ export class MapMenu {
     const start = menuItem('Start', () => this.start())
     start.classList.add('start-button')
 
-    for (const map of MAPS) {
+    for (const map of PLAYABLE_MAPS) {
       const picture = el('img')
       picture.src = mapPicture(map.id)
       picture.alt = ''
@@ -266,7 +266,7 @@ export class MapMenu {
 
   /** Offer only the maps that suit a mode. */
   private showMapsFor(mode: GameMode, maps: HTMLElement) {
-    const fitting = MAPS.filter(({ modes }) => modes.includes(mode))
+    const fitting = PLAYABLE_MAPS.filter(({ modes }) => modes.includes(mode))
     for (const tile of maps.querySelectorAll<HTMLElement>('.map-tile')) {
       tile.classList.toggle('hidden', !fitting.some(({ id }) => id === tile.dataset.map))
     }

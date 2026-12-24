@@ -2,6 +2,7 @@
   {
     "id": "man",
     "name": "man",
+    "isDraft": true,
     "scene": {
       "kind": "props",
       "groundSize": 220,

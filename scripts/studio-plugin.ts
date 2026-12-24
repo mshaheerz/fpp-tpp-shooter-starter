@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { createMap, layoutPath, Refusal, writeLayout } from './map-files'
+import { createMap, layoutPath, Refusal, setDraft, writeLayout } from './map-files'
 
 const PAGE = '/studio'
 const SAVE_ENDPOINT = '/__studio/layout'
 const CREATE_ENDPOINT = '/__studio/maps'
+const DRAFT_ENDPOINT = '/__studio/draft'
 const MAX_LAYOUT_BYTES = 5_000_000
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void
@@ -61,6 +62,7 @@ export function studioPlugin(): Plugin {
       const { root } = server.config
       server.middlewares.use(SAVE_ENDPOINT, writeEndpoint((layout, url) => writeLayout(root, url.searchParams.get('map'), layout)))
       server.middlewares.use(CREATE_ENDPOINT, writeEndpoint((map: any) => createMap(root, map ?? {})))
+      server.middlewares.use(DRAFT_ENDPOINT, writeEndpoint((map: any) => setDraft(root, map?.id, map?.isDraft)))
       // Lets an open Studio show what `npm run map` or an editor wrote.
       server.watcher.on('change', (file) => {
         const mapId = basename(file).replace(/\.layout\.json$/, '')

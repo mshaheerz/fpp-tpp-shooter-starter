@@ -23,7 +23,7 @@ export async function writeLayout(root: string, mapId: unknown, layout: unknown)
   await writeFile(layoutPath(root, mapId), toFileText(layout))
 }
 
-/** Add a map to the game: its layout file, and its entry in the list of maps. */
+/** Add a map to the project as a draft: its layout file, and its entry in the list of maps. */
 export async function createMap(root: string, { id, name, scene, layout }: CustomMap & { layout: MapLayout }) {
   checkLayout(layout, id)
   if (typeof name !== 'string' || !name.trim() || name.length > 40) throw new Refusal('The map needs a name of at most 40 letters')
@@ -42,5 +42,17 @@ export async function createMap(root: string, { id, name, scene, layout }: Custo
     throw error
   }
   // Vite sees this change and reloads the open pages.
-  await writeFile(listFile, toFileText([...maps, { id, name: name.trim(), scene }]))
+  await writeFile(listFile, toFileText([...maps, { id, name: name.trim(), isDraft: true, scene }]))
+}
+
+/** Take a map out of the game's menus, or put it in. Only for maps made in the Studio. */
+export async function setDraft(root: string, id: unknown, isDraft: unknown) {
+  if (typeof isDraft !== 'boolean') throw new Refusal('A map is a draft or it is not')
+  const listFile = resolve(root, LIST)
+  const maps: CustomMap[] = JSON.parse(await readFile(listFile, 'utf8'))
+  if (!maps.some((map) => map.id === id)) throw new Refusal('Only maps made in the Studio can be drafts')
+  const changed = maps.map(({ id: mapId, name, description, isDraft: wasDraft, scene }) => ({
+    id: mapId, name, description, isDraft: (mapId === id ? isDraft : wasDraft) || undefined, scene,
+  }))
+  await writeFile(listFile, toFileText(changed))
 }

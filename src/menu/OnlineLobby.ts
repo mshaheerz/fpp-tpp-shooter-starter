@@ -1,5 +1,5 @@
 import { clamp } from '../common/math'
-import { MAPS } from '../maps'
+import { MAPS, PLAYABLE_MAPS } from '../maps'
 import {
   DEFAULT_ROOM_SETTINGS, NAME_LENGTH, ROOM_SIZE,
   type OnlineMode, type Refusal, type RoomPlayer, type RoomSettings, type RoomState, type Side,
@@ -222,7 +222,7 @@ export class OnlineLobby {
       get: () => String(this.now[key]),
       step: (direction) => change({ [key]: clamp(this.now[key] + direction * step, LIMITS[key][0], LIMITS[key][1]) }),
     })
-    const mapsFor = (mode: OnlineMode) => MAPS.filter(({ modes }) => modes.includes(mode)).map(({ id }) => id)
+    const mapsFor = (mode: OnlineMode) => PLAYABLE_MAPS.filter(({ modes }) => modes.includes(mode)).map(({ id }) => id)
     const { conditions } = this.options
     return [
       {

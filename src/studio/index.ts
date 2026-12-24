@@ -1,5 +1,6 @@
 import { el } from '../menu/dom'
 import { MAPS } from '../maps'
+import { CUSTOM_MAPS } from '../maps/mapScenes'
 import { initAi } from './ai'
 import { copySelected, deleteSelected, select, setTool } from './actions'
 import { findProblems } from './check'
@@ -13,7 +14,7 @@ import { initOverlays, updateOverlays } from './overlays'
 import { cancelPress, initPointer } from './pointer'
 import { initNewMap } from './newMap'
 import { onRefresh, refresh } from './refresh'
-import { discardDraft, importLayout, initSession, openMap, playMap, saveToGame } from './session'
+import { discardDraft, importLayout, initSession, openMap, playMap, saveToGame, setPublished } from './session'
 import { buildPalette, updateSidebar } from './sidebar'
 import { state, toolAsset, type TransformMode } from './state'
 import { injectStyles } from './styles'
@@ -25,7 +26,7 @@ import { focusOn, grid, initView, toggleTopView } from './view'
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const onClick = (id: string, run: () => void) => byId(id).addEventListener('click', run)
 
-const mapDropdown = createDropdown('Map', MAPS.map(({ id, name }) => [id, name]), '', (id) => void openMap(id))
+const mapDropdown = createDropdown('Map', MAPS.map(({ id, name, isDraft }) => [id, isDraft ? `${name} (draft)` : name]), '', (id) => void openMap(id))
 const snapDropdown = createDropdown(
   'Snap',
   [['0', 'No snap'], ...[0.25, 0.5, 1, 2, 4].map((step): [string, string] => [String(step), `${step} m`])],
@@ -74,10 +75,24 @@ function setupToolbar() {
     refresh()
   })
   onClick('discard-btn', () => void discardDraft())
+  onClick('publish-btn', () => void togglePublished())
   onClick('run-btn', () => void playMap())
   onClick('save-btn', () => void saveToGame())
   // Only the dev server can write files.
   byId('save-btn').hidden = !import.meta.env.DEV
+}
+
+const openCustomMap = () => CUSTOM_MAPS.find(({ id }) => id === state.mapId)
+
+async function togglePublished() {
+  const map = openCustomMap()
+  if (!map) return
+  if (map.isDraft) {
+    const problems = await findProblems()
+    const warning = problems.length ? `\n\nCheck found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`} on it.` : ''
+    if (!confirm(`Show "${map.name}" in the game's menu?${warning}`)) return
+  }
+  await setPublished(Boolean(map.isDraft))
 }
 
 function useTransformMode(mode: TransformMode) {
@@ -95,9 +110,15 @@ function updateToolbar() {
   }
   byId('measure-btn').classList.toggle('active', state.tool === 'measure')
   byId('grid-toggle').classList.toggle('active', grid.visible)
-  byId('draft-state').textContent = state.isDraft ? 'Unsaved draft' : 'Saved'
+  byId('draft-state').textContent = state.isDraft ? 'Unsaved changes' : 'Saved'
   byId('draft-state').classList.toggle('is-draft', state.isDraft)
   byId('discard-btn').hidden = !state.isDraft
+  const map = openCustomMap()
+  const publish = byId('publish-btn')
+  // The built-in maps are always in the game, and only the dev server can change the list.
+  publish.hidden = !map || !import.meta.env.DEV
+  publish.textContent = map?.isDraft ? 'Publish' : 'Make draft'
+  publish.title = map?.isDraft ? 'Show this map in the game\'s menu' : 'Take this map out of the game\'s menu until it is finished'
   byId('status').textContent = statusText()
 }
 

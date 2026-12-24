@@ -69,7 +69,7 @@ The menu only shows the maps that suit the chosen mode.
 | Team deathmatch 1 | Team deathmatch | A walled arena with containers and ramps |
 | Team deathmatch 2 | Team deathmatch | A wide scrapyard with towers and wrecks |
 
-Maps made in the Studio are added to the menu. Those with a play area of 120 m or more, measured from the middle, are offered for Battleground and get cars. Smaller ones are offered for Team deathmatch.
+Maps made in the Studio are drafts, which the menu leaves out until you press **Publish** there. Those with a play area of 120 m or more, measured from the middle, are offered for Battleground and get cars. Smaller ones are offered for Team deathmatch.
 
 ### Starting from a link
 
@@ -340,6 +340,8 @@ A headshot does 2.5 times the damage, and a vest takes half of a hit until it is
 
 A map editor for props, spawns and patrol routes. Run `npm run studio`, or open http://localhost:5173/studio while `npm run dev` is running. The [Studio guide](studio/README.md) explains every tool.
 
+New maps are drafts, which the game's menus leave out until you press **Publish**. Until you save, your work stays in the browser, and only the Studio's **Play** button uses it.
+
 An AI can build maps too. One that runs commands, such as Claude Code, uses `npm run map -- guide`; for a chat AI, press **AI** in the Studio.
 
 ```mermaid
@@ -407,7 +409,7 @@ public/assets/     Models, animations, sounds and map layouts
 
 ## Making it your own
 
-- **A new map:** use the Studio's **New map**. It appears in the menu by itself.
+- **A new map:** use the Studio's **New map**, then press **Publish** when it is finished to show it in the menu.
 - **A new character:** add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations. After adding animations of your own, run `npm run slim-animations`, or each one downloads a whole body with it.
 - **A new weapon model:** replace a file in `public/assets/weapons/`, then set its length and grip in [WeaponData.ts](src/weapon/WeaponData.ts).
 - **Other weather:** add an entry to [conditions.ts](src/weather/conditions.ts).

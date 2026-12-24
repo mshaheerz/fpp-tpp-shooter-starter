@@ -31,6 +31,8 @@ export interface CustomMap {
   name: string
   /** Shown in the menu; maps made in the Studio have none. */
   description?: string
+  /** Not finished: only the Studio shows it, not the game's menus. */
+  isDraft?: boolean
   scene: MapScene
 }
 

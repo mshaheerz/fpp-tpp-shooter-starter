@@ -15,13 +15,15 @@ export interface MapMeta {
   description: string
   /** The modes it suits; the menu only offers it in these. */
   modes: GameMode[]
+  /** Not finished yet, so the menu doesn't offer it at all. */
+  isDraft?: boolean
 }
 
 /**
  * Full map definition including the build function. Only loaded when the map
  * is actually selected to play.
  */
-export interface MapDefinition extends Omit<MapMeta, 'modes'> {
+export interface MapDefinition extends Omit<MapMeta, 'modes' | 'isDraft'> {
   /** Optional ground-plane override (size in meters, color, or skip the default
    *  flat plane entirely — set `noDefaultGround: true` for monolithic GLB maps
    *  that ship their own floor geometry). */
@@ -33,7 +35,7 @@ export interface MapDefinition extends Omit<MapMeta, 'modes'> {
 }
 
 /**
- * Metadata registry of all selectable maps shown in the menu.
+ * Metadata registry of all maps. Menus offer the ones in `PLAYABLE_MAPS`.
  * Order here is the order shown in the menu.
  * Maps made in the Studio follow the built-in ones. To add a built-in map, add an
  * entry here and implement the loader in `loadMap()`.
@@ -74,8 +76,12 @@ export const MAPS: MapMeta[] = [
     name: map.name,
     description: map.description ?? 'Made in the Map Studio.',
     modes: modesOf(map),
+    isDraft: map.isDraft,
   })),
 ]
+
+/** The maps that are finished. Drafts stay in the Studio. */
+export const PLAYABLE_MAPS = MAPS.filter(({ isDraft }) => !isDraft)
 
 /** Large open maps are for a battleground; on small ones a team can find each other. */
 function modesOf({ scene }: CustomMap): GameMode[] {

@@ -10,7 +10,7 @@ import { MAPS } from '../src/maps/index'
 import type { MapLayout } from '../src/maps/layoutTypes'
 import { getMapScene, playAreaOf } from '../src/maps/mapScenes'
 import { newMapId } from '../src/maps/newMapId'
-import { createMap, layoutPath, Refusal, writeLayout } from './map-files'
+import { createMap, layoutPath, Refusal, setDraft, writeLayout } from './map-files'
 import { createBoundsReader } from './model-bounds'
 import { takePicture } from './map-picture'
 
@@ -21,7 +21,7 @@ const HELP = `Build maps without a mouse. Run with: npm run map -- <command>
   guide                     how to write steps, and every prop with its size (read this first)
   props [search]            the props, with their sizes
   list                      the maps
-  new <name>                create a map
+  new <name>                create a map; it is a draft, which the game's menus don't show
       --ground grass|concrete|sand   (default grass)
       --size <metres>       width of the ground (default 220)
       --play <metres>       how far from the middle characters can walk (default 60)
@@ -33,6 +33,8 @@ const HELP = `Build maps without a mouse. Run with: npm run map -- <command>
   picture <map> <file.png>  a picture from the Studio; needs "npm run dev" and Chrome or Edge
       --view top|corner     (default corner)
       --url <address>       of the dev server (default http://localhost:5173)
+  publish <map>             show a finished map in the game's menus
+  draft <map>               take it out of the menus again
   undo <map>                go back to before the last build; again to redo it`
 
 const GROUNDS: Record<string, number> = { grass: 0x6d7c62, concrete: 0x595c52, sand: 0xb59a6a }
@@ -103,7 +105,7 @@ async function main() {
     case 'props':
       return listProps(boundsOf, target)
     case 'list':
-      return MAPS.map(({ id, name }) => `${id}: ${name}`).join('\n')
+      return MAPS.map(({ id, name, isDraft }) => `${id}: ${name}${isDraft ? ' (draft)' : ''}`).join('\n')
 
     case 'new': {
       if (!target) throw new Refusal('Give the map a name: npm run map -- new "Dust Town"')
@@ -120,7 +122,7 @@ async function main() {
         scene: source ? getMapScene(source)! : { kind: 'props', groundSize, groundColor, playArea },
         layout: source ? { ...(await readLayout(source)), mapId: id } : { version: 1, mapId: id, playerSpawn: { x: 0, y: 0, z: 0 } },
       })
-      return `Created "${id}". Build on it with: npm run map -- build ${id} steps.json`
+      return `Created "${id}" as a draft. Build on it with: npm run map -- build ${id} steps.json`
     }
 
     case 'build': {
@@ -146,6 +148,13 @@ async function main() {
       }
       await rename(temporary, backup)
       return `Went back to the version of ${id} before the last build.`
+    }
+
+    case 'publish':
+    case 'draft': {
+      const id = findMap(target)
+      await setDraft(root, id, command === 'draft')
+      return command === 'draft' ? `${id} is a draft now. Only the Studio shows it.` : `${id} is in the game's menus now.`
     }
 
     case 'check': {

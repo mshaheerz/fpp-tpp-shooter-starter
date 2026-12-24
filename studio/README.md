@@ -8,7 +8,9 @@ The level editor of the game. Run `npm run studio`, or open **http://localhost:5
 2. Pick something in the **Place** panel and click the map. `Esc` stops placing.
 3. Press **Play** to try the map, and **Save** to write it into the project.
 
-Every change is kept as a draft in the browser. **Discard** goes back to the saved version. **Save** needs the dev server; use **Export** in a built version.
+New maps are drafts: the Studio shows them, the game's menus don't. **Publish** puts a finished map in the menus, and **Make draft** takes it out again. The built-in maps are always published.
+
+Every change is kept in the browser until you save it. **Discard** goes back to the saved version. **Save** needs the dev server; use **Export** in a built version.
 
 | Tool | What it does |
 |---|---|
@@ -43,9 +45,10 @@ npm run map -- new "Dust Town" --ground sand
 npm run map -- build dust-town steps.json    add things; shows the map as text and lists mistakes
 npm run map -- picture dust-town town.png    needs `npm run dev`
 npm run map -- undo dust-town                go back to before the last build
+npm run map -- publish dust-town             show it in the game's menus
 ```
 
-An open Studio shows each build at once, unless you have an unsaved draft of that map.
+An open Studio shows each build at once, unless you have unsaved changes on that map.
 
 With a chat AI, press **AI** in the toolbar: copy the instructions into the chat, and paste its answer back.
 

@@ -11,4 +11,6 @@ Don't write `*.layout.json` files by hand. Use the map command, which knows the 
 3. Write the steps to a JSON file and run `build <map> <file>`. Work in a few rounds: edge and roads, buildings, cover, then the player and enemies.
 4. After each build, fix the listed problems and look at the drawn map. `picture <map> <file.png>` shows the real thing if the dev server is running; add `--view top` for a plan.
 
+New maps are drafts that only the Studio shows. Run `publish <map>` only when the user says the map is finished.
+
 `undo <map>` goes back one build. Play a map at `/?map=<id>`.

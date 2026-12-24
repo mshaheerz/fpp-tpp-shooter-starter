@@ -75,7 +75,7 @@ export async function openMap(id: string) {
     setEntities(entities)
     resetHistory()
     rememberMap(id)
-    if (isDraft) toast('Opened your unsaved draft of this map.')
+    if (isDraft) toast('Opened this map with your unsaved changes.')
   } catch (error) {
     console.error('[studio] could not open', id, error)
     if (request === openRequest) toast(`Could not open the map: ${messageOf(error)}`, true)
@@ -125,7 +125,7 @@ async function showChangedFile(mapId: string) {
     const layout = await fetchLayout(mapId)
     // Saving here changes the file as well.
     if (!layout || mapId !== state.mapId || JSON.stringify(layout) === JSON.stringify(buildLayout())) return
-    if (state.isDraft) return toast('The file of this map changed. Discard your draft to see it.')
+    if (state.isDraft) return toast('The file of this map changed. Discard your changes to see it.')
     showSaved(layout)
     toast('The map was changed outside the Studio.')
   } catch (error) {
@@ -152,7 +152,7 @@ async function saveDraft() {
   try {
     await saveLayoutToIndexedDB(state.mapId, buildLayoutText())
   } catch (error) {
-    toast(`Your draft could not be saved: ${messageOf(error)}`, true)
+    toast(`Your changes could not be kept: ${messageOf(error)}`, true)
   }
 }
 
@@ -161,8 +161,8 @@ function cancelAutosave() {
   autosaveTimer = 0
 }
 
-/** Write the layout into the project, so the game always uses it. */
-export async function saveToGame() {
+/** Write the layout into the project, so the game always uses it. Returns whether it worked. */
+export async function saveToGame(): Promise<boolean> {
   const { mapId } = state
   const text = buildLayoutText()
   try {
@@ -176,8 +176,10 @@ export async function saveToGame() {
       refresh()
     }
     toast(`Saved to public/assets/maps/${mapId}.layout.json`)
+    return true
   } catch (error) {
     toast(`Could not save: ${messageOf(error)}`, true)
+    return false
   }
 }
 
@@ -199,8 +201,26 @@ export async function createMap(name: string, scene: MapScene, isCopy: boolean) 
     rememberMap(previous)
     throw new Error(await response.text())
   }
-  setTimeout(() => location.reload(), 1500)
+  reloadSoon()
 }
+
+/** Show the open map in the game's menus, or keep it as a draft in the Studio. */
+export async function setPublished(isPublished: boolean) {
+  const { mapId } = state
+  // The game should get what is on screen, not an older version.
+  if (isPublished && state.isDraft && !(await saveToGame())) return
+  await saveDraft()
+  try {
+    const response = await fetch('/__studio/draft', { method: 'POST', body: JSON.stringify({ id: mapId, isDraft: !isPublished }) })
+    if (!response.ok) throw new Error(await response.text())
+    reloadSoon()
+  } catch (error) {
+    toast(`Could not change the map: ${messageOf(error)}`, true)
+  }
+}
+
+/** The dev server reloads the page when the list of maps changes. This is for when it doesn't. */
+const reloadSoon = () => setTimeout(() => location.reload(), 1500)
 
 /** Play the map as it is now, without saving it to the project. */
 export async function playMap() {
