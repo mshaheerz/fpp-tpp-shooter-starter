@@ -17,6 +17,8 @@ export class InputManager {
   locked = false
   /** True once the player has clicked into the game for the first time. */
   engaged = false
+  /** While true the keys do nothing, e.g. in a menu over a match that goes on. */
+  muted = false
 
   /** Fired when the mouse is captured by the game or released. */
   onLockChange?: (locked: boolean) => void
@@ -32,6 +34,8 @@ export class InputManager {
 
     document.addEventListener('keydown', (e) => {
       const code = e.code
+      // Tab would move the focus out of the game.
+      if (code === 'Tab' && this.locked) e.preventDefault()
       if (!this.keys.has(code)) {
         this.pressedThisFrame.add(code)
         this.pressedThisStep.add(code)
@@ -84,12 +88,12 @@ export class InputManager {
   }
 
   isDown(code: string): boolean {
-    return this.keys.has(code)
+    return !this.muted && this.keys.has(code)
   }
 
   /** True only for the first frame the key went down. */
   wasPressed(code: string): boolean {
-    return this.pressedThisFrame.has(code)
+    return !this.muted && this.pressedThisFrame.has(code)
   }
 
   /**
@@ -97,7 +101,7 @@ export class InputManager {
    * frames run no step, and `wasPressed` would miss a press made in one of them.
    */
   wasPressedInStep(code: string): boolean {
-    return this.pressedThisStep.has(code)
+    return !this.muted && this.pressedThisStep.has(code)
   }
 
   /** Read & reset the accumulated mouse delta for this frame. */

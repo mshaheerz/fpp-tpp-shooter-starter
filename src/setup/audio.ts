@@ -4,7 +4,7 @@ import { StepTracker, stepVolume } from '../audio/StepTracker'
 import { stepSound } from '../audio/surfaces'
 import type { Player } from '../Player'
 import type { Scene } from '../Scene'
-import type { TdmState } from '../modes/TdmMatch'
+import type { Match } from '../modes/session'
 
 /** Health at which the heartbeat starts. */
 const LOW_HEALTH = 30
@@ -58,7 +58,7 @@ export function createPlayerSounds(audio: AudioManager, player: Player, scene: S
 /** Ticks once per second of the countdown before a round. */
 export function createCountdownSound(audio: AudioManager) {
   let lastSecond = 0
-  return (match: TdmState | null) => {
+  return (match: Match['state'] | null) => {
     const second = match?.phase === 'countdown' ? Math.ceil(match.timer) : 0
     if (second !== lastSecond && second > 0) audio.play('countdown')
     lastSecond = second

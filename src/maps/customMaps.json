@@ -11,6 +11,7 @@
   {
     "id": "pine-valley",
     "name": "Pine Valley",
+    "description": "Farms, a factory and pine woods between the hills.",
     "scene": {
       "kind": "props",
       "groundSize": 420,
@@ -21,6 +22,7 @@
   {
     "id": "scrap-yard",
     "name": "Scrap Yard",
+    "description": "Tight lanes between walls, containers and wrecks.",
     "scene": {
       "kind": "props",
       "groundSize": 90,

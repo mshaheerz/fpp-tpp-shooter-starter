@@ -3,7 +3,7 @@ import { Vector3, Mesh, CapsuleGeometry, MeshStandardMaterial } from 'three'
 import type { PhysicsSystem } from './PhysicsSystem'
 import type { InputManager } from './InputManager'
 import type { CameraRig } from './Camera'
-import type { Combatant, Team } from './ai/DamageSystem'
+import { ZONE_TEAM, type Combatant, type Team } from './ai/DamageSystem'
 import { dlog } from './debug/log'
 import { updateCrouch } from './player/crouch'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
@@ -34,6 +34,14 @@ import {
 const _hVel = new Vector3()
 const _wishDir = new Vector3()
 const _temp = new Vector3()
+
+/** Part of the damage a vest takes. */
+const ARMOR_SHARE = 0.5
+export const MAX_ARMOR = 60
+
+/** What a vest with `armor` points left takes of some damage. */
+export const takenByVest = (armor: number, amount: number, fromTeam: Team) =>
+  fromTeam === ZONE_TEAM ? 0 : Math.min(armor, amount * ARMOR_SHARE)
 
 /**
  * Quake-style player movement on a Rapier capsule.
@@ -67,12 +75,18 @@ export class Player implements Combatant {
   // ── Combatant (health / team) ──────────────────────────────────────────────
   readonly id = 'player'
   readonly name = 'You'
+  readonly isHuman = true
   team: Team = 'blue'
   maxHp = PLAYER_MAX_HP
   hp = PLAYER_MAX_HP
   alive = true
+  /** Points left on the vest, which takes part of the damage. */
+  armor = 0
+  readonly maxArmor = MAX_ARMOR
+  /** How much of some damage is taken by what the player sits in. */
+  shelter?: (amount: number) => number
   /** Fired when damaged (HUD flash / damage indicator). */
-  onDamaged?: (amount: number, source?: Combatant) => void
+  onDamaged?: (amount: number, source: Combatant | undefined, fromTeam: Team) => void
   /** Fired the frame the player dies. */
   onDeath?: () => void
   /** Fired when the player starts a new life or round. */
@@ -402,6 +416,10 @@ export class Player implements Combatant {
     return (this.currentHalfHeight + this.radius) * this.eyeHeightFraction
   }
 
+  get bodyTop(): number {
+    return this.capsuleBottomOffset
+  }
+
   /** Distance from capsule center down to the feet, in metres (tracks crouch).
    *  Used by the TPP character to keep its feet planted while ducking. */
   get capsuleBottomOffset(): number {
@@ -458,10 +476,18 @@ export class Player implements Combatant {
     return out.copy(this.position)
   }
 
-  takeDamage(amount: number, _fromTeam: Team, source?: Combatant): boolean {
+  takeDamage(amount: number, fromTeam: Team, source?: Combatant): boolean {
     if (!this.alive || amount <= 0) return false
-    this.hp = Math.max(0, this.hp - amount)
-    this.onDamaged?.(amount, source)
+    if (fromTeam !== ZONE_TEAM) amount -= this.shelter?.(amount) ?? 0
+    const absorbed = takenByVest(this.armor, amount, fromTeam)
+    return this.suffer(amount, Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed, fromTeam, source)
+  }
+
+  /** Damage that leaves this much health and armour. Returns true if the player died. */
+  suffer(amount: number, hp: number, armor: number, fromTeam: Team, source?: Combatant): boolean {
+    this.armor = armor
+    this.hp = hp
+    this.onDamaged?.(amount, source, fromTeam)
     if (this.hp <= 0) {
       this.alive = false
       this.jumping = false
@@ -470,6 +496,31 @@ export class Player implements Combatant {
       return true
     }
     return false
+  }
+
+  /** Get into a car: from now on `ride` says where the player is. */
+  board() {
+    releaseLedge(this)
+    this.mode = 'driving'
+    this.jumping = false
+    this.crouching = false
+    this.stepSmoothOffset = 0
+    this.body.setEnabled(false)
+  }
+
+  ride(seat: Vector3, velocity: Vector3) {
+    this.previousPosition.copy(this.position)
+    this.position.copy(seat)
+    this.velocity.copy(velocity)
+    this.grounded = true
+  }
+
+  /** Get out at `place`. */
+  alight(place: Vector3) {
+    this.mode = 'normal'
+    this.body.setEnabled(true)
+    this.velocity.set(0, 0, 0)
+    this.placeAt(place)
   }
 
   /** Put the player on the map, keeping health and ammo, e.g. after falling out. */
@@ -483,6 +534,7 @@ export class Player implements Combatant {
   /** Reset health + teleport to a spawn point for a new round. */
   respawn(pos: Vector3) {
     this.hp = this.maxHp
+    this.armor = 0
     this.alive = true
     this.crouching = false
     this.crouchT = 0

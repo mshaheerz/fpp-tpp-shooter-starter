@@ -1,6 +1,6 @@
 import { Group, Object3D, Vector3 } from 'three'
 import { CharacterAnimator, type LocomotionState } from './CharacterAnimator'
-import { loadCharacterAssets } from './characterAssets'
+import { loadCharacterAssets, type CharacterAssets } from './characterAssets'
 import type { CharacterDefinition } from './characterRegistry'
 import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from './rigHelpers'
 import {
@@ -87,11 +87,12 @@ export class ThirdPersonCharacter {
     this.animator = new CharacterAnimator(ph.root)
   }
 
-  async load(definition: CharacterDefinition) {
+  /** `loaded`: assets of its own to use instead of loading them again. */
+  async load(definition: CharacterDefinition, loaded?: CharacterAssets) {
     // Shared loader: rescales the Mixamo base to ~1.8 m, strips Hips drift, and
     // synthesizes the additive jump leg-tuck. The enemy CharacterPool uses the
     // exact same helper, so player and bots animate identically.
-    const assets = await loadCharacterAssets(definition)
+    const assets = loaded ?? await loadCharacterAssets(definition)
     const baseRoot = assets.baseRoot
     this.feetOffset = assets.feetOffset
 
@@ -288,6 +289,11 @@ export class ThirdPersonCharacter {
     if (!this.head) return
     const s = visible ? 1 : 0.0001
     this.head.scale.setScalar(s)
+  }
+
+  /** Middle of the head, for hits on it. */
+  getHeadMiddle(out: Vector3): Vector3 | null {
+    return this.legIK.headPosition(out)
   }
 
   /** World position of the head bone — used as the FPP eye anchor so the camera

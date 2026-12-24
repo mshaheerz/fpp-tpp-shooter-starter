@@ -37,6 +37,10 @@ const CONTROLS: Array<[action: string, ...keys: string[]]> = [
   ['Aim', 'Right mouse'],
   ['Reload', 'R'],
   ['Weapons', '1', '2', '3'],
+  ['Pick up, drive or get out', 'F'],
+  ['Use med kit', 'H'],
+  ['Whole map, players online', 'Hold Tab'],
+  ['Torch (at night)', 'T'],
   ['Change view', 'V'],
   ['Pause', 'Esc'],
 ]

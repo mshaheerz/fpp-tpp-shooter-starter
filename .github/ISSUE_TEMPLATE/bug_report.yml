@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead. You can drop screenshots or a video here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat it?
+      placeholder: |
+        1. Start Team deathmatch on Scrap Yard
+        2. Climb the red container
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Map and mode
+      placeholder: Pine Valley, Battleground, online with 3 people
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Chrome on Windows 11, with the graphics card if it's about speed or drawing
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors in the browser's console
+      description: Press F12 and open Console. Leave this empty if there are none.
+      render: text

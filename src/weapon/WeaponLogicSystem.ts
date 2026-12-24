@@ -24,6 +24,8 @@ const DRY_FIRE_INTERVAL = 0.35
 const KNIFE_ATTACKS = ['knife_slash', 'knife_thrust']
 const STRIKE_TIME = 0.13
 
+const ALL_WEAPONS = Object.keys(WEAPONS) as WeaponId[]
+
 type State = 'Idle' | 'Firing' | 'Reloading' | 'Switching'
 
 interface Ammo {
@@ -46,6 +48,8 @@ export class WeaponLogicSystem {
   state: State = 'Idle'
   current: WeaponId = 'ak47'
   ammo: Record<WeaponId, Ammo>
+  /** What the player carries. */
+  owned = new Set<WeaponId>(ALL_WEAPONS)
   private timeSinceShot = 1e9
   private timer = 0
   private dryFireTimer = 0
@@ -54,6 +58,10 @@ export class WeaponLogicSystem {
   private knifeAttacks = 0
 
   onSound?: (name: SoundName) => void
+  /** A reload or knife attack began: the arm clip and its speed. */
+  onAction?: (clip: string, speed: number) => void
+  /** The clip the arms hold, or null. */
+  armPose: string | null = null
 
   constructor(
     private input: InputManager,
@@ -70,10 +78,43 @@ export class WeaponLogicSystem {
   /** Full ammo and ready to fire, for a new life or round. */
   resupply() {
     this.ammo = fullAmmo()
+    this.owned = new Set(ALL_WEAPONS)
     this.state = 'Idle'
     this.timer = 0
     this.strikeTimer = null
     this.character.animator.releaseArms()
+  }
+
+  /** Take away everything but the knife and these guns, and draw the best one. */
+  setLoadout(guns: Partial<Record<WeaponId, Ammo>>) {
+    this.owned = new Set<WeaponId>(['knife'])
+    for (const id of ALL_WEAPONS) {
+      if (guns[id]) this.owned.add(id)
+      this.ammo[id] = { ...(guns[id] ?? { mag: 0, reserve: 0 }) }
+    }
+    const best = ALL_WEAPONS.find((id) => this.owned.has(id))!
+    this.requestSwitch(best)
+  }
+
+  /** Pick up a gun with a full magazine, or its ammunition if there already is one. */
+  give(id: WeaponId) {
+    const { magSize } = WEAPONS[id]
+    if (this.owned.has(id)) {
+      this.addAmmo(id, magSize)
+      return
+    }
+    this.owned.add(id)
+    this.ammo[id].mag = magSize
+    this.requestSwitch(id)
+  }
+
+  addAmmo(id: WeaponId, rounds: number) {
+    this.ammo[id].reserve += rounds
+  }
+
+  /** True for a moment after a shot or a stab. */
+  get hasJustFired(): boolean {
+    return this.timeSinceShot < FIRE_POSE_TIME
   }
 
   get stats(): WeaponStats {
@@ -86,7 +127,7 @@ export class WeaponLogicSystem {
   }
 
   requestSwitch(id: WeaponId) {
-    if (id === this.current) return
+    if (id === this.current || !this.owned.has(id)) return
     this.onSound?.(DRAW_SOUNDS[id])
     // Switching also abandons a reload, so its animation must not keep playing.
     this.character.animator.cancelArmAction()
@@ -106,9 +147,8 @@ export class WeaponLogicSystem {
     this.state = 'Reloading'
     this.timer = s.reloadTime
     // Match the clip to the weapon's reload time so it ends when the reload does.
-    const { animator } = this.character
-    const clip = animator.getClip('reload_rifle')
-    if (clip) animator.playArmAction('reload_rifle', clip.duration / s.reloadTime)
+    const clip = this.character.animator.getClip('reload_rifle')
+    if (clip) this.act('reload_rifle', clip.duration / s.reloadTime)
   }
 
   update(dt: number) {
@@ -155,7 +195,7 @@ export class WeaponLogicSystem {
       const interval = 60 / s.rpm
       if (this.timeSinceShot >= interval) {
         if (isMelee) {
-          this.character.animator.playArmAction(KNIFE_ATTACKS[this.knifeAttacks++ % KNIFE_ATTACKS.length])
+          this.act(KNIFE_ATTACKS[this.knifeAttacks++ % KNIFE_ATTACKS.length], 1)
           this.onSound?.('swing')
           this.strikeTimer = STRIKE_TIME
           this.timeSinceShot = 0
@@ -173,7 +213,13 @@ export class WeaponLogicSystem {
       }
     }
 
-    this.character.animator.setArmPose(this.pickArmPose(wantAds))
+    this.armPose = this.pickArmPose(wantAds)
+    this.character.animator.setArmPose(this.armPose)
+  }
+
+  private act(clip: string, speed: number) {
+    this.character.animator.playArmAction(clip, speed)
+    this.onAction?.(clip, speed)
   }
 
   /** How the arms hold the weapon right now; null follows the movement clip. */

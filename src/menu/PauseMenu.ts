@@ -8,14 +8,19 @@ export interface PauseMenuActions {
   quit: () => void
 }
 
-/** Shown over the frozen game when the mouse is released with Escape. */
+/** Shown over the game when the mouse is released with Escape. Online, the game goes on behind it. */
 export class PauseMenu {
   private readonly root: HTMLElement
+  private readonly title = el('h2', 'screen-title', 'Paused')
+  private readonly restart: HTMLElement
+  private readonly quit: HTMLElement
 
   constructor(audio: AudioManager, actions: PauseMenuActions) {
     this.root = document.getElementById('pause-menu')!
+    this.restart = menuItem('Restart', actions.restart)
+    this.quit = menuItem('Quit to menu', actions.quit)
     this.root.append(
-      el('h2', 'screen-title', 'Paused'),
+      this.title,
       el(
         'div',
         'pause-columns',
@@ -23,8 +28,8 @@ export class PauseMenu {
           'nav',
           'menu-list',
           menuItem('Resume', actions.resume),
-          menuItem('Restart', actions.restart),
-          menuItem('Quit to menu', actions.quit),
+          this.restart,
+          this.quit,
         ),
         el('div', 'pause-side', createSettingsPanel(), createControlsList()),
       ),
@@ -36,7 +41,10 @@ export class PauseMenu {
     return !this.root.classList.contains('hidden')
   }
 
-  open() {
+  open(isOnline = false) {
+    this.title.textContent = isOnline ? 'The match goes on' : 'Paused'
+    this.restart.classList.toggle('hidden', isOnline)
+    this.quit.firstElementChild!.textContent = isOnline ? 'Leave match' : 'Quit to menu'
     this.root.classList.remove('hidden')
     this.root.querySelector<HTMLElement>('.menu-item')?.focus()
   }

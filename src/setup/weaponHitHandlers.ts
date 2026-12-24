@@ -24,10 +24,14 @@ export interface WeaponHitHandlerDeps {
   flashSprites: SpriteFxSystem | null
   impactFx: ImpactParticle
   audio: AudioManager
+  /** Passes a shot on to the car it hit; false if it hit something else. */
+  hitVehicle: (colliderHandle: number, damage: number) => boolean
   /** Fired when a shot destroys a barrel. */
   onBarrelDestroyed: (center: Vector3) => void
-  /** Fired when the player's gun goes off, so enemies can hear it. */
-  onGunshot: () => void
+  /** Fired when the player's gun goes off, so enemies can hear it. The bullet flew `length` metres. */
+  onGunshot: (direction: Vector3, length: number, stats: WeaponStats) => void
+  /** Fired when a shot or stab hits a prop that can break or move, with its id. */
+  onPropHit?: (id: string, damage: number, point: Vector3, direction: Vector3) => void
 }
 
 export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
@@ -66,13 +70,17 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       _hitPoint.set(hit.point.x, hit.point.y, hit.point.z)
       _hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z)
 
-      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player)) {
+      const bullet = stats.id === 'knife' ? undefined : { point: _hitPoint, direction: shotDir }
+      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player, bullet)) {
         spawnCombatantSmoke(_hitPoint, _hitNormal)
         deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
         return
       }
-      deps.audio.play(bulletHitSound(deps.scene.surfaceOf(hit.colliderHandle)), { position: _hitPoint, volume: 1.5 })
+      const surface = deps.hitVehicle(hit.colliderHandle, stats.damage) ? 'metal' : deps.scene.surfaceOf(hit.colliderHandle)
+      deps.audio.play(bulletHitSound(surface), { position: _hitPoint, volume: 1.5 })
 
+      const prop = deps.scene.propIdOf(hit.colliderHandle)
+      if (prop) deps.onPropHit?.(prop, stats.damage, _hitPoint, shotDir)
       deps.scene.applyBulletImpulse(hit.colliderHandle, _hitPoint, shotDir, stats.damage)
       const reaction = deps.scene.applyBulletHit(hit.colliderHandle, stats.damage)
 
@@ -85,10 +93,10 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       if (reaction.kind === 'barrel' && reaction.center) deps.onBarrelDestroyed(reaction.center)
     },
 
-    onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats) {
+    onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats, length = 300) {
       if (stats && stats.id !== 'knife') deps.audio.play(stats.id)
       setTimeout(() => deps.audio.play('shell'), SHELL_FALL_TIME)
-      deps.onGunshot()
+      if (stats) deps.onGunshot(shotDir, length, stats)
 
       spawnMuzzleFlash(deps.flashSprites, muzzle, shotDir, {
         count: 1,

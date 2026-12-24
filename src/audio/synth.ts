@@ -111,6 +111,43 @@ export function explosion(rate: number): Samples {
   return sound.finish()
 }
 
+/** One second of a running engine. Whole numbers of cycles make it loop without a click. */
+export function engineLoop(rate: number): Samples {
+  const data: Samples = new Float32Array(rate)
+  const random = createRandom(75)
+  const parts = [[24, 0.5], [48, 1], [72, 0.55], [96, 0.6], [144, 0.35], [192, 0.22], [288, 0.12], [384, 0.07]]
+    .map(([pitch, level]) => ({ pitch, level, phase: random() * Math.PI }))
+  for (let i = 0; i < rate; i++) {
+    const t = i / rate
+    let sum = 0
+    for (const { pitch, level, phase } of parts) sum += level * Math.sin(TAU * pitch * t + phase)
+    // Uneven firing of the cylinders.
+    data[i] = Math.tanh(sum * (0.8 + 0.25 * Math.sin(TAU * 12 * t))) * 0.8
+  }
+  return data
+}
+
+/** A few seconds of steady rain, whose end runs into its start. */
+export function rainLoop(rate: number): Samples {
+  const seconds = 5
+  const overlap = 1
+  const rain = new Sound(rate, seconds + overlap, 76)
+    .noise(0, seconds + overlap, 900, 7000, 0.7, () => 1)
+    .noise(0, seconds + overlap, 200, 1200, 0.5, () => 1)
+  const random = createRandom(77)
+  for (let i = 0; i < 260; i++) {
+    const at = ((random() + 1) / 2) * (seconds + overlap - 0.05)
+    rain.noise(at, 0.03, 1500 + 1500 * random() ** 2, 8000, 0.5 + 0.5 * random(), (t) => decay(t, 0.012))
+  }
+  const all = rain.finish()
+  const data: Samples = all.slice(0, seconds * rate)
+  for (let i = 0; i < overlap * rate; i++) {
+    const share = i / (overlap * rate)
+    data[i] = data[i] * Math.sqrt(share) + all[seconds * rate + i] * Math.sqrt(1 - share)
+  }
+  return data
+}
+
 export function heartbeat(rate: number): Samples {
   return new Sound(rate, 0.5, 72).tone(0, 0.12, 66, 44, 1, 0.012).tone(0.2, 0.13, 58, 40, 0.75, 0.012).finish()
 }
@@ -119,6 +156,16 @@ export function hitMarker(rate: number): Samples {
   return new Sound(rate, 0.08, 91)
     .tone(0, 0.03, 2100, 1700, 1, 0.0005)
     .noise(0, 0.02, 2500, 9000, 0.5, (t) => decay(t, 0.01))
+    .finish()
+}
+
+/** A hard crack with a bright ring, clearly different from a normal hit. */
+export function headshot(rate: number): Samples {
+  return new Sound(rate, 0.45, 97)
+    .noise(0, 0.03, 1500, 9000, 1, (t) => decay(t, 0.012))
+    .tone(0, 0.05, 420, 160, 0.9, 0.0005)
+    .metal(0.004, 2350, 0.09, 0.8)
+    .tone(0.004, 0.25, 2960, 2940, 0.35, 0.001)
     .finish()
 }
 

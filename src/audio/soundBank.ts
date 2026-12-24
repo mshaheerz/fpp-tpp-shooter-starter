@@ -27,6 +27,7 @@ const GENERATED = {
   playerDeath: { make: synth.playerDeath, level: 0.8 },
   heartbeat: { make: synth.heartbeat, level: 0.55 },
   hitMarker: { make: synth.hitMarker, level: 0.35 },
+  headshot: { make: synth.headshot, level: 0.5 },
   kill: { make: synth.killConfirm, level: 0.45 },
   explosion: { make: synth.explosion, level: 1, jitter: 0.12, reach: 20, maxDistance: 400 },
   uiMove: { make: synth.uiMove, level: 0.14 },
@@ -72,6 +73,13 @@ const RECORDED = {
   hitMetal: { files: files('impacts/metal', 4), level: 0.35, jitter: 0.15 },
   hitSoft: { files: files('impacts/soft', 3), level: 0.45, jitter: 0.15 },
 } satisfies Record<string, Omit<RecordedSound, 'far'> & { far?: string }>
+
+/** Made in code, and playing without end at a changing loudness. */
+export const LOOPS = {
+  engine: { make: synth.engineLoop, level: 0.3 },
+  rain: { make: synth.rainLoop, level: 0.4 },
+}
+export type LoopName = keyof typeof LOOPS
 
 export type SoundName = keyof typeof GENERATED | keyof typeof RECORDED
 

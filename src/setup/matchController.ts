@@ -6,7 +6,11 @@ import type { CharacterPool } from '../ai/CharacterPool'
 import type { DamageSystem } from '../ai/DamageSystem'
 import type { NavGrid } from '../ai/NavGrid'
 import type { EnemyEvents } from '../ai/Enemy'
-import { TdmMatch, type MatchPhase, type TdmConfig } from '../modes/TdmMatch'
+import type { MapLayout } from '../maps/layoutTypes'
+import { BattlegroundMatch } from '../modes/BattlegroundMatch'
+import type { Match, SessionConfig } from '../modes/session'
+import { TdmMatch } from '../modes/TdmMatch'
+import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 
 export interface MatchControllerDeps {
   physics: PhysicsSystem
@@ -14,20 +18,46 @@ export interface MatchControllerDeps {
   player: Player
   enemyPool: CharacterPool
   damage: DamageSystem
+  logic: WeaponLogicSystem
   getNav: () => NavGrid
+  getLayout: () => MapLayout | null
+  getPlayArea: () => number
   getPlayerSpawn: () => Vector3
   enemyEvents: EnemyEvents
-  onPhaseChange: (phase: MatchPhase, playerWon: boolean) => void
+  /** A round or match began, or was won or lost. */
+  onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
+  onPickUp: () => void
   /** Called when a match is over and its result has been shown. */
   onMatchOver: () => void
 }
 
 export function createMatchController(deps: MatchControllerDeps) {
-  let match: TdmMatch | null = null
+  let match: Match | null = null
 
-  function startMatch(cfg: TdmConfig) {
+  function startMatch(config: Exclude<SessionConfig, { mode: 'roam' | 'online' }>) {
     endMatch()
-    match = new TdmMatch(
+    match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
+  }
+
+  function finish() {
+    endMatch()
+    deps.onMatchOver()
+  }
+
+  function createBattleground(config: Extract<SessionConfig, { mode: 'battleground' }>) {
+    const { physics, scene, player, damage, logic, enemyEvents } = deps
+    const battleground = new BattlegroundMatch({
+      physics, scene, player, damage, logic, enemyEvents,
+      pool: deps.enemyPool, nav: deps.getNav(), layout: deps.getLayout(), playArea: deps.getPlayArea(),
+    }, config)
+    battleground.onPhaseChange = (phase, playerWon) => deps.onPhaseChange(phase === 'active', playerWon)
+    battleground.onMatchOver = finish
+    battleground.onPickUp = deps.onPickUp
+    return battleground
+  }
+
+  function createTdm(config: Extract<SessionConfig, { mode: 'tdm' }>) {
+    const tdm = new TdmMatch(
       {
         physics: deps.physics,
         scene: deps.scene,
@@ -38,14 +68,12 @@ export function createMatchController(deps: MatchControllerDeps) {
         getPlayerSpawn: deps.getPlayerSpawn,
         enemyEvents: deps.enemyEvents,
       },
-      cfg,
+      config,
     )
 
-    match.onPhaseChange = deps.onPhaseChange
-    match.onMatchOver = () => {
-      endMatch()
-      deps.onMatchOver()
-    }
+    tdm.onPhaseChange = (phase, playerWon) => deps.onPhaseChange(phase === 'active', playerWon)
+    tdm.onMatchOver = finish
+    return tdm
   }
 
   function endMatch() {
@@ -56,6 +84,11 @@ export function createMatchController(deps: MatchControllerDeps) {
 
   return {
     startMatch,
+    /** Run a match made elsewhere, in place of the current one. */
+    adoptMatch(next: Match) {
+      endMatch()
+      match = next
+    },
     endMatch,
     getMatch: () => match,
   }

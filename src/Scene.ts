@@ -23,26 +23,25 @@ import type { PhysicsSystem } from './PhysicsSystem'
 import { loadMap } from './maps'
 import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
 import { Sky } from './Sky'
+import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
 import { ColliderBatcher } from './maps/ColliderBatcher'
 import { PropBatcher } from './maps/PropBatcher'
 import { bodyOfAsset, isHill } from './maps/propTraits'
 import { Surroundings } from './audio/Surroundings'
 import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
 
-/** Sun direction, as an offset from the point the shadows are centred on. */
-const SUN_OFFSET = new Vector3(40, 60, 25)
+/** How far (m) the sun stands from the point the shadows are centred on. */
+const SUN_DISTANCE = 76
 const SHADOW_HALF_SIZE = 40
 const SHADOW_MAP_SIZE = 2048
 /** Where the haze starts and hides everything (m). Maps with a larger play area get more. */
 const FOG = { near: 30, far: 160 }
-const HAZE = 0xb4cde6
 /** Beyond this the camera draws nothing, so the haze must end before it. */
 const MAX_FOG_FAR = 340
 const TRUNK_RADIUS = 0.3
 
-const _sunSpace = new Matrix4().lookAt(SUN_OFFSET, new Vector3(), new Vector3(0, 1, 0))
-const _sunSpaceInverse = _sunSpace.clone().invert()
 const _focus = new Vector3()
+const _up = new Vector3(0, 1, 0)
 const _bodyRotation = new Quaternion()
 
 /**
@@ -53,9 +52,15 @@ const _bodyRotation = new Quaternion()
  */
 export class Scene {
   readonly three = new ThreeScene()
-  readonly sun = new DirectionalLight(0xfff2d6, 2.2)
-  private readonly sky: Sky
-  readonly hemi = new HemisphereLight(0xbfd7ff, 0x6b5f50, 1.1)
+  readonly sun = new DirectionalLight()
+  readonly hemi = new HemisphereLight()
+  private readonly sky = new Sky()
+  private conditions = DEFAULT_CONDITIONS
+  /** How far one sees on this map in clear weather, compared to a map of 60 m. */
+  private viewScale = 1
+  private readonly sunOffset = new Vector3()
+  private readonly sunSpace = new Matrix4()
+  private readonly sunSpaceInverse = new Matrix4()
   /** Static colliders of the map, for later cleanup. */
   private mapColliders = new Set<RAPIER.Collider>()
   private surfaces = new Map<number, Surface>()
@@ -67,17 +72,19 @@ export class Scene {
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private reactiveTargets = new Set<ReactiveTarget>()
+  /** False while another computer decides which props break; they are then only pushed around here. */
+  breaksProps = true
+  /** Fired when a prop breaks, with its `id`. */
+  onPropBroken?: (id: string) => void
   private dynamicProps: DynamicProp[] = []
   private physics: PhysicsSystem | null = null
   /** Root group for the currently-loaded map, or null when no map is loaded. */
   private activeMapRoot: Group | null = null
 
   constructor() {
-    this.three.fog = new Fog(HAZE, FOG.near, FOG.far)
-    this.sky = new Sky(SUN_OFFSET, new Color(HAZE))
+    this.three.fog = new Fog(0xffffff, FOG.near, FOG.far)
     this.three.add(this.sky.object)
 
-    this.sun.position.copy(SUN_OFFSET)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
     this.sun.shadow.camera.near = 1
@@ -93,6 +100,25 @@ export class Scene {
     this.three.add(this.sun.target)
 
     this.three.add(this.hemi)
+    this.setConditions(DEFAULT_CONDITIONS)
+  }
+
+  /** Change the time of day and the weather. */
+  setConditions(conditions: Conditions) {
+    const { sun, ambient, toSun, haze } = conditions
+    this.conditions = conditions
+    this.sun.color.set(sun.color)
+    this.sun.intensity = sun.intensity
+    this.hemi.color.set(ambient.sky)
+    this.hemi.groundColor.set(ambient.ground)
+    this.hemi.intensity = ambient.intensity
+    this.sunOffset.set(...toSun).setLength(SUN_DISTANCE)
+    this.sunSpace.lookAt(this.sunOffset, _focus.set(0, 0, 0), _up)
+    this.sunSpaceInverse.copy(this.sunSpace).invert()
+    this.sky.setConditions(conditions)
+    this.three.fog!.color.set(haze)
+    this.placeHaze()
+    this.moveShadows(_focus.set(0, 0, 0))
   }
 
   add(obj: Object3D) {
@@ -362,10 +388,14 @@ export class Scene {
 
   /** Push the haze back on maps larger than the default 60 m. */
   private setViewDistance(playArea: number) {
-    const scale = Math.max(1, playArea / DEFAULT_PLAY_AREA)
+    this.viewScale = Math.max(1, playArea / DEFAULT_PLAY_AREA)
+    this.placeHaze()
+  }
+
+  private placeHaze() {
     const fog = this.three.fog as Fog
-    fog.far = Math.min(MAX_FOG_FAR, FOG.far * scale)
-    fog.near = Math.min(fog.far / 3, FOG.near * scale)
+    fog.far = Math.min(MAX_FOG_FAR, FOG.far * this.viewScale, this.conditions.view ?? Infinity)
+    fog.near = this.conditions.view ? fog.far * 0.04 : Math.min(fog.far / 3, FOG.near * this.viewScale)
   }
 
   surfaceOf(colliderHandle: number): Surface {
@@ -381,6 +411,56 @@ export class Scene {
       ({ handle }) => this.surfaces.has(handle),
     )
     return hit ? this.surfaceOf(hit.collider.handle) : this.groundSurface
+  }
+
+  /** The same on every computer that loaded this map; null if it isn't a prop that can break or move. */
+  propIdOf(colliderHandle: number): string | null {
+    return this.reactiveByCollider.get(colliderHandle)?.id ?? null
+  }
+
+  private propById(id: string): ReactiveTarget | undefined {
+    for (const target of this.reactiveTargets) if (target.id === id) return target
+    return undefined
+  }
+
+  /** A bullet fired on another computer hit a prop. */
+  hitProp(id: string, damage: number, point: Vector3, direction: Vector3): BulletReaction {
+    const handle = this.propById(id)?.colliders[0]
+    if (handle === undefined) return { kind: 'none', destroyed: false }
+    this.applyBulletImpulse(handle, point, direction, damage)
+    return this.applyBulletHit(handle, damage)
+  }
+
+  /** Break a prop that broke on another computer. */
+  breakProp(id: string): BulletReaction {
+    const target = this.propById(id)
+    return target ? this.breakTarget(target) : { kind: 'none', destroyed: false }
+  }
+
+  /** Where the props are that moved since the last call. */
+  movedProps(): PropPose[] {
+    const moved: PropPose[] = []
+    for (const { body, reactive } of this.dynamicProps) {
+      const { x, y, z } = body.translation()
+      const last = reactive.sentAt
+      if (last && Math.hypot(x - last[0], y - last[1], z - last[2]) < 0.02) continue
+      reactive.sentAt = [x, y, z]
+      const r = body.rotation()
+      if (last) moved.push([reactive.id, x, y, z, r.x, r.y, r.z, r.w])
+    }
+    return moved
+  }
+
+  placeProps(poses: PropPose[]) {
+    for (const [id, x, y, z, rx, ry, rz, rw] of poses) {
+      const body = this.propById(id)?.body
+      if (!body) continue
+      const at = body.translation()
+      // Both computers push props around, so small differences sort themselves out.
+      if (Math.hypot(x - at.x, y - at.y, z - at.z) < 0.08) continue
+      body.setTranslation({ x, y, z }, true)
+      body.setRotation({ x: rx, y: ry, z: rz, w: rw }, true)
+    }
   }
 
   applyBulletHit(colliderHandle: number, damage: number): BulletReaction {
@@ -414,8 +494,13 @@ export class Scene {
   private damageTarget(target: ReactiveTarget, damage: number): BulletReaction {
     target.lastHitDamage = damage
     target.hp -= damage
-    if (target.hp > 0) return { kind: target.kind, destroyed: false }
+    if (target.hp > 0 || !this.breaksProps) return { kind: target.kind, destroyed: false }
+    const broken = this.breakTarget(target)
+    this.onPropBroken?.(target.id)
+    return broken
+  }
 
+  private breakTarget(target: ReactiveTarget): BulletReaction {
     const center = centerOf(target)
     target.destroyed = true
     target.object.visible = false
@@ -476,17 +561,19 @@ export class Scene {
   /** Follow `focus` in whole shadow-map texels; smaller moves make edges shimmer. */
   private moveShadows(focus: Vector3) {
     const texel = (SHADOW_HALF_SIZE * 2) / SHADOW_MAP_SIZE
-    _focus.copy(focus).applyMatrix4(_sunSpaceInverse)
+    _focus.copy(focus).applyMatrix4(this.sunSpaceInverse)
     _focus.x = Math.round(_focus.x / texel) * texel
     _focus.y = Math.round(_focus.y / texel) * texel
-    _focus.applyMatrix4(_sunSpace)
+    _focus.applyMatrix4(this.sunSpace)
     this.sun.target.position.copy(_focus)
-    this.sun.position.copy(_focus).add(SUN_OFFSET)
+    this.sun.position.copy(_focus).add(this.sunOffset)
   }
 
   private addReactiveTarget(object: Object3D, kind: ReactiveKind, hp: number, physics: PhysicsSystem, surface: Surface = 'wood') {
     const dynamic = kind === 'crate' || kind === 'barrel'
+    const { x, y, z } = object.position
     const target: ReactiveTarget = {
+      id: `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`,
       object,
       kind,
       hp,
@@ -647,7 +734,14 @@ export interface MapBuilder {
   didLoadAny: () => boolean
 }
 
+/** `id`, position and rotation of a prop. */
+export type PropPose = [id: string, x: number, y: number, z: number, rx: number, ry: number, rz: number, rw: number]
+
 interface ReactiveTarget {
+  /** Made from its place in the map's layout. */
+  id: string
+  /** Where it was when `movedProps` last looked. */
+  sentAt?: [number, number, number]
   object: Object3D
   kind: ReactiveKind
   hp: number

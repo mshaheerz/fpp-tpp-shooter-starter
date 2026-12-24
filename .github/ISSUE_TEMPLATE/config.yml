@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How the game works
+    url: https://github.com/mshaheerz/fpp-tpp-shooter-starter#how-it-works
+    about: The README explains the systems, controls and online play.

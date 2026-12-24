@@ -2,6 +2,8 @@
    drawn in src/HUD.ts with the same colours and lettering. */
 
 :root {
+  /* A variable, because the build would otherwise join it with the stretch below into a `font` that browsers reject. */
+  --font: Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
   --navy: #16202f;
   --navy-clear: rgba(22, 32, 47, 0.72);
   --white: #f6f8fb;
@@ -23,11 +25,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--navy);
   inset: 0;
   overflow: hidden;
   color: var(--white);
-  font: italic 600 20px/1.35 Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  font: italic 600 20px/1.35 var(--font);
   font-stretch: 75%;
   user-select: none;
 }
-#map-menu.hidden, #map-menu .hidden, #pause-menu.hidden, #start-prompt.hidden { display: none; }
+#map-menu.hidden, #map-menu .hidden, #pause-menu.hidden, #pause-menu .hidden, #start-prompt.hidden { display: none; }
 
 .game-title, .screen-title { margin: 0; font-weight: 700; line-height: 0.95; }
 .game-title { font-size: clamp(64px, 15vh, 168px); }
@@ -218,9 +220,9 @@ kbd + kbd { margin-left: 4px; }
 .mode-button[aria-pressed="true"]::before { background: linear-gradient(currentColor, currentColor) center / 8px 8px no-repeat; }
 #map-menu .mode-button:hover, #map-menu .mode-button:focus { box-shadow: 0 0 0 4px var(--white); }
 .match-options { width: min(440px, 100%); }
-.match-options .option-row { grid-template-columns: 1fr 150px; }
-/* Keep the space so Start doesn't jump when the mode changes. */
-.match-options.is-off { visibility: hidden; }
+.match-options .option-row { grid-template-columns: 1fr 200px; }
+/* Room for three rows, so Start doesn't jump when the mode changes. */
+.match-options { min-height: 156px; align-content: start; }
 #map-menu .start-button { color: var(--navy); }
 .start-button::before { transform: skewX(var(--slant)); }
 #map-menu .start-button:focus::before { background: var(--white); }
@@ -230,7 +232,7 @@ kbd + kbd { margin-left: 4px; }
 
 .map-picker { grid-area: maps; display: grid; gap: 12px; }
 /* Scrolls once there are more than two rows; the padding leaves room for the focus ring. */
-.map-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; max-height: 32vh; padding: 8px 20px; overflow: hidden auto; }
+.map-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; max-height: 32vh; padding: 8px 20px; overflow: hidden auto; }
 #map-menu .map-tile {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -288,6 +290,12 @@ kbd + kbd { margin-left: 4px; }
 .mod-indicator.active { background: var(--yellow); }
 .mod-help { color: var(--muted); font-size: 13px; }
 
+@media (max-height: 880px) {
+  .match-options .option-row { padding-block: 3px; }
+  .match-options { min-height: 132px; }
+  #map-menu .mode-button { padding-block: 6px; }
+}
+
 @media (max-height: 680px) {
   .option-row { padding-block: 2px; }
   #map-menu .mode-button { padding-block: 5px; }
@@ -310,3 +318,42 @@ kbd + kbd { margin-left: 4px; }
   .menu-item::before, #app canvas, #loading { transition: none; }
   .loading-bar::after { width: 100%; animation: none; }
 }
+
+/* ── Playing online ──────────────────────────────────────────────────────── */
+
+.text-field {
+  grid-column: 2 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--white);
+  color: var(--navy);
+  font: inherit;
+  font-weight: 700;
+  user-select: text;
+}
+.text-field.is-code { text-transform: uppercase; letter-spacing: 0.18em; }
+.online-notice { min-height: 1.35em; max-width: 34em; margin: 0; }
+[data-screen="room"] .menu-soldier, [data-screen="room"] .hint-back { display: none; }
+.menu-screen.room-screen { right: 0; gap: clamp(10px, 2.4vh, 26px); }
+.room-head { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 48px; }
+.room-code { color: var(--yellow); letter-spacing: 0.06em; user-select: text; }
+.room-invite { display: flex; }
+.room-link { width: min(340px, 50vw); padding: 6px 14px; border: 0; border-radius: 0; background: var(--navy-clear); color: var(--white); font: inherit; user-select: text; }
+#map-menu .room-button { padding: 6px 18px; background: var(--white); color: var(--navy); font-weight: 700; }
+#map-menu .room-button:focus { background: var(--yellow); }
+.room-columns { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 22px 60px; width: 100%; }
+.room-columns .options { width: min(560px, 100%); }
+.room-columns .option-row[inert] .stepper-arrow { visibility: hidden; }
+.room-players { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(520px, 100%); }
+.room-players > :only-child { grid-column: 1 / -1; }
+.room-players .room-button { justify-self: start; }
+.room-team ul { min-height: 116px; margin: 6px 0 0; padding: 0; background: var(--navy-clear); list-style: none; }
+.room-team li { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 16px; font-size: 22px; }
+.room-team li.is-you { font-weight: 700; color: var(--yellow); }
+.room-team small { color: var(--muted); font-size: 16px; }
+.room-team.is-blue ul { box-shadow: inset 5px 0 #5fb4ff; }
+.room-team.is-red ul { box-shadow: inset 5px 0 var(--red); }
+.room-waiting { margin: 0; font-size: 28px; }
