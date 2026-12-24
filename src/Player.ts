@@ -37,6 +37,11 @@ const _temp = new Vector3()
 
 /** Part of the damage a vest takes. */
 const ARMOR_SHARE = 0.5
+export const MAX_ARMOR = 60
+
+/** What a vest with `armor` points left takes of some damage. */
+export const takenByVest = (armor: number, amount: number, fromTeam: Team) =>
+  fromTeam === ZONE_TEAM ? 0 : Math.min(armor, amount * ARMOR_SHARE)
 
 /**
  * Quake-style player movement on a Rapier capsule.
@@ -70,13 +75,14 @@ export class Player implements Combatant {
   // ── Combatant (health / team) ──────────────────────────────────────────────
   readonly id = 'player'
   readonly name = 'You'
+  readonly isHuman = true
   team: Team = 'blue'
   maxHp = PLAYER_MAX_HP
   hp = PLAYER_MAX_HP
   alive = true
   /** Points left on the vest, which takes part of the damage. */
   armor = 0
-  readonly maxArmor = 60
+  readonly maxArmor = MAX_ARMOR
   /** How much of some damage is taken by what the player sits in. */
   shelter?: (amount: number) => number
   /** Fired when damaged (HUD flash / damage indicator). */
@@ -473,9 +479,14 @@ export class Player implements Combatant {
   takeDamage(amount: number, fromTeam: Team, source?: Combatant): boolean {
     if (!this.alive || amount <= 0) return false
     if (fromTeam !== ZONE_TEAM) amount -= this.shelter?.(amount) ?? 0
-    const absorbed = fromTeam === ZONE_TEAM ? 0 : Math.min(this.armor, amount * ARMOR_SHARE)
-    this.armor -= absorbed
-    this.hp = Math.max(0, this.hp - (amount - absorbed))
+    const absorbed = takenByVest(this.armor, amount, fromTeam)
+    return this.suffer(amount, Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed, fromTeam, source)
+  }
+
+  /** Damage that leaves this much health and armour. Returns true if the player died. */
+  suffer(amount: number, hp: number, armor: number, fromTeam: Team, source?: Combatant): boolean {
+    this.armor = armor
+    this.hp = hp
     this.onDamaged?.(amount, source, fromTeam)
     if (this.hp <= 0) {
       this.alive = false

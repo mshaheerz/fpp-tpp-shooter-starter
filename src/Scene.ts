@@ -72,6 +72,10 @@ export class Scene {
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private reactiveTargets = new Set<ReactiveTarget>()
+  /** False while another computer decides which props break; they are then only pushed around here. */
+  breaksProps = true
+  /** Fired when a prop breaks, with its `id`. */
+  onPropBroken?: (id: string) => void
   private dynamicProps: DynamicProp[] = []
   private physics: PhysicsSystem | null = null
   /** Root group for the currently-loaded map, or null when no map is loaded. */
@@ -409,6 +413,56 @@ export class Scene {
     return hit ? this.surfaceOf(hit.collider.handle) : this.groundSurface
   }
 
+  /** The same on every computer that loaded this map; null if it isn't a prop that can break or move. */
+  propIdOf(colliderHandle: number): string | null {
+    return this.reactiveByCollider.get(colliderHandle)?.id ?? null
+  }
+
+  private propById(id: string): ReactiveTarget | undefined {
+    for (const target of this.reactiveTargets) if (target.id === id) return target
+    return undefined
+  }
+
+  /** A bullet fired on another computer hit a prop. */
+  hitProp(id: string, damage: number, point: Vector3, direction: Vector3): BulletReaction {
+    const handle = this.propById(id)?.colliders[0]
+    if (handle === undefined) return { kind: 'none', destroyed: false }
+    this.applyBulletImpulse(handle, point, direction, damage)
+    return this.applyBulletHit(handle, damage)
+  }
+
+  /** Break a prop that broke on another computer. */
+  breakProp(id: string): BulletReaction {
+    const target = this.propById(id)
+    return target ? this.breakTarget(target) : { kind: 'none', destroyed: false }
+  }
+
+  /** Where the props are that moved since the last call. */
+  movedProps(): PropPose[] {
+    const moved: PropPose[] = []
+    for (const { body, reactive } of this.dynamicProps) {
+      const { x, y, z } = body.translation()
+      const last = reactive.sentAt
+      if (last && Math.hypot(x - last[0], y - last[1], z - last[2]) < 0.02) continue
+      reactive.sentAt = [x, y, z]
+      const r = body.rotation()
+      if (last) moved.push([reactive.id, x, y, z, r.x, r.y, r.z, r.w])
+    }
+    return moved
+  }
+
+  placeProps(poses: PropPose[]) {
+    for (const [id, x, y, z, rx, ry, rz, rw] of poses) {
+      const body = this.propById(id)?.body
+      if (!body) continue
+      const at = body.translation()
+      // Both computers push props around, so small differences sort themselves out.
+      if (Math.hypot(x - at.x, y - at.y, z - at.z) < 0.08) continue
+      body.setTranslation({ x, y, z }, true)
+      body.setRotation({ x: rx, y: ry, z: rz, w: rw }, true)
+    }
+  }
+
   applyBulletHit(colliderHandle: number, damage: number): BulletReaction {
     const target = this.reactiveByCollider.get(colliderHandle)
     if (!target || target.destroyed) return { kind: 'none', destroyed: false }
@@ -440,8 +494,13 @@ export class Scene {
   private damageTarget(target: ReactiveTarget, damage: number): BulletReaction {
     target.lastHitDamage = damage
     target.hp -= damage
-    if (target.hp > 0) return { kind: target.kind, destroyed: false }
+    if (target.hp > 0 || !this.breaksProps) return { kind: target.kind, destroyed: false }
+    const broken = this.breakTarget(target)
+    this.onPropBroken?.(target.id)
+    return broken
+  }
 
+  private breakTarget(target: ReactiveTarget): BulletReaction {
     const center = centerOf(target)
     target.destroyed = true
     target.object.visible = false
@@ -512,7 +571,9 @@ export class Scene {
 
   private addReactiveTarget(object: Object3D, kind: ReactiveKind, hp: number, physics: PhysicsSystem, surface: Surface = 'wood') {
     const dynamic = kind === 'crate' || kind === 'barrel'
+    const { x, y, z } = object.position
     const target: ReactiveTarget = {
+      id: `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`,
       object,
       kind,
       hp,
@@ -673,7 +734,14 @@ export interface MapBuilder {
   didLoadAny: () => boolean
 }
 
+/** `id`, position and rotation of a prop. */
+export type PropPose = [id: string, x: number, y: number, z: number, rx: number, ry: number, rz: number, rw: number]
+
 interface ReactiveTarget {
+  /** Made from its place in the map's layout. */
+  id: string
+  /** Where it was when `movedProps` last looked. */
+  sentAt?: [number, number, number]
   object: Object3D
   kind: ReactiveKind
   hp: number

@@ -81,10 +81,14 @@ export type EnemyAiState = 'patrol' | 'search' | 'combat' | 'dead'
  */
 export type Tactic = 'open' | 'toCover' | 'hide' | 'peek' | 'flank'
 
+/** Position, body yaw, velocity over the ground, `POSE_FLAGS`, and the turn and tilt of the head. */
+export type EnemyPose = [x: number, y: number, z: number, yaw: number, vx: number, vz: number, flags: number, lookYaw: number, lookPitch: number]
+const POSE_FLAGS = { crouching: 1, ready: 2, peeking: 4 }
+
 /** Things the rest of the game reacts to with sound and effects. */
 export interface EnemyEvents {
   onFire: (muzzle: Vector3, dir: Vector3, hit: boolean, target: Combatant, shooter: Enemy) => void
-  onReload: (position: Vector3, stage: 'start' | 'end') => void
+  onReload: (position: Vector3, stage: 'start' | 'end', enemy: Enemy) => void
   onStep: (position: Vector3, speed: number) => void
   onDeath: (enemy: Enemy) => void
 }
@@ -195,6 +199,8 @@ export class Enemy implements Combatant {
   private readonly steps = new StepTracker()
   /** Time since the pose was last updated. Starts at random to spread the work over frames. */
   private poseAge = Math.random() * FAR_ANIMATION_STEP
+  /** Where another computer says this enemy is; null when it is simulated here. */
+  private led: Vector3 | null = null
   /** What the model belongs to while it is taken out for being too far away. */
   private hiddenFrom: Object3D | null = null
 
@@ -252,9 +258,11 @@ export class Enemy implements Combatant {
     pool: CharacterPool,
     spawn: Vector3,
     team: Team = 'red',
+    /** Who it is on the computer that simulates it. */
+    identity?: { id: string; name: string },
   ) {
-    this.name = NAMES[_enemySeq % NAMES.length]
-    this.id = `enemy_${_enemySeq++}`
+    this.name = identity?.name ?? NAMES[_enemySeq % NAMES.length]
+    this.id = identity?.id ?? `enemy_${_enemySeq++}`
     this.team = team
 
     const created = physics.createCapsule(
@@ -289,6 +297,8 @@ export class Enemy implements Combatant {
     this.routeIndex = Math.floor(Math.random() * points.length)
   }
 
+  /** Direction the body faces, as a camera yaw. */
+  get facing(): number { return this.yaw + Math.PI }
   get colliderHandle(): number { return this.collider.handle }
   get bodyTop(): number { return this.crouching ? CROUCHED_TOP - ENEMY_FULL_HALF : ENEMY_FULL_HALF }
   getPosition(out: Vector3): Vector3 { return out.copy(this.position) }
@@ -298,12 +308,21 @@ export class Enemy implements Combatant {
 
   takeDamage(amount: number, _fromTeam: Team, source?: Combatant): boolean {
     if (!this.alive || amount <= 0) return false
-    this.hp = Math.max(0, this.hp - amount)
-    if (this.hp <= 0) { this.die(); return true }
-    this.flinchTimer = FLINCH_TIME
-    this.flinchSide = Math.random() < 0.5 ? -1 : 1
+    this.setHealth(Math.max(0, this.hp - amount))
+    if (!this.alive) return true
     if (source) this.underFire(source)
     return false
+  }
+
+  /** What a hit left; it flinches, or dies at 0. */
+  setHealth(hp: number) {
+    this.hp = hp
+    if (hp <= 0) {
+      this.die()
+      return
+    }
+    this.flinchTimer = FLINCH_TIME
+    this.flinchSide = Math.random() < 0.5 ? -1 : 1
   }
 
   /** Bullets hit or pass close by: fight back, but get down first. */
@@ -332,6 +351,53 @@ export class Enemy implements Combatant {
     this.cover = null
     this.rig.animator.playDeath('death')
     this.onDeath?.(this)
+  }
+
+  // ── Shown on other computers ──────────────────────────────────────────────
+
+  get pose(): EnemyPose {
+    const { x, y, z } = this.position
+    const flags = (this.crouching ? POSE_FLAGS.crouching : 0)
+      | (this.aiState === 'combat' && this.seesTarget ? POSE_FLAGS.ready : 0)
+      | (this.tactic === 'peek' ? POSE_FLAGS.peeking : 0)
+    return [x, y, z, this.yaw, this.velocity.x, this.velocity.z, flags, this.lookYaw, this.lookPitch]
+  }
+
+  /** Be where an enemy simulated on another computer is. From the first call on, nothing here moves it. */
+  follow([x, y, z, yaw, vx, vz, flags, lookYaw, lookPitch]: EnemyPose) {
+    if (!this.led) {
+      this.led = new Vector3()
+      // Bullets hit it, but nothing bumps into it: it can't be pushed out of the way.
+      this.collider.setSolverGroups(0)
+      this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true)
+    }
+    this.led.set(x, y, z)
+    if (!this.alive) return
+    this.yaw = yaw
+    this.velocity.set(vx, 0, vz)
+    this.crouching = (flags & POSE_FLAGS.crouching) !== 0
+    this.aiState = 'combat'
+    this.seesTarget = (flags & POSE_FLAGS.ready) !== 0
+    this.tactic = flags & POSE_FLAGS.peeking ? 'peek' : 'open'
+    this.lookYaw = lookYaw
+    this.lookPitch = lookPitch
+  }
+
+  /** Raise the gun for a shot. */
+  showShot() {
+    this.firePoseTimer = FIRE_POSE_TIME
+  }
+
+  showReload() {
+    this.firePoseTimer = 0
+    const { animator } = this.rig
+    const clip = animator.getClip('reload_rifle')
+    if (clip) animator.playArmAction('reload_rifle', clip.duration / RELOAD_TIME)
+  }
+
+  /** Whether a foot came down. */
+  takesStep(dt: number): boolean {
+    return this.alive && this.steps.update(Math.hypot(this.velocity.x, this.velocity.z), true, dt)
   }
 
   // ── Alerts ────────────────────────────────────────────────────────────────
@@ -461,7 +527,7 @@ export class Enemy implements Combatant {
     else this.patrol(ctx, dt)
 
     this.checkStuck(dt)
-    if (this.steps.update(Math.hypot(this.velocity.x, this.velocity.z), true, dt)) {
+    if (this.takesStep(dt)) {
       ctx.events.onStep(this.position, Math.hypot(this.velocity.x, this.velocity.z))
     }
   }
@@ -936,7 +1002,7 @@ export class Enemy implements Combatant {
     this.burstShotsLeft--
     this.roundsLeft--
     this.fireCooldown = FIRE_INTERVAL
-    this.firePoseTimer = FIRE_POSE_TIME
+    this.showShot()
     ctx.events.onFire(muzzle, _aimDir, hit, target, this)
     if (hit) ctx.dealDamage(target, ENEMY_DAMAGE)
   }
@@ -944,11 +1010,8 @@ export class Enemy implements Combatant {
   private startReload(ctx: EnemyContext) {
     if (this.reloadTimer > 0) return
     this.reloadTimer = RELOAD_TIME
-    this.firePoseTimer = 0
-    const { animator } = this.rig
-    const clip = animator.getClip('reload_rifle')
-    if (clip) animator.playArmAction('reload_rifle', clip.duration / RELOAD_TIME)
-    ctx.events.onReload(this.position, 'start')
+    this.showReload()
+    ctx.events.onReload(this.position, 'start', this)
   }
 
   private reload(ctx: EnemyContext, dt: number) {
@@ -956,25 +1019,29 @@ export class Enemy implements Combatant {
     this.reloadTimer -= dt
     if (this.reloadTimer > 0) return
     this.roundsLeft = MAG_SIZE
-    ctx.events.onReload(this.position, 'end')
+    ctx.events.onReload(this.position, 'end', this)
   }
 
   // ── Body and animation ────────────────────────────────────────────────────
 
   update(dt: number, playerPos: Vector3) {
-    const t = this.body.translation()
+    const t = this.led ?? this.body.translation()
     this.previousPosition.copy(this.position)
     this.previousYaw = this.yaw + this.legYaw
     this.position.set(t.x, t.y, t.z)
     // Out of the map; staying alive would keep the round from ending.
-    if (t.y < FALL_OUT_Y) this.die()
+    if (!this.led && t.y < FALL_OUT_Y) this.die()
 
-    if (this.alive) {
+    if (!this.alive) this.deadTimer += dt
+    if (this.led) {
+      this.firePoseTimer -= dt
+      if (this.alive) this.fitCapsule()
+      this.body.setNextKinematicTranslation(this.led)
+    } else if (this.alive) {
       this.fitCapsule()
       this.velocity.lerp(this.wishVelocity, 1 - Math.exp(-ACCELERATION * dt))
       this.body.setLinvel({ x: this.velocity.x, y: this.climbSpeed(), z: this.velocity.z }, true)
     } else {
-      this.deadTimer += dt
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
     this.poseAge += dt

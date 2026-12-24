@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Group, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
+import type { Combatant } from '../ai/DamageSystem'
 import type { PhysicsSystem } from '../PhysicsSystem'
 
 /** Sizes in metres, taken from the models at `CAR_SCALE`. */
@@ -28,6 +29,12 @@ export const VEHICLE_KINDS: VehicleKind[] = [
   kind('pickup', 'truck', 1.15, 2.9, 0.86, -0.76),
   kind('sports car', 'hatchback-sports', 0.95, 2.8, 0.81, -0.81),
   kind('van', 'van', 1.15, 2.7, 0.76, -0.76),
+]
+
+/** Position, rotation, velocity, forward speed and steering. */
+export type VehiclePose = [
+  x: number, y: number, z: number, rx: number, ry: number, rz: number, rw: number,
+  vx: number, vy: number, vz: number, speed: number, steering: number,
 ]
 
 export interface Controls {
@@ -82,8 +89,15 @@ export class Vehicle {
   private readonly previousRotation = new Quaternion()
   private steering = 0
   private tippedTime = 0
+  /** Set while the car is moved by another computer. */
+  private led: VehiclePose | null = null
+  private wheelTurn = 0
+  /** Someone else is driving it. */
+  isTaken = false
+  /** Who damaged it last, for the kills when it blows up. */
+  wornBy: Combatant | null = null
 
-  constructor(private physics: PhysicsSystem, readonly kind: VehicleKind, floor: Vector3, yaw: number) {
+  constructor(private physics: PhysicsSystem, readonly kind: VehicleKind, readonly id: number, floor: Vector3, yaw: number) {
     const { world } = physics
     const { half, middle, axles } = kind
     this.rotation.setFromEuler(_euler.set(0, yaw, 0))
@@ -153,9 +167,53 @@ export class Vehicle {
     return out.set(x, y, z).applyQuaternion(this.rotation).add(this.position)
   }
 
+  get pose(): VehiclePose {
+    const { position: p, rotation: r, velocity: v } = this
+    return [p.x, p.y, p.z, r.x, r.y, r.z, r.w, v.x, v.y, v.z, this.speed, this.steering]
+  }
+
+  get isAsleep(): boolean {
+    return this.led !== null || this.body.isSleeping()
+  }
+
+  /** Be where another computer says the car is. */
+  follow(pose: VehiclePose) {
+    if (!this.led) this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true)
+    this.led = pose
+  }
+
+  /** Move by its own wheels again, from `pose` if that is given. */
+  release(pose: VehiclePose | null = this.led) {
+    if (this.led) this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
+    this.led = null
+    if (!pose) return
+    const [x, y, z, rx, ry, rz, rw, vx, vy, vz] = pose
+    this.body.setTranslation({ x, y, z }, true)
+    this.body.setRotation({ x: rx, y: ry, z: rz, w: rw }, true)
+    this.body.setLinvel({ x: vx, y: vy, z: vz }, true)
+    this.velocity.set(vx, vy, vz)
+    this.readPose()
+  }
+
+  private followLead(dt: number, [x, y, z, rx, ry, rz, rw, vx, vy, vz, speed, steering]: VehiclePose) {
+    this.position.set(x, y, z)
+    this.rotation.set(rx, ry, rz, rw)
+    this.velocity.set(vx, vy, vz)
+    this.speed = speed
+    this.steering = steering
+    this.jolt = 0
+    this.wheelTurn += (speed * dt) / WHEEL_RADIUS
+    this.body.setNextKinematicTranslation(this.position)
+    this.body.setNextKinematicRotation(this.rotation)
+  }
+
   update(dt: number, controls: Controls | null) {
     this.previousPosition.copy(this.position)
     this.previousRotation.copy(this.rotation)
+    if (this.led) {
+      this.followLead(dt, this.led)
+      return
+    }
     const parked = !controls
     // Those standing around cost nothing once they have settled.
     if (parked && this.body.isSleeping()) {
@@ -214,9 +272,9 @@ export class Vehicle {
     this.object.position.lerpVectors(this.previousPosition, this.position, alpha)
     this.object.quaternion.slerpQuaternions(this.previousRotation, this.rotation, alpha)
     this.wheels.forEach((wheel, i) => {
-      const hang = this.car.wheelSuspensionLength(i) ?? SPRING_LENGTH
+      const hang = this.led ? SPRING_LENGTH * 0.75 : this.car.wheelSuspensionLength(i) ?? SPRING_LENGTH
       wheel.position.y = (WHEEL_RADIUS + SPRING_LENGTH - hang) / CAR_SCALE
-      wheel.rotation.set(this.car.wheelRotation(i) ?? 0, i < 2 ? this.steering : 0, 0)
+      wheel.rotation.set(this.led ? this.wheelTurn : this.car.wheelRotation(i) ?? 0, i < 2 ? this.steering : 0, 0)
     })
   }
 

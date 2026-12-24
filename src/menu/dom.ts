@@ -57,6 +57,8 @@ export function stepper(label: string, options: {
   row.tabIndex = 0
   row.setAttribute('role', 'spinbutton')
   row.setAttribute('aria-label', label)
+  // For values that also change elsewhere.
+  row.addEventListener('refresh', refresh)
   row.addEventListener('keydown', (event) => {
     if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return
     event.preventDefault()
@@ -113,7 +115,8 @@ export function enableMenuKeys(root: HTMLElement, audio: AudioManager, onBack?: 
 
   document.addEventListener('keydown', (event) => {
     if (root.classList.contains('hidden')) return
-    if (onBack && (event.code === 'Escape' || event.code === 'Backspace')) {
+    const isTyping = event.target instanceof HTMLInputElement && event.target.type === 'text'
+    if (onBack && (event.code === 'Escape' || (event.code === 'Backspace' && !isTyping))) {
       event.preventDefault()
       audio.play('uiBack')
       onBack()
@@ -137,7 +140,7 @@ const ARROWS: Record<string, [number, number] | undefined> = {
 
 /** Focus the closest entry in a direction on screen. */
 function moveFocus(root: HTMLElement, [dx, dy]: [number, number]) {
-  const entries = [...root.querySelectorAll<HTMLElement>(NAV)].filter((entry) => entry.offsetParent !== null)
+  const entries = [...root.querySelectorAll<HTMLElement>(NAV)].filter((entry) => entry.offsetParent !== null && !entry.closest('[inert]'))
   const current = entries.find((entry) => entry === document.activeElement)
   if (!current) {
     entries[0]?.focus()

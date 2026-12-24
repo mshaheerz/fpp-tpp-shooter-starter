@@ -1,3 +1,4 @@
+import { Vector3 } from 'three'
 import type { CameraRig } from '../Camera'
 import type { HUD, HUDFrame } from '../HUD'
 import type { Player } from '../Player'
@@ -8,6 +9,7 @@ import type { Match } from '../modes/session'
 import type { TdmState } from '../modes/TdmMatch'
 import type { Garage } from '../vehicle/Garage'
 import { VEHICLE_HEALTH } from '../vehicle/Vehicle'
+import type { Mate, RosterEntry } from '../net/OnlineMatch'
 import { settings } from '../settings'
 import { WEAPONS } from '../weapon/WeaponData'
 
@@ -29,6 +31,27 @@ export interface SessionInfo {
   fullMap: boolean
   /** Seconds until the player is back, in free roam. */
   respawnIn: number
+  /** Set in an online match. */
+  online?: {
+    mates: Mate[]
+    roster: RosterEntry[]
+    /** Whom the player looks at while out. */
+    watched: { name: string; position: Vector3 } | null
+  }
+}
+
+/** Farther than this (m), names would only be clutter. */
+const TAG_RANGE = 160
+const _head = new Vector3()
+
+/** Where on the screen the names of teammates go. */
+function placeTags(mates: Mate[], { three }: CameraRig): HUDFrame['tags'] {
+  return mates.flatMap(({ name, position, top, isHuman }) => {
+    if (position.distanceTo(three.position) > TAG_RANGE) return []
+    _head.copy(position).setY(position.y + top + 0.2).project(three)
+    if (_head.z > 1 || Math.abs(_head.x) > 1 || Math.abs(_head.y) > 1) return []
+    return [{ name, isHuman, x: (_head.x + 1) / 2, y: (1 - _head.y) / 2 }]
+  })
 }
 
 const WEAPON_SLOTS = [
@@ -38,6 +61,7 @@ const WEAPON_SLOTS = [
 ]
 
 function pickBanner(match: Match['state'], kills: number): HUDFrame['banner'] {
+  if (match.notice !== undefined) return match.notice ?? undefined
   return match.mode === 'tdm' ? tdmBanner(match) : battlegroundBanner(match, kills)
 }
 
@@ -83,7 +107,7 @@ function tdmBanner(match: TdmState): HUDFrame['banner'] {
 }
 
 export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
-  const { match, death } = session
+  const { match, death, online } = session
   const ammo = logic.ammo[logic.current]
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
@@ -104,7 +128,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       ads: cam.adsFactor,
       speed: Math.hypot(player.velocity.x, player.velocity.z),
       yaw: cam.yaw,
-      position: player.renderPosition,
+      position: online?.watched?.position ?? player.renderPosition,
       fullMap: session.fullMap,
       circles: battleground && battleground.phase !== 'over' ? battleground.zone : undefined,
       health: player.hp,
@@ -115,6 +139,10 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, player) : undefined,
       prompt,
       vehicles: garage.places,
+      mates: online?.mates.map(({ position }) => position),
+      tags: online && placeTags(online.mates, cam),
+      roster: online?.roster,
+      watching: online?.watched?.name,
       driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / VEHICLE_HEALTH } : undefined,
       medkits: battleground?.medkits,
       healing: battleground?.healing ?? undefined,
@@ -125,6 +153,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
             bots: tdm.botRoundWins,
             botsAlive: tdm.botsAlive,
             botsTotal: tdm.botsTotal,
+            allies: tdm.allies,
           }
         : undefined,
       banner: match ? pickBanner(match, session.kills) : undefined,

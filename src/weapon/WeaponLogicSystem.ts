@@ -58,6 +58,10 @@ export class WeaponLogicSystem {
   private knifeAttacks = 0
 
   onSound?: (name: SoundName) => void
+  /** A reload or knife attack began: the arm clip and its speed. */
+  onAction?: (clip: string, speed: number) => void
+  /** The clip the arms hold, or null. */
+  armPose: string | null = null
 
   constructor(
     private input: InputManager,
@@ -143,9 +147,8 @@ export class WeaponLogicSystem {
     this.state = 'Reloading'
     this.timer = s.reloadTime
     // Match the clip to the weapon's reload time so it ends when the reload does.
-    const { animator } = this.character
-    const clip = animator.getClip('reload_rifle')
-    if (clip) animator.playArmAction('reload_rifle', clip.duration / s.reloadTime)
+    const clip = this.character.animator.getClip('reload_rifle')
+    if (clip) this.act('reload_rifle', clip.duration / s.reloadTime)
   }
 
   update(dt: number) {
@@ -192,7 +195,7 @@ export class WeaponLogicSystem {
       const interval = 60 / s.rpm
       if (this.timeSinceShot >= interval) {
         if (isMelee) {
-          this.character.animator.playArmAction(KNIFE_ATTACKS[this.knifeAttacks++ % KNIFE_ATTACKS.length])
+          this.act(KNIFE_ATTACKS[this.knifeAttacks++ % KNIFE_ATTACKS.length], 1)
           this.onSound?.('swing')
           this.strikeTimer = STRIKE_TIME
           this.timeSinceShot = 0
@@ -210,7 +213,13 @@ export class WeaponLogicSystem {
       }
     }
 
-    this.character.animator.setArmPose(this.pickArmPose(wantAds))
+    this.armPose = this.pickArmPose(wantAds)
+    this.character.animator.setArmPose(this.armPose)
+  }
+
+  private act(clip: string, speed: number) {
+    this.character.animator.playArmAction(clip, speed)
+    this.onAction?.(clip, speed)
   }
 
   /** How the arms hold the weapon right now; null follows the movement clip. */

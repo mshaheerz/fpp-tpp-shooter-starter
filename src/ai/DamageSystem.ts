@@ -29,6 +29,8 @@ export interface Combatant {
   headPosition?(out: Vector3): Vector3 | null
   /** Shown in the kill feed. */
   readonly name: string
+  /** A person, here or on another computer. */
+  readonly isHuman?: boolean
   /** Apply `amount` damage from `fromTeam`. `source` is who caused it. Returns true if this hit killed it.
    *  Implementations should clamp hp at 0 and flip `alive` + fire their own
    *  death reaction. */
@@ -45,6 +47,9 @@ export interface DamageEvent {
   /** Hit by a car instead of a bullet. */
   byVehicle?: boolean
 }
+
+/** A hit this computer saw, for the one that keeps everyone's health to deal with. */
+export type DamageClaim = Pick<DamageEvent, 'target' | 'amount' | 'source' | 'headshot' | 'byVehicle'>
 
 /** A bullet that passes this close (m) to the middle of the head hits it. */
 const HEAD_RADIUS = 0.17
@@ -68,6 +73,18 @@ export class DamageSystem {
   private combatants = new Set<Combatant>()
   friendlyFire = false
   onDamage?: (e: DamageEvent) => void
+  /** While true nobody can be hurt, e.g. before an online round begins. */
+  isPaused = false
+  /** Set in an online match run by another computer: hits go here instead of hurting anyone. */
+  claim: ((claim: DamageClaim) => void) | null = null
+  /** Set while this computer runs an online match, to tell the others. */
+  tell: ((e: DamageEvent) => void) | null = null
+
+  /** Let everyone know what was done to someone. */
+  report(event: DamageEvent) {
+    this.onDamage?.(event)
+    this.tell?.(event)
+  }
 
   register(combatant: Combatant) {
     this.combatants.add(combatant)
@@ -103,12 +120,16 @@ export class DamageSystem {
   applyHitByCollider(handle: number, amount: number, fromTeam: Team, source?: Combatant, bullet?: { point: Vector3; direction: Vector3 }): boolean {
     const target = this.byCollider.get(handle)
     if (!target) return false
-    if (!target.alive) return true
+    if (!target.alive || this.isPaused) return true
     if (!this.friendlyFire && target.team === fromTeam) return true
     const headshot = !!bullet && this.passesHead(target, bullet.point, bullet.direction)
     if (headshot) amount = Math.round(amount * HEADSHOT_FACTOR)
+    if (this.claim) {
+      this.claim({ target, amount, source, headshot })
+      return true
+    }
     const killed = target.takeDamage(amount, fromTeam, source)
-    this.onDamage?.({ target, amount, fromTeam, source, killed, headshot })
+    this.report({ target, amount, fromTeam, source, killed, headshot })
     return true
   }
 
@@ -125,6 +146,8 @@ export class DamageSystem {
    * what `damageTo` returns for them.
    */
   applyBlast(damageTo: (target: Combatant) => number, source: Combatant) {
+    // The computer that runs the match sees the same explosion.
+    if (this.claim || this.isPaused) return
     for (const target of [...this.combatants]) {
       if (!target.alive) continue
       const amount = Math.round(damageTo(target))
@@ -132,17 +155,29 @@ export class DamageSystem {
       // Nobody is their own attacker, so their screen shouldn't point at one.
       const attacker = target === source ? undefined : source
       const killed = target.takeDamage(amount, source.team, attacker)
-      this.onDamage?.({ target, amount, fromTeam: source.team, source: attacker, killed })
+      this.report({ target, amount, fromTeam: source.team, source: attacker, killed })
     }
   }
 
   /** Direct damage (used by enemies, which already know the target). */
   applyDamage(target: Combatant, amount: number, fromTeam: Team, source?: Combatant, weapon: 'gun' | 'vehicle' = 'gun'): boolean {
-    if (!target.alive) return false
+    if (!target.alive || this.isPaused) return false
     if (!this.friendlyFire && target.team === fromTeam) return false
+    const byVehicle = weapon === 'vehicle'
+    if (this.claim) {
+      this.claim({ target, amount, source, byVehicle })
+      return false
+    }
     const killed = target.takeDamage(amount, fromTeam, source)
-    this.onDamage?.({ target, amount, fromTeam, source, killed, byVehicle: weapon === 'vehicle' })
+    this.report({ target, amount, fromTeam, source, killed, byVehicle })
     return killed
+  }
+
+  /** A hit seen on another computer. */
+  hurt({ target, amount, fromTeam, source, headshot, byVehicle }: Omit<DamageEvent, 'killed'>) {
+    if (!target.alive || this.isPaused || target.team === fromTeam) return
+    const killed = target.takeDamage(amount, fromTeam, source)
+    this.report({ target, amount, fromTeam, source, killed, headshot, byVehicle })
   }
 
   /** Living combatants on a team — used by the match to detect a wipe. */

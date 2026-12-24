@@ -45,7 +45,10 @@ import { LightingDebugger } from './debug/LightingDebugger'
 import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
-import { BattlegroundMatch } from './modes/BattlegroundMatch'
+import { createOnlineEffects } from './setup/onlineEffects'
+import { OnlineMatch } from './net/OnlineMatch'
+import { RoomClient } from './net/RoomClient'
+import { createBackgroundTimer } from './net/backgroundTimer'
 import type { SessionConfig } from './modes/session'
 import { Garage } from './vehicle/Garage'
 import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
@@ -94,7 +97,8 @@ async function main() {
     cam.three.updateProjectionMatrix()
   })
 
-  const mapMenu = new MapMenu(audio)
+  const connection = new RoomClient()
+  const mapMenu = new MapMenu(audio, connection)
   let currentMapId = 'shootRange'
   const loadMap = createMapLoader(scene, physics, loadingUi, (id) => {
     currentMapId = id
@@ -117,7 +121,7 @@ async function main() {
       characterSelection: loadStoredCharacterSelection(),
     }
   } else {
-    initialSelection = await pickInitialMap(mapMenu, loadMap, () => void input.capture())
+    initialSelection = await pickInitialMap(mapMenu, loadMap, () => void input.capture(), params.get('join'))
   }
 
   let selectedCharacters = initialSelection.characterSelection
@@ -230,7 +234,11 @@ async function main() {
     damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
     hitVehicle: (handle, amount) => garage.shoot(handle, amount),
     onBarrelDestroyed: (center) => explosions.trigger(center),
-    onGunshot: (direction, length) => getSquad().hearGunshot(cam.three.position, direction, length),
+    onGunshot: (direction, length, stats) => {
+      getSquad().hearGunshot(cam.three.position, direction, length)
+      getOnline()?.shot(stats, weapons.getMuzzleWorld(_eyeTmp), direction, length)
+    },
+    onPropHit: (id, amount, point, direction) => getOnline()?.propHit(id, amount, point, direction),
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle)
 
@@ -268,13 +276,15 @@ async function main() {
   }
   updateMinimap()
 
+  function showPlayer(visible: boolean) {
+    character.object.visible = visible
+    weapons.setVisible(visible)
+  }
+
   const garage = new Garage({
     physics, scene, player, cam, damage, audio, smoke: smokeSprites,
-    explode: (at) => explosions.trigger(at),
-    showPlayer: (visible) => {
-      character.object.visible = visible
-      weapons.setVisible(visible)
-    },
+    explode: (at, by) => explosions.trigger(at, by),
+    showPlayer,
   })
 
   // ── Session: one match, or free roam ──────────────────────────────────────
@@ -290,20 +300,26 @@ async function main() {
   const { onFire } = enemyEvents
   enemyEvents.onFire = (muzzle, dir, hit, target, shooter) => {
     onFire(muzzle, dir, hit, target, shooter)
-    hud.minimap.noteShot(shooter.id, shooter.position)
+    if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
+  }
+  const onPickUp = () => audio.play('rustle', { volume: 2 })
+  const onPhaseChange = (hasBegun: boolean, playerWon: boolean) => {
+    if (hasBegun) audio.play('roundStart')
+    else audio.play(playerWon ? 'roundWon' : 'roundLost')
   }
   const getPlayerSpawn = () => findPlayerSpawn(nav, layout)
   const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents })
-  const { startMatch, endMatch, getMatch } = createMatchController({
+  const { startMatch, adoptMatch, endMatch, getMatch } = createMatchController({
     physics, scene, player, enemyPool, damage, enemyEvents, logic,
     getNav: () => nav, getLayout: () => layout, getPlayArea: () => playAreaOf(currentMapId), getPlayerSpawn,
-    onPickUp: () => audio.play('rustle', { volume: 2 }),
-    onPhaseChange: (hasBegun, playerWon) => {
-      if (hasBegun) audio.play('roundStart')
-      else audio.play(playerWon ? 'roundWon' : 'roundLost')
-    },
-    onMatchOver: openMenu,
+    onPickUp,
+    onPhaseChange,
+    onMatchOver: () => openMenu(),
   })
+  const getOnline = () => {
+    const match = getMatch()
+    return match instanceof OnlineMatch ? match : null
+  }
   const getSquad = () => getMatch()?.squad ?? roam.squad
 
   damage.onDamage = ({ target, source, fromTeam, killed, headshot = false, byVehicle }) => {
@@ -348,10 +364,42 @@ async function main() {
   player.onRespawn = () => {
     death = null
     logic.resupply()
+    showPlayer(true)
     character.revive()
     cam.endDeathView()
     applyMode()
     renderer.domElement.classList.remove('is-dead')
+  }
+
+  const onlineEffects = createOnlineEffects({
+    audio, scene, muzzleFx, impactFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
+  })
+
+  /** Join the others in the room on the current map. */
+  async function startOnline() {
+    loadingUi.show('Waiting for the host')
+    const online = new OnlineMatch({
+      connection, physics, scene, pool: enemyPool, player, damage, logic, cam, garage, explosions, enemyEvents, nav, layout,
+      playArea: playAreaOf(currentMapId), playerSpawn: getPlayerSpawn(),
+      setConditions: (conditions) => weather.set(conditions),
+      onStep: onlineEffects.step,
+      onShot: (shooter, weapon, muzzle, direction, length) => {
+        onlineEffects.shot(shooter, weapon, muzzle, direction, length)
+        if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
+      },
+      onPhaseChange,
+      onPickUp,
+      sitOut: () => {
+        garage.leave()
+        player.alive = false
+        showPlayer(false)
+        cam.startDeathView()
+      },
+    })
+    adoptMatch(online)
+    await online.begin()
+    // The match may have ended meanwhile.
+    if (getMatch() === online) loadingUi.hide()
   }
 
   /** Start a match or free roam on the current map. */
@@ -360,6 +408,12 @@ async function main() {
     sessionConfig = config
     kills = 0
     hud.reset()
+    if (config.mode === 'online') {
+      // Over before this computer had loaded the map.
+      if (connection.room?.playing) void startOnline()
+      else openMenu(connection.room ? 'room' : 'online')
+      return
+    }
     weather.set(pickConditions(config.conditions))
     if (config.mode !== 'roam') startMatch(config)
     else roam.start(nav, layout, getPlayerSpawn())
@@ -383,18 +437,31 @@ async function main() {
       startSession(sessionConfig)
       void input.capture()
     },
-    quit: openMenu,
+    quit: () => {
+      if (getOnline()) connection.leave()
+      openMenu()
+    },
   })
   input.onLockChange = (locked) => {
     if (locked) pauseMenu.close()
     // The debug panels need the mouse while the game keeps running.
-    else if (!mapMenu.isOpen() && !isDebug()) pauseMenu.open()
+    else if (!mapMenu.isOpen() && !isDebug()) pauseMenu.open(getOnline() !== null)
   }
 
-  function openMenu() {
+  function openMenu(screen?: 'online' | 'room') {
     endSession()
     pauseMenu.close()
-    void mapMenu.show().then(applyMenuSelection)
+    loadingUi.hide()
+    void mapMenu.show(screen).then(applyMenuSelection)
+  }
+
+  connection.onStop = (reason) => {
+    if (getOnline()) openMenu('room')
+    if (reason === 'host-left') mapMenu.lobby.say('The host left, so the match is over. You are still in the room.')
+  }
+  connection.onLost = () => {
+    if (getOnline() || mapMenu.isOpen()) openMenu('online')
+    mapMenu.lobby.say('No connection to the server.')
   }
 
   async function applyMenuSelection(selection: MenuSelection) {
@@ -402,7 +469,8 @@ async function main() {
     input.engaged = false
     void input.capture()
     await applyCharacterSelection(selection.characters)
-    if (selection.mapId !== currentMapId) {
+    // Online, everyone starts with the same props in the same places.
+    if (selection.mapId !== currentMapId || selection.session.mode === 'online') {
       await loadMap(selection.mapId)
       await prepareMap()
       updateMinimap()
@@ -417,6 +485,14 @@ async function main() {
   const playerSounds = createPlayerSounds(audio, player, scene)
   const updateCountdownSound = createCountdownSound(audio)
   let last = performance.now()
+  /** Online matches go on while this page can't be seen. */
+  createBackgroundTimer((now) => {
+    if (!getOnline() || mapMenu.isOpen()) return
+    const elapsed = Math.min(0.1, (now - last) / 1000)
+    last = now
+    stepFixedUpdate(elapsed)
+    getOnline()?.animate(elapsed)
+  })
   let prevGrounded = player.grounded
   let acc = 0
   let frames = 0
@@ -431,25 +507,24 @@ async function main() {
     }
     if (input.wasPressed('KeyM')) document.exitPointerLock()
     const match = getMatch()
-    const battleground = match instanceof BattlegroundMatch ? match : null
     if (input.wasPressed('KeyF') && player.alive) {
-      const tookSomething = !garage.driving && battleground?.pickUp()
+      const tookSomething = !garage.driving && match?.pickUp?.()
       if (!tookSomething) garage.toggle()
     }
     if (input.wasPressed('KeyT')) weather.toggleTorch()
-    if (input.wasPressed('KeyH')) battleground?.useMedkit()
+    if (input.wasPressed('KeyH')) match?.useMedkit?.()
   }
 
   function stepFixedUpdate(dt: number) {
     acc += dt
     while (acc >= FIXED_DT) {
       const match = getMatch()
-      garage.update(FIXED_DT, input, getSquad().members)
+      garage.update(FIXED_DT, input, getOnline()?.others ?? getSquad().members)
       if (!player.alive) player.updateDead(FIXED_DT)
       else if (!garage.driving) player.update(FIXED_DT, input, cam)
       if (!garage.driving && player.position.y < FALL_OUT_Y) player.placeAt(getPlayerSpawn())
       // Enemies wait until the player has clicked into the game.
-      if (input.engaged) {
+      if (input.engaged || getOnline()) {
         if (match) match.update(FIXED_DT)
         else roam.update(FIXED_DT, nav)
       }
@@ -477,11 +552,10 @@ async function main() {
   }
 
   function updateAnimationAndFx(dt: number) {
-    scene.update(player.renderPosition, dt)
+    scene.update(getOnline()?.watched?.position ?? player.renderPosition, dt)
     particles.update(dt)
     explosions.update(dt)
-    const match = getMatch()
-    if (match instanceof BattlegroundMatch) match.animate(dt)
+    getMatch()?.animate?.(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
     if (!player.alive) {
@@ -503,7 +577,10 @@ async function main() {
     cam.eyeOffset.y = player.eyeOffsetY
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = cam.mode === 'FPP' && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
-    cam.update(input, player.renderPosition, dt, physics, player.body, eyeAnchor)
+    const watched = getOnline()?.watched
+    cam.watchedYaw = watched?.yaw ?? null
+    if (watched) cam.watchDistance = watched.distance
+    cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     weather.update(dt, cam.three, garage.driving, player.alive)
     renderer.render(scene.three, cam.three)
@@ -515,8 +592,9 @@ async function main() {
     if (fpsTimer >= 0.5) { fps = Math.round(frames / fpsTimer); frames = 0; fpsTimer = 0 }
     if (death) death.time += dt
     const match = getMatch()?.state ?? null
-    updateCountdownSound(input.engaged ? match : null)
-    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn }, dt)
+    const online = getOnline()
+    updateCountdownSound(input.engaged || online ? match : null)
+    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, online: online ?? undefined }, dt)
   }
 
   function frame(now: number) {
@@ -525,17 +603,19 @@ async function main() {
     requestAnimationFrame(frame)
 
     const inMenu = mapMenu.isOpen()
+    const isOnline = getOnline() !== null
     const paused = pauseMenu.isOpen()
+    input.muted = isOnline && paused
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
     audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(player.position)), paused ? 0.4 : 1)
-    if (inMenu || paused) {
+    if (inMenu || (paused && !isOnline)) {
       // Drop key presses meant for the menu.
       input.endStep()
       input.endFrame()
     }
     if (inMenu) return
 
-    const dt = paused ? 0 : elapsed
+    const dt = paused && !isOnline ? 0 : elapsed
     handleFrameInput()
     stepFixedUpdate(dt)
     handleLanding()
@@ -548,7 +628,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, audio, hud, garage, weather, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, garage, weather, getNav: () => nav } })
   }
 }
 

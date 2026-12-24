@@ -10,6 +10,8 @@ export interface MinimapFrame {
   circles?: { current: Circle; next: Circle }
   /** Cars to drive. */
   vehicles: Vector3[]
+  /** Others on the player's side. */
+  mates?: Vector3[]
 }
 
 const NAVY = 'rgba(22, 32, 47, 0.85)'
@@ -18,6 +20,7 @@ const YELLOW = '#ffc233'
 const ORANGE = '#ff6b2c'
 const RED = '#e8432f'
 const BLUE = '#5fb4ff'
+const GREEN = '#7fe08a'
 /** Seconds that someone who fired stays on the map. */
 const SHOT_TIME = 2
 /** Metres from the middle to the edge of the round map: a share of the play area. */
@@ -121,7 +124,7 @@ export class Minimap {
   }
 
   /** Everything on the ground, in metres. `pixel` is the size of a pixel. */
-  private drawWorld(ctx: CanvasRenderingContext2D, pixel: number, { circles, vehicles }: MinimapFrame) {
+  private drawWorld(ctx: CanvasRenderingContext2D, pixel: number, { circles, vehicles, mates = [] }: MinimapFrame) {
     const { picture, halfExtent } = this
     if (picture) ctx.drawImage(picture, -halfExtent, -halfExtent, halfExtent * 2, halfExtent * 2)
     if (circles) {
@@ -133,6 +136,15 @@ export class Minimap {
       ctx.fillRect(x - 5.5 * pixel, z - 5.5 * pixel, 11 * pixel, 11 * pixel)
       ctx.fillStyle = BLUE
       ctx.fillRect(x - 3.5 * pixel, z - 3.5 * pixel, 7 * pixel, 7 * pixel)
+    }
+    for (const { x, z } of mates) {
+      ctx.beginPath()
+      ctx.arc(x, z, 5.5 * pixel, 0, Math.PI * 2)
+      ctx.fillStyle = GREEN
+      ctx.fill()
+      ctx.lineWidth = 2 * pixel
+      ctx.strokeStyle = '#16202f'
+      ctx.stroke()
     }
     for (const { x, z, age } of this.shots.values()) {
       ctx.globalAlpha = Math.min(1, (1 - age / SHOT_TIME) * 2)

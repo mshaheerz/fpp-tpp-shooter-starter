@@ -67,6 +67,11 @@ export class CameraRig {
   /** Set while driving: what the view must not be blocked by, and the time since the mouse last moved. */
   private chase: { body: RAPIER.RigidBody; idle: number } | null = null
 
+  /** Direction someone else looks whom this view follows after dying. */
+  watchedYaw: number | null = null
+  /** How far behind them; more when they drive. */
+  watchDistance = DEATH_VIEW_DISTANCE
+
   onModeChange?: (mode: CameraMode) => void
 
   constructor() {
@@ -98,12 +103,14 @@ export class CameraRig {
   }
 
   startDeathView() {
+    this.watchedYaw = null
     this.deathTime = 0
     this.ads = false
   }
 
   endDeathView() {
     this.deathTime = null
+    this.watchedYaw = null
     this.pitch = 0
   }
 
@@ -136,6 +143,11 @@ export class CameraRig {
     const md = input.readMouseDelta()
     if (this.deathTime !== null) {
       this.deathTime += dt
+      if (this.watchedYaw !== null) {
+        this.yaw += wrapAngle(this.watchedYaw - this.yaw) * (1 - Math.exp(-6 * dt))
+        this.placeWatchView(playerPos, physics, playerBody)
+        return
+      }
       this.placeDeathView(playerPos, this.deathTime, physics, playerBody)
       return
     }
@@ -196,6 +208,16 @@ export class CameraRig {
     this.three.position.copy(anchor).addScaledVector(backDir, dist)
     this.three.rotation.order = 'YXZ'
     this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0)
+  }
+
+  /** Look over the shoulder of someone still playing. */
+  private placeWatchView(theirPos: Vector3, physics: PhysicsSystem, theirBody?: RAPIER.RigidBody) {
+    const pivot = _anchor.copy(theirPos)
+    pivot.y += 0.75
+    const back = _back.set(0, 0, 1).applyEuler(_e.set(-0.2, this.yaw, 0, 'YXZ'))
+    const free = physics.spherecast(pivot, back, this.tppShapecastRadius, this.watchDistance, theirBody)
+    this.three.position.copy(pivot).addScaledVector(back, Math.max(0.3, free - 0.05))
+    this.three.rotation.set(-0.2, this.yaw, 0, 'YXZ')
   }
 
   private placeDeathView(playerPos: Vector3, time: number, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {

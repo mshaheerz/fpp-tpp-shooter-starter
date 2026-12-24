@@ -34,7 +34,7 @@ export interface MatchControllerDeps {
 export function createMatchController(deps: MatchControllerDeps) {
   let match: Match | null = null
 
-  function startMatch(config: Exclude<SessionConfig, { mode: 'roam' }>) {
+  function startMatch(config: Exclude<SessionConfig, { mode: 'roam' | 'online' }>) {
     endMatch()
     match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
   }
@@ -84,6 +84,11 @@ export function createMatchController(deps: MatchControllerDeps) {
 
   return {
     startMatch,
+    /** Run a match made elsewhere, in place of the current one. */
+    adoptMatch(next: Match) {
+      endMatch()
+      match = next
+    },
     endMatch,
     getMatch: () => match,
   }

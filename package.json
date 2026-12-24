@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "start": "tsx server/index.ts",
     "layouts": "node scripts/generate-layouts.cjs",
     "inspect-glb": "tsx scripts/inspect-glb.ts",
     "convert-fbx": "node scripts/convert-fbx-to-glb.cjs",
@@ -20,11 +21,13 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",
-    "three": "^0.169.0"
+    "three": "^0.169.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
     "@types/three": "^0.169.0",
+    "@types/ws": "^8.18.2",
     "chokidar": "^3.6.0",
     "fbx2gltf": "^0.9.7-p1",
     "tsx": "^4.19.1",

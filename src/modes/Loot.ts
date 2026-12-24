@@ -15,6 +15,7 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
 }
 
 export interface Item {
+  id: number
   kind: ItemKind
   /** On the floor. */
   position: Vector3
@@ -79,6 +80,9 @@ export class Loot {
   readonly object = new Group()
   private items: Item[] = []
   private clock = 0
+  private nextId = 1
+  /** Fired for everything that is dropped. */
+  onDrop?: (item: Item) => void
 
   /** Fill a map: most items are around buildings, camps and trucks, some in the open. */
   scatter(nav: NavGrid, layout: MapLayout | null) {
@@ -103,15 +107,16 @@ export class Loot {
     if (place) this.drop(kind, place.setY(place.y - 1))
   }
 
-  drop(kind: ItemKind, floor: Vector3) {
+  drop(kind: ItemKind, floor: Vector3, id = this.nextId++) {
     const object = new Group()
     object.position.copy(floor)
     const light = new Mesh(disc, glow)
     light.position.y = 0.04
     object.add(light)
-    const item: Item = { kind, position: floor.clone(), object }
+    const item: Item = { id, kind, position: floor.clone(), object }
     this.items.push(item)
     this.object.add(object)
+    this.onDrop?.(item)
     void buildModel(kind).then((model) => {
       model.position.y = FLOAT_HEIGHT
       object.add(model)
@@ -128,6 +133,14 @@ export class Loot {
       if (distance < best) [nearest, best] = [item, distance]
     }
     return nearest
+  }
+
+  get all(): readonly Item[] {
+    return this.items
+  }
+
+  find(id: number): Item | undefined {
+    return this.items.find((item) => item.id === id)
   }
 
   take(item: Item) {

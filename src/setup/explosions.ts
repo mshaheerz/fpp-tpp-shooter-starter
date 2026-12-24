@@ -12,7 +12,7 @@ import { ExplosionFx } from '../particle/ExplosionFx'
 const FULL_DAMAGE_RADIUS = 2
 export const BLAST_RADIUS = 8
 const BLAST_DAMAGE = 140
-/** The player gets less, so one mistake at a few metres isn't the end. */
+/** Players get less, so one mistake at a few metres isn't the end. */
 const PLAYER_SHARE = 0.6
 const SHAKE_RANGE = 35
 /** Seconds until a barrel set off by another one goes too. */
@@ -36,14 +36,14 @@ const _direction = new Vector3()
 export function createExplosions({ scene, physics, damage, player, cam, audio }: ExplosionDeps) {
   const fx = new ExplosionFx()
   scene.add(fx.object)
-  let pending: Array<{ at: Vector3; wait: number }> = []
+  let pending: Array<{ at: Vector3; wait: number; source: Combatant }> = []
 
   const strengthAt = (distance: number) =>
     clamp((BLAST_RADIUS - distance) / (BLAST_RADIUS - FULL_DAMAGE_RADIUS), 0, 1)
 
   /** Damage to someone, or 0 when they are far away or fully behind cover. */
   function damageTo(target: Combatant, center: Vector3): number {
-    const halfHeight = target === player ? player.capsuleBottomOffset : 0.9
+    const halfHeight = target.isHuman ? target.bodyTop : 0.9
     target.getPosition(_target)
     const strength = strengthAt(_target.distanceTo(center))
     if (strength === 0) return 0
@@ -54,10 +54,10 @@ export function createExplosions({ scene, physics, damage, player, cam, audio }:
       if (distance < 0.5) return true
       return !physics.raycastMap(center, _direction.normalize(), distance - 0.3)
     })
-    return exposed ? BLAST_DAMAGE * strength * (target === player ? PLAYER_SHARE : 1) : 0
+    return exposed ? BLAST_DAMAGE * strength * (target.isHuman ? PLAYER_SHARE : 1) : 0
   }
 
-  function explode(center: Vector3) {
+  function explode(center: Vector3, source: Combatant) {
     const floor = physics.raycastMap(center, { x: 0, y: -1, z: 0 }, 3)
     fx.spawn(center, floor?.point.y ?? null)
     audio.play('explosion', { position: center })
@@ -65,16 +65,16 @@ export function createExplosions({ scene, physics, damage, player, cam, audio }:
     cam.shake(0.4 * Math.max(0, 1 - distance / SHAKE_RANGE) ** 2)
 
     // Before the props, so a crate still protects whoever is behind it.
-    damage.applyBlast((target) => damageTo(target, center), player)
+    damage.applyBlast((target) => damageTo(target, center), source)
     for (const at of scene.applyBlast(center, BLAST_RADIUS, (away) => BLAST_DAMAGE * strengthAt(away))) {
-      pending.push({ at, wait: CHAIN_DELAY[0] + Math.random() * (CHAIN_DELAY[1] - CHAIN_DELAY[0]) })
+      pending.push({ at, source, wait: CHAIN_DELAY[0] + Math.random() * (CHAIN_DELAY[1] - CHAIN_DELAY[0]) })
     }
   }
 
   return {
-    /** Blow up at a point, a moment from now. */
-    trigger(at: Vector3) {
-      pending.push({ at: at.clone(), wait: FUSE })
+    /** Blow up at a point, a moment from now. `source` gets the kills. */
+    trigger(at: Vector3, source: Combatant = player) {
+      pending.push({ at: at.clone(), wait: FUSE, source })
     },
     /** Forget explosions that are about to happen, e.g. when the session ends. */
     clear() {
@@ -84,7 +84,7 @@ export function createExplosions({ scene, physics, damage, player, cam, audio }:
       for (const explosion of pending) explosion.wait -= dt
       const due = pending.filter(({ wait }) => wait <= 0)
       pending = pending.filter(({ wait }) => wait > 0)
-      for (const { at } of due) explode(at)
+      for (const { at, source } of due) explode(at, source)
       fx.update(dt)
     },
   }

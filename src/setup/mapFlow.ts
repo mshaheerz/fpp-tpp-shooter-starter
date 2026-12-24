@@ -42,8 +42,12 @@ export async function pickInitialMap(
   mapMenu: MapMenu,
   loadMap: (id: string) => Promise<void>,
   onPicked: () => void,
+  /** The room code in the address, from a friend's link. */
+  invitation: string | null,
 ) {
-  const firstPick = await mapMenu.show()
+  const picked = mapMenu.show()
+  if (invitation) mapMenu.lobby.invite(invitation)
+  const firstPick = await picked
   onPicked()
   await loadMap(firstPick.mapId)
   return {

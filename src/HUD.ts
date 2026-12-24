@@ -9,7 +9,7 @@ export interface WeaponSlot {
   name: string
 }
 
-export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles'> {
+export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'mates'> {
   mode: 'FPP' | 'TPP'
   weapons: WeaponSlot[]
   current: WeaponId
@@ -48,11 +48,17 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles'> {
   /** Kills this session. */
   kills?: number
   /** Team deathmatch score. */
-  score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number }
+  score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
   banner?: { title: string; detail?: string; tone: 'neutral' | 'good' | 'bad' }
   /** Set while the player is dead. */
   death?: { cause: string; time: number; respawnIn?: number }
+  /** Whom the player watches while out, in an online match. */
+  watching?: string
+  /** Labels above the heads of teammates: 0..1 across and down the screen. */
+  tags?: Array<{ name: string; x: number; y: number; isHuman: boolean }>
+  /** Shown next to the whole map, in an online match. */
+  roster?: Array<{ name: string; kills: number; alive: boolean; isAlly: boolean; isYou: boolean }>
 }
 
 export interface Kill {
@@ -76,6 +82,7 @@ const MUTED = '#b9c6d8'
 const YELLOW = '#ffc233'
 const RED = '#e8432f'
 const BLUE = '#5fb4ff'
+const GREEN = '#7fe08a'
 
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
@@ -87,6 +94,8 @@ const FEED_TIME = 5
 const FEED_LENGTH = 4
 const MARGIN = 36
 const MINIMAP_RADIUS = 98
+const ROSTER_WIDTH = 330
+const ROSTER_LENGTH = 18
 /** `FONT` in the size and style of all lettering. */
 const lettering = (size: number) => `italic 700 condensed ${size}px ${FONT}`
 /** Sideways lean of the panels, matching the italic type. */
@@ -146,13 +155,16 @@ export class HUD {
     this.height = canvas.height / scale
 
     this.drawVignette(frame)
+    if (frame.tags) this.drawTags(frame.tags)
     this.drawFeed()
     if (frame.score) this.drawScore(frame.score)
     else if (frame.kills !== undefined) this.drawKills(frame.kills, frame.alive)
     if (frame.zone) this.drawZone(frame.zone, frame.yaw)
     this.drawMinimap(frame)
 
-    if (frame.death) {
+    if (frame.watching !== undefined) {
+      this.drawWatching(frame.watching)
+    } else if (frame.death) {
       this.drawDeath(frame.death)
     } else {
       if (!frame.driving) this.drawCrosshair(frame)
@@ -164,6 +176,7 @@ export class HUD {
     }
     if (frame.banner) this.drawBanner(frame.banner)
     if (frame.fullMap) this.drawFullMap(frame)
+    if (frame.fullMap && frame.roster) this.drawRoster(frame.roster)
   }
 
   private advance(dt: number) {
@@ -276,11 +289,30 @@ export class HUD {
   }
 
   private drawFullMap(frame: HUDFrame) {
-    const size = Math.min(this.width, this.height) * 0.8
+    const size = Math.min(this.width - (frame.roster ? ROSTER_WIDTH * 2 + 40 : 0), this.height) * 0.8
     this.ctx.fillStyle = 'rgba(22, 32, 47, 0.55)'
     this.ctx.fillRect(0, 0, this.width, this.height)
     this.minimap.drawFull(this.ctx, this.width / 2, this.height / 2, size, frame)
     this.text('N', this.width / 2, this.height / 2 - size / 2 + 24, 32, YELLOW, 'center')
+  }
+
+  /** Everyone in the match on the left, teammates first. */
+  private drawRoster(roster: NonNullable<HUDFrame['roster']>) {
+    const { ctx } = this
+    const shown = roster.slice(0, ROSTER_LENGTH)
+    const row = 33
+    let y = this.height / 2 - (shown.length * row) / 2
+    this.text('Kills', MARGIN + ROSTER_WIDTH - 12, y - 16, 18, MUTED, 'right')
+    for (const { name, kills, alive, isAlly, isYou } of shown) {
+      ctx.globalAlpha = alive ? 1 : 0.5
+      this.panel(MARGIN, y, ROSTER_WIDTH, row - 4, NAVY)
+      this.panel(MARGIN, y, 6, row - 4, isAlly ? GREEN : RED)
+      this.text(name, MARGIN + 24, y + 16, 21, isYou ? YELLOW : WHITE)
+      if (!alive) this.text('Out', MARGIN + ROSTER_WIDTH - 70, y + 16, 17, MUTED, 'right')
+      this.text(String(kills), MARGIN + ROSTER_WIDTH - 12, y + 16, 21, WHITE, 'right')
+      y += row
+    }
+    ctx.globalAlpha = 1
   }
 
   // ── Corners ───────────────────────────────────────────────────────────────
@@ -427,22 +459,58 @@ export class HUD {
   }
 
   /** You on the left, bots on the right, and a mark for each bot still alive. */
-  private drawScore({ round, you, bots, botsAlive, botsTotal }: NonNullable<HUDFrame['score']>) {
+  private drawScore({ round, you, bots, botsAlive, botsTotal, allies }: NonNullable<HUDFrame['score']>) {
     const cx = this.width / 2
     const top = MARGIN - 12
     this.panel(cx - 216, top, 140, 48, PANEL)
     this.panel(cx + 76, top, 140, 48, PANEL)
     this.panel(cx - 74, top, 148, 48, WHITE)
-    this.text('You', cx - 190, top + 25, 21, MUTED)
+    this.text(allies ? 'Allies' : 'You', cx - 190, top + 25, allies ? 18 : 21, MUTED)
     this.text(String(you), cx - 98, top + 25, 36, WHITE, 'right')
     this.text(String(bots), cx + 102, top + 25, 36, '#ff9385')
-    this.text('Bots', cx + 190, top + 25, 21, MUTED, 'right')
+    this.text(allies ? 'Enemies' : 'Bots', cx + 194, top + 25, allies ? 18 : 21, MUTED, 'right')
     this.text(`Round ${round}`, cx, top + 25, 25, NAVY, 'center')
-    const step = Math.min(22, 220 / botsTotal)
-    for (let i = 0; i < botsTotal; i++) {
-      const x = cx + (i - botsTotal / 2) * step
-      this.panel(x, top + 58, step - 5, 11, i < botsAlive ? RED : 'rgba(22, 32, 47, 0.5)')
+    if (allies) {
+      this.drawMarks(cx - 146, top + 58, allies.alive, allies.total, GREEN)
+      this.drawMarks(cx + 146, top + 58, botsAlive, botsTotal, RED)
+    } else {
+      this.drawMarks(cx, top + 58, botsAlive, botsTotal, RED)
     }
+  }
+
+  /** One mark for each soldier, filled while alive. */
+  private drawMarks(cx: number, y: number, alive: number, total: number, color: string) {
+    const step = Math.min(22, 220 / total)
+    for (let i = 0; i < total; i++) {
+      this.panel(cx + (i - total / 2) * step, y, step - 5, 11, i < alive ? color : 'rgba(22, 32, 47, 0.5)')
+    }
+  }
+
+  /** Teammates' names above their heads, seen through walls. */
+  private drawTags(tags: NonNullable<HUDFrame['tags']>) {
+    for (const { name, x, y, isHuman } of tags) {
+      const cx = x * this.width
+      const bottom = y * this.height
+      this.arrow(cx, bottom - 6, 6, Math.PI, GREEN)
+      const size = isHuman ? 20 : 16
+      // A dark edge keeps it readable against the sky.
+      this.setFont(size)
+      this.ctx.textAlign = 'center'
+      this.ctx.textBaseline = 'middle'
+      this.ctx.lineWidth = 4
+      this.ctx.strokeStyle = 'rgba(22, 32, 47, 0.75)'
+      this.ctx.strokeText(name, cx, bottom - 24)
+      this.text(name, cx, bottom - 24, size, isHuman ? WHITE : GREEN, 'center')
+    }
+  }
+
+  private drawWatching(name: string) {
+    const cx = this.width / 2
+    const y = this.height - MARGIN - 48
+    const width = this.measure(name, 30) + 150
+    this.panel(cx - width / 2, y, width, 48, PANEL)
+    this.text('Watching', cx - width / 2 + 24, y + 25, 21, MUTED)
+    this.text(name, cx + width / 2 - 20, y + 24, 30, WHITE, 'right')
   }
 
   // ── Messages ──────────────────────────────────────────────────────────────

@@ -22,6 +22,26 @@ The menu only shows the maps that suit the chosen mode.
 
 Maps made in the Studio with a play area of 120 m or more are offered for Battleground, smaller ones for Team deathmatch. `?map=<id>&tdm=<bots>` and `?map=<id>&battleground=<bots>` start a match directly. Add `&weather=night` (or `sunset`, `rain`, `fog`, `rainyNight`, `random`) for other conditions; they are listed in `src/weather/conditions.ts`.
 
+## Playing online
+
+Choose **Play online**, type a name and press **Make a room**. Friends open the room's link, or type its five letters under **Play online**. Whoever made the room is the host: they choose the mode, map, weather and number of bots, and press **Start**.
+
+- **Team deathmatch**: pick the blue or the red team; bots fill the empty places. Those who die watch until the next round.
+- **Battleground**: play together as one squad, or each alone, against each other and the bots. Things on the ground, cars and the safe zone are the same for everyone.
+
+Up to 10 people fit in a room. Hold Tab to see who is playing. When the host leaves, the match ends and the others stay in the room.
+
+`npm run dev` hosts rooms too, but only for this computer. For others, build the game and run its server:
+
+```
+npm run build
+npm start
+```
+
+This serves the game and its rooms on port 8080 (set `PORT` for another). People on the same network open `http://<this computer's address>:8080`. To play over the internet, run the same two commands on a public server with WebSocket support and HTTPS. Never put `npm run dev` on the internet: the Map Studio in it can write files.
+
+How it works: the server only passes messages between the people in a room. The host's computer runs the bots, everyone's health, the rules and the cars nobody drives. Each player moves their own soldier and decides what their bullets hit, so aiming doesn't feel delayed, but someone who changes the game on their own computer could cheat. Play with people you trust.
+
 ## Controls
 
 | Key   | Action                  |
@@ -35,7 +55,7 @@ Maps made in the Studio with a play area of 120 m or more are offered for Battle
 | Ctrl / C | Crouch              |
 | R     | Reload                  |
 | 1/2/3 | Equip AK / pistol / knife |
-| Tab   | Hold to see the whole map |
+| Tab   | Hold to see the whole map, and the players online |
 | F     | Pick up (Battleground), get into or out of a car |
 | W A S D / Space in a car | Drive / handbrake |
 | H     | Use a med kit (Battleground) |
@@ -70,6 +90,7 @@ src/
 │   ├── dom.ts                 Menu entries, sliders and keyboard navigation
 │   ├── panels.ts              Settings and controls, shared by both menus
 │   ├── PauseMenu.ts           Shown when Esc releases the mouse
+│   ├── OnlineLobby.ts         Making and joining rooms
 │   └── CharacterPreview.ts    The 3D soldier in the main menu
 ├── weapon/
 │   ├── WeaponData.ts          AK / pistol / knife stats + size and grip in the hand
@@ -107,6 +128,16 @@ src/
 │   ├── CharacterPool.ts      Object pool for enemy instances
 │   ├── DamageSystem.ts       Damage callbacks, health tracking
 │   └── NavGrid.ts            Pathfinding grid for waypoint navigation
+├── net/
+│   ├── room.ts               What players and the server send each other about rooms
+│   ├── messages.ts           What players send each other during a match
+│   ├── RoomClient.ts         The connection to the room server
+│   ├── OnlineMatch.ts        A match with people on other computers
+│   ├── hostRules.ts          Rounds, spawns and winners, run by the host
+│   ├── RemotePlayer.ts       A soldier moved by someone else
+│   ├── Timeline.ts           Smooths what arrives over the network
+│   ├── lerpVehicle.ts        The same for cars
+│   └── backgroundTimer.ts    Keeps the match going while the page is hidden
 ├── maps/
 │   ├── index.ts              Metadata registry + lazy loader (loadMap function)
 │   ├── shootRange.ts         Kenney prop-based map
@@ -122,6 +153,8 @@ src/
 │   ├── session.ts            What every mode has in common
 │   ├── TdmMatch.ts           Team deathmatch
 │   ├── BattlegroundMatch.ts  Last one alive on a large map
+│   ├── battlegroundBots.ts   Where its bots start and go
+│   ├── Backpack.ts           Med kits and ammo picked up
 │   ├── SafeZone.ts           The shrinking circle and its wall
 │   └── Loot.ts               Things to find on the ground
 ├── vehicle/
@@ -150,6 +183,7 @@ src/
 │   ├── enemyCombat.ts        Sounds and effects of enemy actions
 │   ├── enemyLifecycle.ts     Enemy spawning and cleanup
 │   ├── audio.ts              Player footsteps, landing, heartbeat, countdown
+│   ├── onlineEffects.ts      Shots and steps of people on other computers
 │   ├── muzzleFx.ts           Muzzle flash FX setup
 │   └── devBots.ts            Dev mode bot spawning
 ```

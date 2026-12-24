@@ -5,6 +5,8 @@ import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
 import { CharacterPreview } from './menu/CharacterPreview'
 import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
+import { OnlineLobby } from './menu/OnlineLobby'
+import type { RoomClient } from './net/RoomClient'
 import { createControlsList, createSettingsPanel } from './menu/panels'
 import {
   getCharacterOptions,
@@ -22,7 +24,7 @@ export interface MenuSelection {
   session: SessionConfig
 }
 
-type Screen = 'home' | 'play' | 'soldiers' | 'settings'
+type Screen = 'home' | 'play' | 'online' | 'room' | 'soldiers' | 'settings'
 
 const MODES: Array<{ id: GameMode; name: string; summary: string }> = [
   { id: 'roam', name: 'Free roam', summary: 'Fight the map\'s guards. You come back after dying.' },
@@ -56,16 +58,28 @@ export class MapMenu {
   private conditions: ConditionsChoice = 'day'
   private rounds = 2
 
-  constructor(audio: AudioManager) {
+  readonly lobby: OnlineLobby
+
+  constructor(audio: AudioManager, connection: RoomClient) {
     this.root = document.getElementById('map-menu')!
     const canvas = el('canvas', 'menu-soldier')
     this.root.append(this.backdrop, canvas)
     this.preview.mount(canvas)
     window.addEventListener('resize', () => this.preview.resize())
 
+    this.lobby = new OnlineLobby(connection, {
+      conditions: CONDITIONS_CHOICES,
+      getSoldier: () => this.characters.playerId,
+      open: (screen) => { if (this.isOpen()) this.goTo(screen) },
+      back: () => this.goTo('home'),
+      showMap: (id) => { if (this.isOpen()) this.showBackdrop(id) },
+      onStart: ({ settings }) => this.close({ mapId: settings.mapId, characters: this.characters, session: { mode: 'online' } }),
+    })
     this.screens = {
       home: this.buildHome(),
       play: this.buildPlay(),
+      online: this.lobby.joinScreen,
+      room: this.lobby.roomScreen,
       soldiers: this.buildSoldiers(),
       settings: this.buildSettings(),
     }
@@ -79,15 +93,16 @@ export class MapMenu {
         el('span', 'hint-back', el('kbd', '', 'Esc'), ' Back'),
       ),
     )
-    enableMenuKeys(this.root, audio, () => this.goTo('home'))
+    // A room is only left on purpose.
+    enableMenuKeys(this.root, audio, () => { if (this.screen !== 'room') this.goTo('home') })
     this.selectMap(this.map)
   }
 
   /** Show the menu and resolve with the selection. Exits pointer lock. */
-  show(): Promise<MenuSelection> {
+  show(screen: 'home' | 'online' | 'room' = 'home'): Promise<MenuSelection> {
     if (document.pointerLockElement) document.exitPointerLock()
     this.root.classList.remove('hidden')
-    this.goTo('home')
+    this.goTo(screen)
     this.preview.setCharacter(this.characters.playerId)
     this.preview.resize()
     this.preview.start()
@@ -106,6 +121,7 @@ export class MapMenu {
     const previous = this.screen
     this.screen = screen
     this.root.dataset.screen = screen
+    if (screen !== 'room') this.showBackdrop(this.map.id)
     for (const [name, element] of Object.entries(this.screens)) {
       element.classList.toggle('hidden', name !== screen)
     }
@@ -125,7 +141,7 @@ export class MapMenu {
       'section',
       'menu-screen',
       el('h1', 'game-title', 'FPP TPP'),
-      el('nav', 'menu-list', open('Play', 'play'), open('Soldiers', 'soldiers'), open('Settings', 'settings')),
+      el('nav', 'menu-list', open('Play', 'play'), open('Play online', 'online'), open('Soldiers', 'soldiers'), open('Settings', 'settings')),
     )
   }
 
@@ -261,9 +277,13 @@ export class MapMenu {
     return { conditions, mode: 'roam' }
   }
 
+  private showBackdrop(mapId: string) {
+    this.backdrop.style.backgroundImage = `url("${mapPicture(mapId)}")`
+  }
+
   private selectMap(map: MapMeta) {
     this.map = map
-    this.backdrop.style.backgroundImage = `url("${mapPicture(map.id)}")`
+    this.showBackdrop(map.id)
     // The play screen picks its first map while it is being built.
     const play = this.screens?.play
     if (!play) return
@@ -275,15 +295,15 @@ export class MapMenu {
   }
 
   private start() {
+    this.close({ mapId: this.map.id, characters: this.characters, session: this.session })
+  }
+
+  private close(selection: MenuSelection) {
     this.root.classList.add('hidden')
     this.preview.stop()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const resolve = this.resolver
     this.resolver = null
-    resolve?.({
-      mapId: this.map.id,
-      characters: this.characters,
-      session: this.session,
-    })
+    resolve?.(selection)
   }
 }

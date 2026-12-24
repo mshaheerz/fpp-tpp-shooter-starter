@@ -14,7 +14,7 @@ import type { Player } from '../Player'
 import { FALL_OUT_Y } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import { OPEN_MAP_PLAY_AREA } from '../maps/mapScenes'
-import { Vehicle, VEHICLE_HEALTH, VEHICLE_KINDS } from './Vehicle'
+import { Vehicle, VEHICLE_HEALTH, VEHICLE_KINDS, type VehiclePose } from './Vehicle'
 
 const MODELS = './assets/kenney/cars/Models/GLB%20format/'
 const COUNT = 9
@@ -33,6 +33,22 @@ const CRASH_DAMAGE = 7
 /** Part of the damage to the driver that the car takes instead. */
 const SHELTER = 0.5
 const SMOKE_BELOW = 0.4
+/** Another player's engine is heard within this (m). */
+const ENGINE_RANGE = 70
+
+/** Connects the cars to those of the other players in an online match. */
+export interface GarageLink {
+  /** Whether this computer keeps the health of the cars. */
+  isHost: boolean
+  /** The player wants to get in; `board` lets them. */
+  askToDrive: (id: number) => void
+  onLeft: (vehicle: Vehicle) => void
+  onWorn: (id: number, damage: number) => void
+  onDestroyed: (id: number) => void
+}
+
+/** What another computer needs to put up the same car. */
+export type CarState = [id: number, kind: number, health: number, taken: 0 | 1, pose: VehiclePose]
 
 export interface GarageDeps {
   physics: PhysicsSystem
@@ -43,7 +59,7 @@ export interface GarageDeps {
   audio: AudioManager
   smoke: SpriteFxSystem | null
   /** A car blew up here. */
-  explode: (at: Vector3) => void
+  explode: (at: Vector3, by?: Combatant) => void
   /** Show or hide the player's body and weapon. */
   showPlayer: (visible: boolean) => void
 }
@@ -61,6 +77,8 @@ export class Garage {
   private smokeTimer = 0
   /** The car the player drives. */
   driving: Vehicle | null = null
+  /** Set during an online match. */
+  link: GarageLink | null = null
 
   constructor(private deps: GarageDeps) {
     deps.player.shelter = (amount) => {
@@ -73,14 +91,14 @@ export class Garage {
 
   /** Where the cars are, for the map. */
   get places(): Vector3[] {
-    return this.vehicles.filter((vehicle) => vehicle !== this.driving).map(({ object }) => object.position)
+    return this.vehicles.filter((vehicle) => vehicle !== this.driving && !vehicle.isTaken).map(({ object }) => object.position)
   }
 
   /** The car the player could get into. */
   get reachable(): Vehicle | null {
     const { player } = this.deps
     if (this.driving || !player.alive || player.mode !== 'normal') return null
-    return this.vehicles.find((vehicle) => vehicle.isTouching(player.position, ENTER_REACH, 1)) ?? null
+    return this.vehicles.find((vehicle) => !vehicle.isTaken && vehicle.isTouching(player.position, ENTER_REACH, 1)) ?? null
   }
 
   // ── Placing ───────────────────────────────────────────────────────────────
@@ -126,12 +144,13 @@ export class Garage {
     return isTaken ? null : floor
   }
 
-  private park(floor: Vector3, yaw: number) {
-    const kind = VEHICLE_KINDS[this.vehicles.length % VEHICLE_KINDS.length]
-    const vehicle = new Vehicle(this.deps.physics, kind, floor, yaw)
+  private park(floor: Vector3, yaw: number, id = this.vehicles.length) {
+    const kind = VEHICLE_KINDS[id % VEHICLE_KINDS.length]
+    const vehicle = new Vehicle(this.deps.physics, kind, id, floor, yaw)
     this.vehicles.push(vehicle)
     this.deps.scene.add(vehicle.object)
     void this.modelOf(kind.model).then((model) => vehicle.setModel(model.clone()), (error) => console.warn('[vehicles] could not load', kind.model, error))
+    return vehicle
   }
 
   private modelOf(name: string): Promise<Object3D> {
@@ -155,6 +174,46 @@ export class Garage {
     this.recentlyHit.clear()
   }
 
+  // ── Online ────────────────────────────────────────────────────────────────
+
+  find(id: number): Vehicle | undefined {
+    return this.vehicles.find((vehicle) => vehicle.id === id)
+  }
+
+  get cars(): readonly Vehicle[] {
+    return this.vehicles
+  }
+
+  get state(): CarState[] {
+    return this.vehicles.map((vehicle) =>
+      [vehicle.id, VEHICLE_KINDS.indexOf(vehicle.kind), vehicle.health, vehicle === this.driving || vehicle.isTaken ? 1 : 0, vehicle.pose])
+  }
+
+  /** Put up the cars of the computer that runs the match. */
+  copy(cars: CarState[]) {
+    this.clear()
+    for (const [id, , health, taken, pose] of cars) {
+      const vehicle = this.park(new Vector3(pose[0], pose[1], pose[2]), 0, id)
+      vehicle.health = health
+      vehicle.follow(pose)
+      this.setTaken(vehicle, taken === 1)
+    }
+  }
+
+  /** Someone else got into a car or out of it. */
+  setTaken(vehicle: Vehicle, isTaken: boolean) {
+    vehicle.isTaken = isTaken
+    // Bots and bullets reach the driver, not the car around them.
+    if (isTaken) this.deps.physics.seeThrough.add(vehicle.collider.handle)
+    else this.deps.physics.seeThrough.delete(vehicle.collider.handle)
+  }
+
+  /** Blow up a car that was destroyed on the computer that runs the match. */
+  blowUp(id: number) {
+    const vehicle = this.find(id)
+    if (vehicle) this.destroy(vehicle)
+  }
+
   // ── Driving ───────────────────────────────────────────────────────────────
 
   /** Get in or out. Returns false if there is no car to get into. */
@@ -165,15 +224,21 @@ export class Garage {
     }
     const vehicle = this.reachable
     if (!vehicle) return false
+    if (this.link) this.link.askToDrive(vehicle.id)
+    else this.board(vehicle)
+    return true
+  }
+
+  board(vehicle: Vehicle) {
     const { player, cam, physics } = this.deps
     this.driving = vehicle
+    vehicle.release()
     vehicle.body.wakeUp()
     player.board()
     // Enemies see and hit the driver, not the car around it.
     physics.seeThrough.add(vehicle.collider.handle)
     cam.startChase(vehicle.cameraYaw, vehicle.body)
     this.deps.showPlayer(false)
-    return true
   }
 
   /** Get out on a side that is free. */
@@ -196,6 +261,7 @@ export class Garage {
     player.alight(_place)
     this.deps.showPlayer(true)
     this.deps.audio.setLoop('engine', 0)
+    this.link?.onLeft(vehicle)
   }
 
   update(dt: number, input: InputManager, foes: readonly Combatant[]) {
@@ -208,8 +274,10 @@ export class Garage {
       const isDriven = vehicle === this.driving
       vehicle.update(dt, isDriven ? readControls(input) : null)
       if (isDriven) player.ride(vehicle.placeBeside(0.35, 0.1, 0.1, _seat), vehicle.velocity)
-      if (Math.abs(vehicle.speed) > HARMLESS_SPEED) this.runOver(vehicle, foes)
+      // Online, everyone deals with the car they drive.
+      if (Math.abs(vehicle.speed) > HARMLESS_SPEED && (isDriven || !this.link)) this.runOver(vehicle, foes)
       if (vehicle.jolt > CRASH_JOLT) this.crash(vehicle)
+      if (this.link?.isHost === false) continue
       if (vehicle.health <= 0 || vehicle.position.y < FALL_OUT_Y) this.destroy(vehicle)
     }
   }
@@ -227,7 +295,7 @@ export class Garage {
   private crash(vehicle: Vehicle) {
     const { audio, cam } = this.deps
     const force = vehicle.jolt - CRASH_JOLT
-    vehicle.health -= force * CRASH_DAMAGE
+    this.wear(vehicle, force * CRASH_DAMAGE)
     audio.play('hitMetal', { position: vehicle.position, volume: clamp(1.5 + force * 0.5, 0, 4), rate: 0.5 })
     audio.play('landing', { position: vehicle.position, volume: 2, rate: 0.7 })
     if (vehicle === this.driving) cam.shake(clamp(force * 0.04, 0.05, 0.3))
@@ -237,31 +305,49 @@ export class Garage {
   shoot(colliderHandle: number, damage: number): boolean {
     const vehicle = this.vehicles.find(({ collider }) => collider.handle === colliderHandle)
     if (!vehicle) return false
+    vehicle.wornBy = this.deps.player
     this.wear(vehicle, damage)
     return true
   }
 
-  private wear(vehicle: Vehicle, damage: number) {
+  wear(vehicle: Vehicle, damage: number) {
     vehicle.health -= damage
+    this.link?.onWorn(vehicle.id, damage)
     vehicle.body.wakeUp()
   }
 
   private destroy(vehicle: Vehicle) {
     if (vehicle === this.driving) this.leave()
+    this.setTaken(vehicle, false)
     this.vehicles = this.vehicles.filter((other) => other !== vehicle)
+    this.link?.onDestroyed(vehicle.id)
     const at = vehicle.position.clone()
     vehicle.dispose()
-    if (at.y > FALL_OUT_Y) this.deps.explode(at)
+    if (at.y > FALL_OUT_Y) this.deps.explode(at, vehicle.wornBy ?? undefined)
+  }
+
+  /** The car whose engine is heard: the player's own, or the closest one someone else drives. */
+  private nearestEngine(): { heard: Vehicle | null; loudness: number } {
+    if (this.driving) return { heard: this.driving, loudness: 1 }
+    let heard: Vehicle | null = null
+    let nearest = ENGINE_RANGE
+    for (const vehicle of this.vehicles) {
+      if (!vehicle.isTaken) continue
+      const distance = vehicle.position.distanceTo(this.deps.cam.three.position)
+      if (distance < nearest) [heard, nearest] = [vehicle, distance]
+    }
+    return { heard, loudness: (1 - nearest / ENGINE_RANGE) ** 2 }
   }
 
   /** What follows the picture instead of the physics. */
   animate(dt: number, alpha: number) {
     const { audio, smoke } = this.deps
     for (const vehicle of this.vehicles) vehicle.interpolate(alpha)
-    const speed = Math.abs(this.driving?.speed ?? 0)
+    const { heard, loudness } = this.nearestEngine()
+    const speed = Math.abs(heard?.speed ?? 0)
     // Falls back at each change of gear.
     const gear = speed < 5 ? speed / 5 : 0.45 + 0.55 * (((speed - 5) % 5.5) / 5.5)
-    audio.setLoop('engine', this.driving && dt > 0 ? 0.5 + 0.3 * gear : 0, 0.75 + gear * 1.1)
+    audio.setLoop('engine', heard && dt > 0 ? (0.5 + 0.3 * gear) * loudness : 0, 0.75 + gear * 1.1)
 
     this.smokeTimer -= dt
     if (this.smokeTimer > 0) return

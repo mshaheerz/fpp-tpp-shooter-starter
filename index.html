@@ -34,7 +34,7 @@
     <script type="module" src="/src/main.ts"></script>
     <script>
       document.addEventListener('keydown', (e) => {
-        if (e.code === 'KeyN') {
+        if (e.code === 'KeyN' && !(e.target instanceof HTMLInputElement)) {
           const menu = document.getElementById('mod-menu');
           menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
         }

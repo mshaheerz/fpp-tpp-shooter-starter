@@ -8,10 +8,10 @@ import type { DamageSystem } from '../ai/DamageSystem'
 import type { EnemyEvents } from '../ai/Enemy'
 import { EnemySquad } from '../ai/EnemySquad'
 import { dlog } from '../debug/log'
-import type { Match } from './session'
+import type { Match, OnlineNotice } from './session'
 import { spawnRegisteredEnemy, isSpawnSafe } from '../setup/enemyLifecycle'
 
-export type MatchPhase = 'countdown' | 'active' | 'roundEnd' | 'matchEnd'
+export type MatchPhase = 'waiting' | 'countdown' | 'active' | 'roundEnd' | 'matchEnd'
 
 export interface TdmConfig {
   bots: number
@@ -19,7 +19,9 @@ export interface TdmConfig {
   roundsToWin: number
 }
 
-export interface TdmState {
+export interface TdmState extends OnlineNotice {
+  /** Soldiers on the player's side, in an online match. */
+  allies?: { alive: number; total: number }
   mode: 'tdm'
   phase: MatchPhase
   round: number

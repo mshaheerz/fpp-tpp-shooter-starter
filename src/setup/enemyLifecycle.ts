@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterPool } from '../ai/CharacterPool'
-import type { DamageSystem } from '../ai/DamageSystem'
+import type { DamageSystem, Team } from '../ai/DamageSystem'
 import { Enemy } from '../ai/Enemy'
 import { ENEMY_RADIUS, ENEMY_HALF_HEIGHT, randomTerritoryRadius } from '../ai/enemyConstants'
 import type { Scene } from '../Scene'
@@ -52,8 +52,9 @@ export function spawnRegisteredEnemy(
   deps: EnemyLifecycleDeps,
   spawn: Vector3,
   territoryRadius = randomTerritoryRadius(),
+  { team, identity }: { team?: Team; identity?: { id: string; name: string } } = {},
 ) {
-  const enemy = new Enemy(deps.physics, deps.pool, spawn)
+  const enemy = new Enemy(deps.physics, deps.pool, spawn, team, identity)
   // Each enemy guards a circular zone centered on its spawn
   enemy.setTerritory(spawn, territoryRadius)
   deps.scene.add(enemy.rig.object)

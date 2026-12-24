@@ -50,6 +50,14 @@ export interface Circle {
   radius: number
 }
 
+/** Everything another computer needs to show the zone. */
+export interface ZoneState {
+  current: [x: number, z: number, radius: number]
+  next: [x: number, z: number, radius: number]
+  stage: number
+  elapsed: number
+}
+
 /** The shrinking circle of a battleground, and the glowing wall around it. */
 export class SafeZone {
   readonly object: Mesh
@@ -118,6 +126,21 @@ export class SafeZone {
       this.from = { center: this.next.center.clone(), radius: this.next.radius }
       if (!this.isClosed) this.next = this.pickNext()
     }
+    this.place()
+  }
+
+  get state(): ZoneState {
+    const pack = ({ center, radius }: Circle): [number, number, number] => [center.x, center.z, radius]
+    return { current: pack(this.current), next: pack(this.next), stage: this.stage, elapsed: this.elapsed }
+  }
+
+  /** Show the zone of another computer. */
+  follow({ current, next, stage, elapsed }: ZoneState) {
+    this.stage = stage
+    this.elapsed = elapsed
+    this.current.center.set(current[0], 0, current[1])
+    this.current.radius = current[2]
+    this.next = { center: new Vector3(next[0], 0, next[1]), radius: next[2] }
     this.place()
   }
 
