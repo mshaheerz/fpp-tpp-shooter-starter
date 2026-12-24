@@ -11,6 +11,7 @@ import {
   Matrix4,
   Quaternion,
   BufferGeometry,
+  Float32BufferAttribute,
   PlaneGeometry,
   MeshStandardMaterial,
   BoxGeometry,
@@ -20,11 +21,24 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 import { loadMap } from './maps'
+import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
+import { Sky } from './Sky'
+import { ColliderBatcher } from './maps/ColliderBatcher'
+import { PropBatcher } from './maps/PropBatcher'
+import { bodyOfAsset, isHill } from './maps/propTraits'
+import { Surroundings } from './audio/Surroundings'
+import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
 
 /** Sun direction, as an offset from the point the shadows are centred on. */
 const SUN_OFFSET = new Vector3(40, 60, 25)
 const SHADOW_HALF_SIZE = 40
 const SHADOW_MAP_SIZE = 2048
+/** Where the haze starts and hides everything (m). Maps with a larger play area get more. */
+const FOG = { near: 30, far: 160 }
+const HAZE = 0xb4cde6
+/** Beyond this the camera draws nothing, so the haze must end before it. */
+const MAX_FOG_FAR = 340
+const TRUNK_RADIUS = 0.3
 
 const _sunSpace = new Matrix4().lookAt(SUN_OFFSET, new Vector3(), new Vector3(0, 1, 0))
 const _sunSpaceInverse = _sunSpace.clone().invert()
@@ -40,9 +54,15 @@ const _bodyRotation = new Quaternion()
 export class Scene {
   readonly three = new ThreeScene()
   readonly sun = new DirectionalLight(0xfff2d6, 2.2)
+  private readonly sky: Sky
   readonly hemi = new HemisphereLight(0xbfd7ff, 0x6b5f50, 1.1)
-  /** Static trimesh colliders keyed by their source mesh, for later cleanup. */
-  private mapColliders = new Map<Mesh, RAPIER.Collider | null>()
+  /** Static colliders of the map, for later cleanup. */
+  private mapColliders = new Set<RAPIER.Collider>()
+  private surfaces = new Map<number, Surface>()
+  /** Decides the background sound at each place on the map. */
+  surroundings = new Surroundings()
+  /** What most of the current map's ground is made of. */
+  groundSurface: Surface = 'grass'
   private propLoader = new GLTFLoader()
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
@@ -53,8 +73,9 @@ export class Scene {
   private activeMapRoot: Group | null = null
 
   constructor() {
-    this.three.background = new Color(0x9bbfe6)
-    this.three.fog = new Fog(0x9bbfe6, 30, 160)
+    this.three.fog = new Fog(HAZE, FOG.near, FOG.far)
+    this.sky = new Sky(SUN_OFFSET, new Color(HAZE))
+    this.three.add(this.sky.object)
 
     this.sun.position.copy(SUN_OFFSET)
     this.sun.castShadow = true
@@ -101,7 +122,7 @@ export class Scene {
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     ground.updateMatrixWorld(true)
-    this.registerObjectColliders(ground, physics)
+    this.registerObjectColliders(ground, physics, 'grass')
     root.add(ground)
 
     // A few boxes so it's not a featureless plane.
@@ -118,7 +139,7 @@ export class Scene {
       b.castShadow = true
       b.receiveShadow = true
       b.updateMatrixWorld(true)
-      this.registerObjectColliders(b, physics)
+      this.registerObjectColliders(b, physics, 'concrete')
       root.add(b)
     }
 
@@ -184,8 +205,18 @@ export class Scene {
       base.receiveShadow = true
       root.add(base)
       base.updateMatrixWorld(true)
-      this.registerObjectColliders(base, physics)
+      this.groundSurface = surfaceOfColor(groundColor)
+      this.surroundings = new Surroundings(this.groundSurface === 'grass' ? { woods: 0.3 } : {})
+      this.registerObjectColliders(base, physics, this.groundSurface)
+    } else {
+      this.groundSurface = 'concrete'
+      // One big model says nothing about what stands where; these are walled yards.
+      this.surroundings = new Surroundings({ factory: 0.45 })
     }
+
+    const batcher = new PropBatcher()
+    const groundColor = new Color(opts?.groundColor ?? 0x6d7c62)
+    const colliders = new ColliderBatcher()
 
     const place: MapBuilder['place'] = async (url, pos, rotY = 0, scale = 1, reactive, desiredHeight) => {
       try {
@@ -199,15 +230,37 @@ export class Scene {
         } else {
           o.scale.setScalar(scale)
         }
-        root.add(o)
         o.updateMatrixWorld(true)
         const bb = new Box3().setFromObject(o, true)
         if (Number.isFinite(bb.min.y)) {
           o.position.y += pos[1] - bb.min.y
           o.updateMatrixWorld(true)
         }
-        if (reactive) this.addReactiveTarget(o, reactive.kind, reactive.hp, physics)
-        else this.registerObjectColliders(o, physics)
+        this.surroundings.addProp(url, pos[0], pos[2])
+        const surface = isHill(url) ? this.groundSurface : surfaceOfAsset(url)
+        if (isHill(url)) {
+          o.traverse((node) => {
+            if ((node as Mesh).isMesh) (node as Mesh).material = new MeshStandardMaterial({ color: groundColor, roughness: 0.98 })
+          })
+        }
+        if (reactive) {
+          root.add(o)
+          this.addReactiveTarget(o, reactive.kind, reactive.hp, physics, surface)
+        } else {
+          const body = bodyOfAsset(url)
+          if (body === 'solid') {
+            o.traverse((node) => {
+              if ((node as Mesh).isMesh) colliders.addMesh(node as Mesh, surface)
+            })
+          } else if (body === 'trunk') {
+            colliders.addMesh(trunkOf(o), surface)
+          } else if (body === 'stairs') {
+            const slope = slopeOver(o)
+            slope.updateMatrixWorld(true)
+            colliders.addMesh(slope, surface)
+          }
+          batcher.add(o, url.slice(0, url.lastIndexOf('/')))
+        }
         loadedAny = true
       } catch (error) {
         // One missing prop shouldn't stop the rest of the map from loading.
@@ -239,7 +292,7 @@ export class Scene {
         })
         root.add(sceneRoot)
         sceneRoot.updateMatrixWorld(true)
-        this.registerObjectColliders(sceneRoot, physics)
+        this.registerObjectColliders(sceneRoot, physics, this.groundSurface)
         loadedAny = true
       } catch (e) {
         console.warn('[map] failed to load GLB', url, e)
@@ -251,6 +304,13 @@ export class Scene {
       physics,
       place,
       loadGlb,
+      finish: () => {
+        batcher.flush(root)
+        colliders.flush(physics, (collider, surface) => {
+          this.mapColliders.add(collider)
+          this.surfaces.set(collider.handle, surface)
+        })
+      },
       didLoadAny: () => loadedAny,
     }
   }
@@ -266,11 +326,11 @@ export class Scene {
     }
     this.dynamicProps = []
     // Remove every static map collider we tracked.
-    for (const [, collider] of this.mapColliders) {
-      if (!collider) continue
+    for (const collider of this.mapColliders) {
       try { physics.world.removeCollider(collider, true) } catch { /* already gone */ }
     }
     this.mapColliders.clear()
+    this.surfaces.clear()
     this.reactiveTargets.clear()
     this.reactiveByCollider.clear()
     if (this.activeMapRoot) {
@@ -291,24 +351,75 @@ export class Scene {
     }
     const builder = this.startMap(physics, mod.name, mod.scene)
     await mod.build(builder)
-    if (!builder.didLoadAny()) {
+    builder.finish()
+    this.setViewDistance(playAreaOf(id))
+    if (!builder.didLoadAny() && !mod.canBeEmpty) {
       this.clearMap(physics)
       return false
     }
     return true
   }
 
+  /** Push the haze back on maps larger than the default 60 m. */
+  private setViewDistance(playArea: number) {
+    const scale = Math.max(1, playArea / DEFAULT_PLAY_AREA)
+    const fog = this.three.fog as Fog
+    fog.far = Math.min(MAX_FOG_FAR, FOG.far * scale)
+    fog.near = Math.min(fog.far / 3, FOG.near * scale)
+  }
+
+  surfaceOf(colliderHandle: number): Surface {
+    return this.surfaces.get(colliderHandle) ?? 'concrete'
+  }
+
+  /** What a character at `position` is standing on. */
+  surfaceBelow({ x, y, z }: Vector3): Surface {
+    const ray = new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 })
+    const hit = this.physics?.world.castRay(
+      ray, 3, true, undefined, undefined, undefined, undefined,
+      // Skip characters, starting with the one standing here.
+      ({ handle }) => this.surfaces.has(handle),
+    )
+    return hit ? this.surfaceOf(hit.collider.handle) : this.groundSurface
+  }
+
   applyBulletHit(colliderHandle: number, damage: number): BulletReaction {
     const target = this.reactiveByCollider.get(colliderHandle)
     if (!target || target.destroyed) return { kind: 'none', destroyed: false }
+    return this.damageTarget(target, damage)
+  }
+
+  /**
+   * An explosion: damage and push the props around it. Returns the centres of
+   * the barrels it destroyed.
+   */
+  applyBlast(center: Vector3, radius: number, damageAt: (distance: number) => number): Vector3[] {
+    const barrels: Vector3[] = []
+    for (const target of [...this.reactiveTargets]) {
+      const at = centerOf(target)
+      const distance = at.distanceTo(center)
+      if (distance > radius) continue
+      // Barrels take double, so they set each other off within about 5 m.
+      const damage = damageAt(distance) * (target.kind === 'barrel' ? 2 : 1)
+      if (this.damageTarget(target, damage).destroyed) {
+        if (target.kind === 'barrel') barrels.push(at)
+      } else if (target.body) {
+        const push = at.sub(center).setY(0).normalize().setY(0.6).multiplyScalar(target.body.mass() * damage * 0.06)
+        target.body.applyImpulse(push, true)
+      }
+    }
+    return barrels
+  }
+
+  private damageTarget(target: ReactiveTarget, damage: number): BulletReaction {
     target.lastHitDamage = damage
     target.hp -= damage
     if (target.hp > 0) return { kind: target.kind, destroyed: false }
 
+    const center = centerOf(target)
     target.destroyed = true
     target.object.visible = false
     this.reactiveTargets.delete(target)
-    this.reactiveByCollider.delete(colliderHandle)
 
     if (this.physics) {
       if (target.body) {
@@ -330,7 +441,7 @@ export class Scene {
         }
       }
     }
-    return { kind: target.kind, destroyed: true }
+    return { kind: target.kind, destroyed: true, center }
   }
 
   applyBulletImpulse(colliderHandle: number, hitPoint: Vector3, shotDir: Vector3, damage: number) {
@@ -347,7 +458,8 @@ export class Scene {
   }
 
   /** Sync physics-driven props and keep the shadowed area around `focus`. */
-  update(focus: Vector3) {
+  update(focus: Vector3, dt: number) {
+    this.sky.update(dt)
     for (const d of this.dynamicProps) {
       const t = d.body.translation()
       const r = d.body.rotation()
@@ -372,7 +484,7 @@ export class Scene {
     this.sun.position.copy(_focus).add(SUN_OFFSET)
   }
 
-  private addReactiveTarget(object: Object3D, kind: ReactiveKind, hp: number, physics: PhysicsSystem) {
+  private addReactiveTarget(object: Object3D, kind: ReactiveKind, hp: number, physics: PhysicsSystem, surface: Surface = 'wood') {
     const dynamic = kind === 'crate' || kind === 'barrel'
     const target: ReactiveTarget = {
       object,
@@ -388,11 +500,12 @@ export class Scene {
     if (dynamic) {
       this.registerDynamicReactive(object, physics, target)
     } else {
-      this.registerObjectColliders(object, physics, target)
+      this.registerObjectColliders(object, physics, surface, target)
     }
+    for (const handle of target.colliders) this.surfaces.set(handle, surface)
   }
 
-  private registerObjectColliders(object: Object3D, physics: PhysicsSystem, reactive?: ReactiveTarget) {
+  private registerObjectColliders(object: Object3D, physics: PhysicsSystem, surface: Surface, reactive?: ReactiveTarget) {
     object.updateMatrixWorld(true)
     object.traverse((obj) => {
       if (!(obj as Mesh).isMesh) return
@@ -401,8 +514,10 @@ export class Scene {
       m.receiveShadow = true
       const geom = m.geometry as BufferGeometry
       const collider = physics.createTrimeshCollider(geom, m.matrixWorld)
-      this.mapColliders.set(m, collider)
-      if (reactive && collider) {
+      if (!collider) return
+      this.mapColliders.add(collider)
+      this.surfaces.set(collider.handle, surface)
+      if (reactive) {
         reactive.colliders.push(collider.handle)
         this.reactiveByCollider.set(collider.handle, reactive)
       }
@@ -449,6 +564,53 @@ export class Scene {
   }
 }
 
+/** The solid part of a tree: a thin upright box where the trunk is. */
+function trunkOf(tree: Object3D): Mesh {
+  const { min, max } = new Box3().setFromObject(tree, true)
+  const trunk = new Mesh(new BoxGeometry(TRUNK_RADIUS * 2, max.y - min.y, TRUNK_RADIUS * 2))
+  trunk.position.set(tree.position.x, (min.y + max.y) / 2, tree.position.z)
+  trunk.updateMatrixWorld()
+  return trunk
+}
+
+/** Steps of the stairs model, from which its slope is worked out. */
+const STAIR_STEPS = 13
+/** How far (m) the rails stick out above the top step. */
+const STAIR_RAIL = 0.93
+
+/** A smooth slope through the middle of each step; the front of stairs is their low end, +z. */
+function slopeOver(stairs: Object3D): Mesh {
+  const { rotation, scale, position } = stairs.clone()
+  stairs.rotation.set(0, 0, 0)
+  stairs.updateMatrixWorld(true)
+  const { min, max } = new Box3().setFromObject(stairs, true)
+  stairs.rotation.copy(rotation)
+  stairs.updateMatrixWorld(true)
+
+  const x = (max.x - min.x) / 2 / scale.x
+  const z = (max.z - min.z) / 2 / scale.x
+  const top = (max.y - min.y) / scale.x - STAIR_RAIL
+  const tread = (z * 2) / STAIR_STEPS
+  const [front, back] = [z + tread / 2, -z]
+  // Seen from the side: up the slope, over the last half step, and down the back.
+  const side: [number, number][] = [[front, 0], [back + tread / 2, top], [back, top], [back, 0]]
+  const points: number[] = []
+  for (const sign of [-1, 1]) for (const [pz, py] of side) points.push(x * sign, py, pz)
+  const indices = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4
+    indices.push(i, i + 4, next + 4, i, next + 4, next)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+  geometry.setIndex(indices)
+  const slope = new Mesh(geometry)
+  slope.position.copy(position)
+  slope.rotation.copy(rotation)
+  slope.scale.copy(scale)
+  return slope
+}
+
 export type ReactiveKind = 'crate' | 'barrel' | 'target'
 
 /**
@@ -476,10 +638,12 @@ export interface MapBuilder {
   /**
    * Drop a pre-authored monolithic GLB into the map. Per-mesh trimesh colliders
    * are built automatically. Use for Blender / SketchUp scenes you exported as
-   * one file (e.g. `ghost_city.glb`). `scale` / `yOffset` adjust if the source
+   * one file (e.g. `RP_MAP_1.glb`). `scale` / `yOffset` adjust if the source
    * units or pivot are off.
    */
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>
+  /** Call once everything is placed, to draw the props and make them solid. */
+  finish: () => void
   didLoadAny: () => boolean
 }
 
@@ -497,6 +661,8 @@ interface ReactiveTarget {
 export interface BulletReaction {
   kind: ReactiveKind | 'none'
   destroyed: boolean
+  /** The middle of a destroyed prop. */
+  center?: Vector3
 }
 
 interface DynamicProp {
@@ -505,6 +671,12 @@ interface DynamicProp {
   reactive: ReactiveTarget
   /** From the body's centre to the model's origin (at its base), unrotated. */
   originOffset: Vector3
+}
+
+function centerOf({ body, object }: ReactiveTarget): Vector3 {
+  if (!body) return new Box3().setFromObject(object).getCenter(new Vector3())
+  const { x, y, z } = body.translation()
+  return new Vector3(x, y, z)
 }
 
 function getHeight(object: Object3D): number {

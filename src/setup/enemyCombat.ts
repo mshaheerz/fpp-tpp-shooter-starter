@@ -1,7 +1,9 @@
 import { Vector3 } from 'three'
 import type AudioManager from '../audio/AudioManager'
 import { stepVolume } from '../audio/StepTracker'
+import { stepSound } from '../audio/surfaces'
 import type { EnemyEvents } from '../ai/Enemy'
+import type { Scene } from '../Scene'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
 import { spawnMuzzleFlash } from './muzzleFx'
@@ -10,6 +12,7 @@ const _passing = new Vector3()
 
 export interface EnemyCombatDeps {
   audio: AudioManager
+  scene: Scene
   muzzleFx: GLSLParticleSystem
   getFlashSprites: () => SpriteFxSystem | null
   /** Where the player's ears are. */
@@ -17,7 +20,7 @@ export interface EnemyCombatDeps {
 }
 
 /** Sounds and effects for what enemies do. */
-export function createEnemyEvents({ audio, muzzleFx, getFlashSprites, getEarPosition }: EnemyCombatDeps): EnemyEvents {
+export function createEnemyEvents({ audio, scene, muzzleFx, getFlashSprites, getEarPosition }: EnemyCombatDeps): EnemyEvents {
   return {
     onFire(muzzle, dir, hit) {
       muzzleFx.spawn(muzzle, 1, 0.025, 0.6, 3, dir)
@@ -32,12 +35,12 @@ export function createEnemyEvents({ audio, muzzleFx, getFlashSprites, getEarPosi
         gravity: 0,
         drag: 4,
       })
-      audio.play('ak47', { position: muzzle, echo: 0.3 })
+      audio.play('ak47', { position: muzzle })
       // A miss cracks past just behind the player's head.
       if (!hit) audio.play('bulletPass', { position: _passing.copy(getEarPosition()).addScaledVector(dir, 1.5) })
     },
     onStep(position, speed) {
-      audio.play('footstep', { position, volume: 1.6 * stepVolume(speed) })
+      audio.play(stepSound(scene.surfaceBelow(position)), { position, volume: 1.6 * stepVolume(speed) })
     },
     onDeath(enemy) {
       audio.play('collapse', { position: enemy.position })

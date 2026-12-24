@@ -71,7 +71,9 @@ const STANCE_OVERRIDES: Record<WeaponStance, ClipChoices> = {
     crouchIdle: ['pistol_crouch_idle'],
   },
   knife: {
-    idle: ['knife_idle'],
+    // The arms come from `knife_hold`; these give a stance that faces forward.
+    idle: ['pistol_idle'],
+    crouchIdle: ['pistol_crouch_idle'],
   },
 }
 

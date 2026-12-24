@@ -26,8 +26,6 @@
     "crouch_walk_forward": "./assets/character/animations/crouch_walk_forward.glb",
     "crouch_strafe_left": "./assets/character/animations/crouch_strafe_left.glb",
     "crouch_strafe_right": "./assets/character/animations/crouch_strafe_right.glb",
-    "knife_idle": "./assets/character/animations/knife_idle.glb",
-    "knife_stab": "./assets/character/animations/knife_stab.glb",
     "ledge_idle": "./assets/character/animations/ledge_idle.glb",
     "ledge_shimmy_left": "./assets/character/animations/ledge_shimmy_left.glb",
     "ledge_shimmy_right": "./assets/character/animations/ledge_shimmy_right.glb",

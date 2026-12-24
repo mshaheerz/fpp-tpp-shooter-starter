@@ -7,7 +7,7 @@ import type { Combatant, Team } from './ai/DamageSystem'
 import { dlog } from './debug/log'
 import { updateCrouch } from './player/crouch'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
-import { tryStepUp } from './player/stepUp'
+import { findGroundGap, followGround } from './player/ground'
 import {
   AIR_ACCEL,
   CAPSULE_HALF_HEIGHT,
@@ -16,9 +16,8 @@ import {
   CROUCH_SPEED_SCALE,
   EYE_HEIGHT_FRACTION,
   FRICTION,
-  GROUND_ACCEL,
-  GROUND_CHECK_DIST,
   GROUND_NORMAL_Y_MIN,
+  GROUND_ACCEL,
   JUMP_BUFFER_TIME,
   JUMP_TAP_SPEED,
   JUMP_VELOCITY,
@@ -26,6 +25,7 @@ import {
   PLAYER_GRAVITY_SCALE,
   PLAYER_MAX_HP,
   RUN_SPEED,
+  STEP_MAX_HEIGHT,
   STEP_SMOOTH_MIN_SPEED,
   STEP_SMOOTH_RATE,
   WALK_SPEED,
@@ -42,7 +42,8 @@ const _temp = new Vector3()
  *   - Movement basis comes from the camera yaw, NOT a physics rotation.
  *   - PM_Accelerate: clamp(wishspeed - currentSpeed, 0, accel*dt) projected onto wishDir.
  *   - Air control: same accel formula with no friction → strafe-jumping emerges.
- *   - Grounded test: short raycast straight down + check normal.y above 0.6.
+ *   - On the ground, gravity is off and `followGround` sets the height, so the
+ *     player stands still on slopes and walks up steps. In the air Rapier takes over.
  */
 export class Player implements Combatant {
   readonly body: RAPIER.RigidBody
@@ -57,10 +58,11 @@ export class Player implements Combatant {
   jumping = false
   private coyoteTimer = 0
   private jumpBuffer = 0
-  /** Visual-only lag after a stair step-up: the body snaps up by this much, and
-   *  the reported (rendered) Y trails by `stepSmoothOffset`, decaying to 0 so the
-   *  camera/character glide up instead of popping. Negative = eye is below body. */
+  /** On steps the body goes up and down abruptly. The reported height trails it
+   *  by this much, so the camera and character glide. Negative = below the body. */
   private stepSmoothOffset = 0
+  /** How far down a step the body is going in the current physics step. */
+  private stepDown = 0
 
   // ── Combatant (health / team) ──────────────────────────────────────────────
   readonly id = 'player'
@@ -214,18 +216,15 @@ export class Player implements Combatant {
     // headroom — if something is directly above, stay crouched until it clears.
     updateCrouch(this, input, t, dt)
 
-    // 2) Ground check via a short downward raycast from capsule bottom.
-    const footY = t.y - this.currentHalfHeight - this.radius * 0.95
-    const groundHit = this.physics.raycast(
-      { x: t.x, y: footY, z: t.z },
-      { x: 0, y: -1, z: 0 },
-      GROUND_CHECK_DIST + 0.05,
-      this.body,
-    )
-    // The ray still reaches the floor on the first ticks of a jump.
+    // 2) Ground check.
+    const wasGrounded = this.grounded
+    // The ground is still close on the first ticks of a jump.
     const takingOff = this.jumping && this.velocity.y > 0.5
-    this.grounded = !takingOff && !!groundHit && groundHit.normal.y >= GROUND_NORMAL_Y_MIN
+    // Going down steps, the feet can briefly be further from the ground.
+    this.grounded = !takingOff && findGroundGap(this, wasGrounded ? STEP_MAX_HEIGHT : undefined) !== null
     if (this.grounded) this.jumping = false
+    this.stepSmoothOffset += this.stepDown
+    this.stepDown = 0
 
     // Update coyote timer and jump buffer timers
     if (this.grounded) {
@@ -303,19 +302,25 @@ export class Player implements Combatant {
     }
     // Clamp fall speed
     if (this.velocity.y < MAX_FALL_SPEED) this.velocity.y = MAX_FALL_SPEED
-    this.body.setLinvel({ x: _hVel.x, y: this.velocity.y, z: _hVel.z }, true)
-
-    // Stair / step-up assist: lift the capsule onto low obstacles (stair risers,
-    // curbs) it would otherwise jam against. Runs only while grounded + moving.
-    // The body teleports up by the returned rise; we bank that rise as visual
-    // lag so the rendered eye/character ease up rather than pop.
-    if (this.grounded) {
-      const rise = tryStepUp(this, dt)
-      if (rise > 0) this.stepSmoothOffset -= rise
+    // On the ground, go up or down with it instead of leaving that to gravity,
+    // which would drag the player down every slope.
+    const climb = this.grounded ? followGround(this, _hVel.x * dt, _hVel.z * dt) : null
+    this.body.setGravityScale(climb === null ? PLAYER_GRAVITY_SCALE : 0, true)
+    if (climb === null) {
+      this.body.setLinvel({ x: _hVel.x, y: this.velocity.y, z: _hVel.z }, true)
+    } else {
+      // Up before moving sideways, to clear the edge of a step; down while moving.
+      if (climb > 0) {
+        const { x, y, z } = this.body.translation()
+        this.body.setTranslation({ x, y: y + climb, z }, true)
+      }
+      this.body.setLinvel({ x: _hVel.x, y: Math.min(0, climb) / dt, z: _hVel.z }, true)
+      if (wasGrounded) this.velocity.y = 0
+      this.smoothStep(climb, dt)
     }
 
     // Decay the step-smoothing offset toward 0. Exponential catch-up with a
-    // velocity floor so tall steps still close quickly (≈100 ms for 0.4 m).
+    // velocity floor, so it ends.
     if (this.stepSmoothOffset !== 0) {
       const mag = Math.abs(this.stepSmoothOffset)
       const decay = Math.max(mag * STEP_SMOOTH_RATE, STEP_SMOOTH_MIN_SPEED) * dt
@@ -346,10 +351,25 @@ export class Player implements Combatant {
     }
   }
 
+  /** Let the reported height trail behind on steps, but not on even slopes. */
+  private smoothStep(climb: number, dt: number) {
+    const t = this.body.translation()
+    const feet = { x: t.x, y: t.y - this.capsuleBottomOffset + 0.3, z: t.z }
+    const below = this.physics.raycast(feet, { x: 0, y: -1, z: 0 }, 0.5 + STEP_MAX_HEIGHT * 2, this.body)
+    const even = below && below.normal.y >= GROUND_NORMAL_Y_MIN ? below.normal : { x: 0, y: 1, z: 0 }
+    const slope = (-(even.x * _hVel.x + even.z * _hVel.z) * dt) / even.y
+    const step = climb - slope
+    if (Math.abs(step) < 0.01) return
+    if (climb > 0) this.stepSmoothOffset -= step
+    else this.stepDown = -step
+  }
+
   /** Use instead of `update()` while dead: the body only falls to the ground. */
-  updateDead() {
+  updateDead(dt: number) {
     this.previousPosition.copy(this.position)
-    const { y } = this.body.linvel()
+    const gap = findGroundGap(this)
+    const y = gap === null ? this.body.linvel().y : -Math.max(0, gap) / dt
+    this.body.setGravityScale(gap === null ? PLAYER_GRAVITY_SCALE : 0, true)
     this.body.setLinvel({ x: 0, y, z: 0 }, true)
     const t = this.body.translation()
     this.position.set(t.x, t.y, t.z)

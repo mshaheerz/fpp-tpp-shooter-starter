@@ -229,12 +229,14 @@ kbd + kbd { margin-left: 4px; }
 .map-title p { margin: 8px 0 0; font-size: 23px; }
 
 .map-picker { grid-area: maps; display: grid; gap: 12px; }
-.map-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; padding: 0 12px; }
+/* Scrolls once there are more than two rows; the padding leaves room for the focus ring. */
+.map-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; max-height: 32vh; padding: 8px 20px; overflow: hidden auto; }
 #map-menu .map-tile {
   position: relative;
   aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
+  background: var(--navy);
   transform: skewX(var(--slant));
   box-shadow: 0 0 0 2px rgba(246, 248, 251, 0.35);
 }

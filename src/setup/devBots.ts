@@ -26,7 +26,7 @@ export function setupDevBots(deps: DevBotSetupDeps): Enemy[] {
   for (let index = 0; index < count; index++) {
     const spawn =
       deps.nav.randomWalkable() ?? new Vector3((index - (count - 1) / 2) * 1.5, 3, -6)
-    spawn.y = 3
+    spawn.y += 0.5
     const enemy = spawnRegisteredEnemy(
       { physics: deps.physics, scene: deps.scene, pool: deps.enemyPool, damage: deps.damage },
       spawn,

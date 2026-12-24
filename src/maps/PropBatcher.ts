@@ -1,0 +1,128 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Matrix3,
+  Mesh,
+  Vector3,
+  type Group,
+  type Material,
+  type MeshStandardMaterial,
+  type Object3D,
+} from 'three'
+
+/** Side (m) of the squares props are grouped by; squares out of view are not drawn. */
+const SQUARE = 60
+
+interface Batch {
+  material: Material
+  positions: number[]
+  normals: number[]
+  uvs: number[]
+  colors: number[]
+  indices: number[]
+}
+
+const _vector = new Vector3()
+const _color = new Color()
+const _normalMatrix = new Matrix3()
+
+/**
+ * Joins the props in each square of the map into one mesh per material. A large
+ * map holds thousands of props, and drawing them one at a time is too slow.
+ */
+export class PropBatcher {
+  private batches = new Map<string, Batch>()
+
+  /** Collect a copy of `object`. Models in the same `kit` folder share their textures. */
+  add(object: Object3D, kit: string) {
+    object.updateMatrixWorld(true)
+    const { x, z } = object.position
+    const square = `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`
+    object.traverse((node) => {
+      if (!(node as Mesh).isMesh) return
+      const mesh = node as Mesh<BufferGeometry, Material | Material[]>
+      const { groups, index, attributes } = mesh.geometry
+      if (!Array.isArray(mesh.material)) {
+        this.addPart(mesh, mesh.material, 0, Infinity, square, kit)
+        return
+      }
+      const count = index?.count ?? attributes.position.count
+      for (const { start, count: size, materialIndex = 0 } of groups) {
+        this.addPart(mesh, mesh.material[materialIndex], start, Math.min(size, count - start), square, kit)
+      }
+    })
+  }
+
+  /** Add everything collected so far to `root`, and start over. */
+  flush(root: Group) {
+    for (const { material, positions, normals, uvs, colors, indices } of this.batches.values()) {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+      geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
+      geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+      geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
+      geometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
+      const mesh = new Mesh(geometry, material)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      root.add(mesh)
+    }
+    this.batches.clear()
+  }
+
+  private addPart(mesh: Mesh, material: Material, start: number, count: number, square: string, kit: string) {
+    const key = `${square}|${lookOf(material, kit)}`
+    let batch = this.batches.get(key)
+    if (!batch) {
+      batch = { material: withVertexColors(material), positions: [], normals: [], uvs: [], colors: [], indices: [] }
+      this.batches.set(key, batch)
+    }
+
+    const { index, attributes } = mesh.geometry
+    const { position, normal, uv, color } = attributes
+    const first = batch.positions.length / 3
+    const tint = (material as MeshStandardMaterial).color ?? _color.set(0xffffff)
+    _normalMatrix.getNormalMatrix(mesh.matrixWorld)
+    for (let i = 0; i < position.count; i++) {
+      _vector.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      batch.positions.push(_vector.x, _vector.y, _vector.z)
+      if (normal) _vector.fromBufferAttribute(normal, i).applyMatrix3(_normalMatrix).normalize()
+      else _vector.set(0, 1, 0)
+      batch.normals.push(_vector.x, _vector.y, _vector.z)
+      batch.uvs.push(uv?.getX(i) ?? 0, uv?.getY(i) ?? 0)
+      const shade = material.vertexColors && color
+      batch.colors.push(
+        tint.r * (shade ? color.getX(i) : 1),
+        tint.g * (shade ? color.getY(i) : 1),
+        tint.b * (shade ? color.getZ(i) : 1),
+      )
+    }
+
+    // Mirrored copies would be drawn inside out without swapping two corners.
+    const [b, c] = mesh.matrixWorld.determinant() < 0 ? [2, 1] : [1, 2]
+    const end = Math.min(start + count, index?.count ?? position.count)
+    for (let i = start; i + 2 < end; i += 3) {
+      for (const corner of [i, i + b, i + c]) batch.indices.push(first + (index ? index.getX(corner) : corner))
+    }
+  }
+}
+
+/** Materials with the same look, apart from their colour, can be drawn together. */
+function lookOf(material: Material, kit: string): string {
+  const m = material as MeshStandardMaterial
+  const special = m.normalMap || m.aoMap || m.emissiveMap || m.roughnessMap || m.metalnessMap || m.alphaMap
+  // Every model file loads its own copy of the kit's texture, with the same name.
+  const texture = m.map ? m.map.name : 'plain'
+  if (!m.isMeshStandardMaterial || special || m.transparent || !texture) return m.uuid
+  const glow = m.emissive.getHex() * m.emissiveIntensity
+  return [m.map ? `${kit}/${texture}` : texture, m.roughness, m.metalness, m.side, m.alphaTest, glow].join('|')
+}
+
+/** The same material, with its colour left to the mesh. */
+function withVertexColors(material: Material): Material {
+  const copy = material.clone()
+  copy.vertexColors = true
+  ;(copy as MeshStandardMaterial).color?.set(0xffffff)
+  return copy
+}

@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { WEAPONS, type WeaponId, type WeaponStats } from './WeaponData'
+import type { MeleeAttack } from './MeleeAttack'
 import type { WeaponShooter } from './WeaponShooter'
 import type { SoundName } from '../audio/soundBank'
 import type { InputManager } from '../InputManager'
@@ -11,9 +12,17 @@ import { MOVE_SPEED_THRESHOLD, RUN_SPEED_THRESHOLD } from '../character/locomoti
 const FIRE_POSE_TIME = 0.3
 
 /** When each reload sound plays, as a fraction of the reload. */
-const RELOAD_SOUNDS: Array<[number, SoundName]> = [[0.18, 'magOut'], [0.55, 'magIn'], [0.82, 'bolt']]
+const RELOAD_SOUNDS: Record<WeaponId, Array<[number, SoundName]>> = {
+  ak47: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
+  pistol: [[0.18, 'pistolMagOut'], [0.5, 'pistolMagIn'], [0.8, 'pistolSlide']],
+  knife: [],
+}
+const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle' }
 /** Seconds between clicks when holding the trigger on an empty gun. */
 const DRY_FIRE_INTERVAL = 0.35
+/** Knife attacks take turns. Their clips reach the target after `STRIKE_TIME` seconds. */
+const KNIFE_ATTACKS = ['knife_slash', 'knife_thrust']
+const STRIKE_TIME = 0.13
 
 type State = 'Idle' | 'Firing' | 'Reloading' | 'Switching'
 
@@ -40,6 +49,9 @@ export class WeaponLogicSystem {
   private timeSinceShot = 1e9
   private timer = 0
   private dryFireTimer = 0
+  /** Seconds until the knife lands, or null when it isn't on its way. */
+  private strikeTimer: number | null = null
+  private knifeAttacks = 0
 
   onSound?: (name: SoundName) => void
 
@@ -47,6 +59,7 @@ export class WeaponLogicSystem {
     private input: InputManager,
     private camera: CameraRig,
     private shooter: WeaponShooter,
+    private melee: MeleeAttack,
     private character: ThirdPersonCharacter,
     private playerBody: RAPIER.RigidBody,
     private onEquip: (id: WeaponId) => Promise<void>,
@@ -59,6 +72,7 @@ export class WeaponLogicSystem {
     this.ammo = fullAmmo()
     this.state = 'Idle'
     this.timer = 0
+    this.strikeTimer = null
     this.character.animator.releaseArms()
   }
 
@@ -73,9 +87,10 @@ export class WeaponLogicSystem {
 
   requestSwitch(id: WeaponId) {
     if (id === this.current) return
-    this.onSound?.(id === 'knife' ? 'rustle' : 'bolt')
+    this.onSound?.(DRAW_SOUNDS[id])
     // Switching also abandons a reload, so its animation must not keep playing.
     this.character.animator.cancelArmAction()
+    this.strikeTimer = null
     this.current = id
     this.state = 'Switching'
     this.timer = this.stats.switchTime
@@ -107,7 +122,7 @@ export class WeaponLogicSystem {
       const before = this.reloadProgress ?? 0
       this.timer -= dt
       const now = this.reloadProgress ?? 1
-      for (const [at, sound] of RELOAD_SOUNDS) if (before < at && now >= at) this.onSound?.(sound)
+      for (const [at, sound] of RELOAD_SOUNDS[this.current]) if (before < at && now >= at) this.onSound?.(sound)
       if (this.timer <= 0) {
         const a = this.ammo[this.current]
         const s = this.stats
@@ -126,17 +141,23 @@ export class WeaponLogicSystem {
     const wantAds = !isMelee && this.input.rmb && this.state !== 'Reloading' && this.state !== 'Switching'
     this.camera.ads = wantAds
 
+    if (this.strikeTimer !== null) {
+      this.strikeTimer -= dt
+      if (this.strikeTimer <= 0) {
+        this.strikeTimer = null
+        this.melee.strike(this.camera, this.stats, this.playerBody)
+        this.camera.shake(this.stats.cameraShake)
+      }
+    }
+
     if (this.state === 'Idle' && this.input.lmb) {
       const s = this.stats
       const interval = 60 / s.rpm
       if (this.timeSinceShot >= interval) {
         if (isMelee) {
-          // Knife: play stab once, no raycast / no bullet. The clip itself is
-          // the gameplay beat. Mixamo's "Stabbing" is captured at a slow
-          // demonstration pace — speed it up so it reads as a quick combat
-          // stab rather than a stage rehearsal.
-          this.character.animator.playArmAction('knife_stab', 1.8)
+          this.character.animator.playArmAction(KNIFE_ATTACKS[this.knifeAttacks++ % KNIFE_ATTACKS.length])
           this.onSound?.('swing')
+          this.strikeTimer = STRIKE_TIME
           this.timeSinceShot = 0
         } else if (s.magSize > 0 && this.ammo[this.current].mag <= 0) {
           // Out of mag — auto-reload.
@@ -162,7 +183,7 @@ export class WeaponLogicSystem {
     const moving = speed > MOVE_SPEED_THRESHOLD
     const shooting = this.timeSinceShot < FIRE_POSE_TIME
 
-    if (this.current === 'knife') return moving ? 'knife_idle' : null
+    if (this.current === 'knife') return 'knife_hold'
     if (this.current === 'pistol') {
       // The pistol movement clips already aim, except the crouched ones, which
       // are made for a rifle. Shooting needs the steadier standing hold.

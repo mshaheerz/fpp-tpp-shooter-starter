@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
+import { studioPlugin } from "./scripts/studio-plugin";
 
 export default defineConfig({
   base: "./",
+  plugins: [studioPlugin()],
   build: {
     target: "es2022",
     sourcemap: false,

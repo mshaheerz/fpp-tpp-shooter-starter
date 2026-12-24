@@ -93,10 +93,8 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     modelUrl: './assets/weapons/knife.glb',
     magSize: 0,
     reserve: 0,
-    // Cooldown between successive stabs in melee mode. Paired with the
-    // playArmAction() speed=1.8 multiplier in WeaponLogicSystem so the next
-    // stab triggers near the end of the previous one's outward motion.
-    rpm: 150,
+    // Attacks per minute: the next one starts as the last one's arm returns.
+    rpm: 130,
     damage: 60,
     spread: 0,
     recoil: { yaw: 0, pitch: 0 },
@@ -108,8 +106,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       grip: [-0.28, 0, 0],
       muzzle: [0.5, 0, 0],
       eject: [0, 0, 0],
-      palm: [0.01, 0.08, 0.03],
-      rotation: [-0.105, -0.532, 1.213],
+      // Across the palm and out past the thumb; see FIST_AXIS in knifeClips.ts.
+      palm: [0, 0.085, 0.035],
+      rotation: [0, 0, 0.4],
     },
   },
 }
