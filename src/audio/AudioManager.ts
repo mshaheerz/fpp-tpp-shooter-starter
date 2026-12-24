@@ -2,8 +2,8 @@ import type { Vector3 } from 'three'
 import { settings, watchSettings } from '../settings'
 import type { AmbienceMix } from './Surroundings'
 import {
-  AMBIENCE, GENERATED_SOUNDS, RECORDED_SOUNDS, soundUrl,
-  type AmbienceName, type SoundName, type SoundSettings,
+  AMBIENCE, GENERATED_SOUNDS, LOOPS, RECORDED_SOUNDS, soundUrl,
+  type AmbienceName, type LoopName, type SoundName, type SoundSettings,
 } from './soundBank'
 
 export interface PlayOptions {
@@ -40,6 +40,7 @@ export default class AudioManager {
   private master!: GainNode
   private ambienceGains = new Map<AmbienceName, GainNode>()
   private ambience: AmbienceMix = {}
+  private loops = new Map<LoopName, { source: AudioBufferSourceNode; gain: GainNode; volume: number }>()
   private entries = new Map<SoundName, Entry>()
   private voices = 0
   private readonly ear = { x: 0, y: 0, z: 0 }
@@ -80,6 +81,20 @@ export default class AudioManager {
       const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
       buffer.copyToChannel(samples, 0)
       this.entries.set(name, { ...sound, buffers: [buffer], last: -1 })
+    }
+
+    for (const [name, { make }] of Object.entries(LOOPS) as Array<[LoopName, (typeof LOOPS)[LoopName]]>) {
+      const samples = make(ctx.sampleRate)
+      const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
+      buffer.copyToChannel(samples, 0)
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      source.connect(gain).connect(this.master)
+      source.start()
+      this.loops.set(name, { source, gain, volume: 0 })
     }
 
     await Promise.all(RECORDED_SOUNDS.map(async ([name, { files, ...sound }]) => {
@@ -151,6 +166,16 @@ export default class AudioManager {
     for (const [name, gain] of this.ambienceGains) {
       gain.gain.setTargetAtTime((this.ambience[name] ?? 0) * settings.ambience ** 2 * AMBIENCE_LEVEL, now, 0.6)
     }
+  }
+
+  /** How loud (0..1) and fast an endless sound plays from now on. Call it as often as you like. */
+  setLoop(name: LoopName, volume: number, rate = 1) {
+    const loop = this.loops.get(name)
+    if (!loop || !this.ctx || (volume === 0 && loop.volume === 0)) return
+    loop.volume = volume
+    const now = this.ctx.currentTime
+    loop.gain.gain.setTargetAtTime(volume * LOOPS[name].level, now, 0.08)
+    loop.source.playbackRate.setTargetAtTime(rate, now, 0.06)
   }
 
   play(name: SoundName, { position, volume = 1, rate = 1 }: PlayOptions = {}) {

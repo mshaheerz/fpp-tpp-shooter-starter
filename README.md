@@ -12,6 +12,16 @@ npm run dev
 
 Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **Start**. The menu works with the mouse or the arrow keys, Enter and Esc.
 
+## Modes
+
+The menu only shows the maps that suit the chosen mode.
+
+- **Free roam**: fight the guards placed on the map and come back after dying. For maps with guards.
+- **Team deathmatch**: you against a squad of bots, one life per round. For the smaller maps.
+- **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins.
+
+Maps made in the Studio with a play area of 120 m or more are offered for Battleground, smaller ones for Team deathmatch. `?map=<id>&tdm=<bots>` and `?map=<id>&battleground=<bots>` start a match directly. Add `&weather=night` (or `sunset`, `rain`, `fog`, `rainyNight`, `random`) for other conditions; they are listed in `src/weather/conditions.ts`.
+
 ## Controls
 
 | Key   | Action                  |
@@ -25,6 +35,11 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | Ctrl / C | Crouch              |
 | R     | Reload                  |
 | 1/2/3 | Equip AK / pistol / knife |
+| Tab   | Hold to see the whole map |
+| F     | Pick up (Battleground), get into or out of a car |
+| W A S D / Space in a car | Drive / handbrake |
+| H     | Use a med kit (Battleground) |
+| T     | Torch or headlights, at night |
 | LMB   | Fire                    |
 | **RMB** | **Aim Down Sights (ADS)** |
 | **V** | **Toggle FPP ↔ TPP**     |
@@ -104,7 +119,20 @@ src/
 │   ├── deathmatch1.ts        Pre-authored TDM arena
 │   └── deathmatch2.ts        Pre-authored TDM arena
 ├── modes/
-│   └── TdmMatch.ts           Team Deathmatch game mode logic
+│   ├── session.ts            What every mode has in common
+│   ├── TdmMatch.ts           Team deathmatch
+│   ├── BattlegroundMatch.ts  Last one alive on a large map
+│   ├── SafeZone.ts           The shrinking circle and its wall
+│   └── Loot.ts               Things to find on the ground
+├── vehicle/
+│   ├── Vehicle.ts            One car: wheels, engine, damage
+│   └── Garage.ts             Parks the cars; getting in and out, crashes, explosions
+├── weather/
+│   ├── conditions.ts         Every time of day and weather, with its colours
+│   ├── Weather.ts            Applies them; torch and headlights
+│   └── Rain.ts               Falling drops around the camera
+├── ui/
+│   └── Minimap.ts            Round map with compass, and the whole map on Tab
 ├── common/
 │   └── math.ts               Utility math functions (clamp, lerp, etc.)
 ├── debug/
@@ -113,6 +141,7 @@ src/
 │   └── WeaponTransformDebugger.ts Bone and weapon position visualization
 ├── setup/
 │   ├── mapFlow.ts            Map selection and loading flow
+│   ├── mapPicture.ts         Draws a map from above for the minimap
 │   ├── matchController.ts    Match lifecycle and state management
 │   ├── hudState.ts           HUD text and state updates
 │   ├── particles.ts          Particle system initialization

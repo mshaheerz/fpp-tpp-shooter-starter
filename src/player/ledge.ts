@@ -21,7 +21,7 @@ import {
   PLAYER_GRAVITY_SCALE,
 } from './movementConstants'
 
-export type PlayerMode = 'normal' | 'hanging' | 'climbing'
+export type PlayerMode = 'normal' | 'hanging' | 'climbing' | 'driving'
 
 export interface PlayerLedgeCtx {
   body: RAPIER.RigidBody

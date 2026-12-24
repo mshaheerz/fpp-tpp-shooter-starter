@@ -8,6 +8,7 @@ import type { DamageSystem } from '../ai/DamageSystem'
 import type { EnemyEvents } from '../ai/Enemy'
 import { EnemySquad } from '../ai/EnemySquad'
 import { dlog } from '../debug/log'
+import type { Match } from './session'
 import { spawnRegisteredEnemy, isSpawnSafe } from '../setup/enemyLifecycle'
 
 export type MatchPhase = 'countdown' | 'active' | 'roundEnd' | 'matchEnd'
@@ -19,6 +20,7 @@ export interface TdmConfig {
 }
 
 export interface TdmState {
+  mode: 'tdm'
   phase: MatchPhase
   round: number
   playerRoundWins: number
@@ -56,7 +58,7 @@ const ROUND_END_TIME = 3.5
  *   - Bots are spawned at random walkable nav points, kept apart from the player.
  *   - All AI/firing runs through the same DamageSystem the player's shots use.
  */
-export class TdmMatch {
+export class TdmMatch implements Match {
   private readonly damage: DamageSystem
   readonly squad: EnemySquad
   private cfg: TdmConfig
@@ -84,6 +86,7 @@ export class TdmMatch {
 
   get state(): TdmState {
     return {
+      mode: 'tdm',
       phase: this.phase,
       round: this.round,
       playerRoundWins: this.playerRoundWins,
@@ -205,10 +208,6 @@ export class TdmMatch {
   private setPhase(phase: MatchPhase) {
     this.phase = phase
     this.onPhaseChange?.(phase, phase === 'roundEnd' ? this.deps.player.alive : this.playerWon)
-  }
-
-  interpolate(alpha: number) {
-    this.squad.interpolate(alpha)
   }
 
   private checkRoundEnd() {

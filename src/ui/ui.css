@@ -218,9 +218,9 @@ kbd + kbd { margin-left: 4px; }
 .mode-button[aria-pressed="true"]::before { background: linear-gradient(currentColor, currentColor) center / 8px 8px no-repeat; }
 #map-menu .mode-button:hover, #map-menu .mode-button:focus { box-shadow: 0 0 0 4px var(--white); }
 .match-options { width: min(440px, 100%); }
-.match-options .option-row { grid-template-columns: 1fr 150px; }
-/* Keep the space so Start doesn't jump when the mode changes. */
-.match-options.is-off { visibility: hidden; }
+.match-options .option-row { grid-template-columns: 1fr 200px; }
+/* Room for three rows, so Start doesn't jump when the mode changes. */
+.match-options { min-height: 156px; align-content: start; }
 #map-menu .start-button { color: var(--navy); }
 .start-button::before { transform: skewX(var(--slant)); }
 #map-menu .start-button:focus::before { background: var(--white); }
@@ -230,7 +230,7 @@ kbd + kbd { margin-left: 4px; }
 
 .map-picker { grid-area: maps; display: grid; gap: 12px; }
 /* Scrolls once there are more than two rows; the padding leaves room for the focus ring. */
-.map-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; max-height: 32vh; padding: 8px 20px; overflow: hidden auto; }
+.map-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; max-height: 32vh; padding: 8px 20px; overflow: hidden auto; }
 #map-menu .map-tile {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -287,6 +287,12 @@ kbd + kbd { margin-left: 4px; }
 .mod-indicator { width: 12px; height: 12px; background: #56657c; }
 .mod-indicator.active { background: var(--yellow); }
 .mod-help { color: var(--muted); font-size: 13px; }
+
+@media (max-height: 880px) {
+  .match-options .option-row { padding-block: 3px; }
+  .match-options { min-height: 132px; }
+  #map-menu .mode-button { padding-block: 6px; }
+}
 
 @media (max-height: 680px) {
   .option-row { padding-block: 2px; }

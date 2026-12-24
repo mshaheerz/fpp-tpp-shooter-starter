@@ -1,6 +1,8 @@
 import type AudioManager from './audio/AudioManager'
 import { MAPS, type MapMeta } from './maps'
 import { clamp } from './common/math'
+import type { GameMode, SessionConfig } from './modes/session'
+import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
 import { CharacterPreview } from './menu/CharacterPreview'
 import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
 import { createControlsList, createSettingsPanel } from './menu/panels'
@@ -13,15 +15,11 @@ import {
   type CharacterSelection,
 } from './character/characterRegistry'
 
-export type GameMode = 'roam' | 'tdm'
-
 /** What the menu resolves with when the user starts a game. */
 export interface MenuSelection {
   mapId: string
-  mode: GameMode
   characters: CharacterSelection
-  /** Present only when `mode === 'tdm'`. */
-  tdm?: { bots: number; roundsToWin: number }
+  session: SessionConfig
 }
 
 type Screen = 'home' | 'play' | 'soldiers' | 'settings'
@@ -29,8 +27,11 @@ type Screen = 'home' | 'play' | 'soldiers' | 'settings'
 const MODES: Array<{ id: GameMode; name: string; summary: string }> = [
   { id: 'roam', name: 'Free roam', summary: 'Fight the map\'s guards. You come back after dying.' },
   { id: 'tdm', name: 'Team deathmatch', summary: 'You against a squad of bots. One life per round.' },
+  { id: 'battleground', name: 'Battleground', summary: 'Find weapons and be the last one alive.' },
 ]
 const MAX_BOTS = 12
+const CONDITIONS_CHOICES: Array<{ id: ConditionsChoice; name: string }> = [...CONDITIONS, { id: 'random', name: 'Random' }]
+const OPPONENTS = { min: 5, max: 40, step: 5 }
 const MAX_ROUNDS = 9
 
 const mapPicture = (id: string) => `./assets/maps/previews/${id}.webp`
@@ -51,6 +52,8 @@ export class MapMenu {
   private mode: GameMode = 'roam'
   private map: MapMeta = MAPS[0]
   private bots = 4
+  private opponents = 20
+  private conditions: ConditionsChoice = 'day'
   private rounds = 2
 
   constructor(audio: AudioManager) {
@@ -127,12 +130,30 @@ export class MapMenu {
   }
 
   private buildPlay(): HTMLElement {
-    const options = el(
-      'div',
-      'options match-options',
-      this.countStepper('Enemies', MAX_BOTS, () => this.bots, (count) => { this.bots = count }),
-      this.countStepper('Rounds to win', MAX_ROUNDS, () => this.rounds, (count) => { this.rounds = count }),
-    )
+    const options: Record<GameMode, HTMLElement[]> = {
+      roam: [],
+      tdm: [
+        this.countStepper('Enemies', MAX_BOTS, () => this.bots, (count) => { this.bots = count }),
+        this.countStepper('Rounds to win', MAX_ROUNDS, () => this.rounds, (count) => { this.rounds = count }),
+      ],
+      battleground: [
+        stepper('Opponents', {
+          get: () => String(this.opponents),
+          step: (direction) => {
+            this.opponents = clamp(this.opponents + direction * OPPONENTS.step, OPPONENTS.min, OPPONENTS.max)
+          },
+        }),
+      ],
+    }
+    const conditions = stepper('Weather', {
+      get: () => CONDITIONS_CHOICES.find(({ id }) => id === this.conditions)!.name,
+      step: (direction) => {
+        const index = CONDITIONS_CHOICES.findIndex(({ id }) => id === this.conditions)
+        this.conditions = CONDITIONS_CHOICES[(index + direction + CONDITIONS_CHOICES.length) % CONDITIONS_CHOICES.length].id
+      },
+    })
+    const optionList = el('div', 'options match-options')
+    const maps = el('div', 'map-strip')
     const modes = MODES.map(({ id, name, summary }) => {
       const button = el('button', 'mode-button', el('strong', '', name), el('span', '', summary))
       button.type = 'button'
@@ -143,14 +164,13 @@ export class MapMenu {
     const selectMode = (mode: GameMode) => {
       this.mode = mode
       for (const { id, button } of modes) button.setAttribute('aria-pressed', String(id === mode))
-      options.classList.toggle('is-off', mode !== 'tdm')
+      optionList.replaceChildren(conditions, ...options[mode])
+      this.showMapsFor(mode, maps)
     }
-    selectMode(this.mode)
 
     const start = menuItem('Start', () => this.start())
     start.classList.add('start-button')
 
-    const maps = el('div', 'map-strip')
     for (const map of MAPS) {
       const picture = el('img')
       picture.src = mapPicture(map.id)
@@ -164,6 +184,7 @@ export class MapMenu {
       tile.addEventListener('click', () => this.selectMap(map))
       maps.append(tile)
     }
+    selectMode(this.mode)
 
     return el(
       'section',
@@ -173,7 +194,7 @@ export class MapMenu {
         'play-setup',
         el('h3', 'step-title', 'Choose a mode'),
         el('div', 'mode-list', ...modes.map(({ button }) => button)),
-        options,
+        optionList,
         start,
       ),
       el('div', 'map-title', el('h2', 'screen-title'), el('p')),
@@ -224,10 +245,28 @@ export class MapMenu {
 
   // ── Selection ─────────────────────────────────────────────────────────────
 
+  /** Offer only the maps that suit a mode. */
+  private showMapsFor(mode: GameMode, maps: HTMLElement) {
+    const fitting = MAPS.filter(({ modes }) => modes.includes(mode))
+    for (const tile of maps.querySelectorAll<HTMLElement>('.map-tile')) {
+      tile.classList.toggle('hidden', !fitting.some(({ id }) => id === tile.dataset.map))
+    }
+    if (!fitting.includes(this.map) && fitting.length > 0) this.selectMap(fitting[0])
+  }
+
+  private get session(): SessionConfig {
+    const { conditions } = this
+    if (this.mode === 'tdm') return { conditions, mode: 'tdm', bots: this.bots, roundsToWin: this.rounds }
+    if (this.mode === 'battleground') return { conditions, mode: 'battleground', bots: this.opponents }
+    return { conditions, mode: 'roam' }
+  }
+
   private selectMap(map: MapMeta) {
     this.map = map
     this.backdrop.style.backgroundImage = `url("${mapPicture(map.id)}")`
-    const { play } = this.screens
+    // The play screen picks its first map while it is being built.
+    const play = this.screens?.play
+    if (!play) return
     for (const tile of play.querySelectorAll<HTMLElement>('.map-tile')) {
       tile.setAttribute('aria-pressed', String(tile.dataset.map === map.id))
     }
@@ -243,9 +282,8 @@ export class MapMenu {
     this.resolver = null
     resolve?.({
       mapId: this.map.id,
-      mode: this.mode,
       characters: this.characters,
-      tdm: this.mode === 'tdm' ? { bots: this.bots, roundsToWin: this.rounds } : undefined,
+      session: this.session,
     })
   }
 }

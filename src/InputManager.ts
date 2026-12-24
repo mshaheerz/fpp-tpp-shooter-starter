@@ -32,6 +32,8 @@ export class InputManager {
 
     document.addEventListener('keydown', (e) => {
       const code = e.code
+      // Tab would move the focus out of the game.
+      if (code === 'Tab' && this.locked) e.preventDefault()
       if (!this.keys.has(code)) {
         this.pressedThisFrame.add(code)
         this.pressedThisStep.add(code)

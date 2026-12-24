@@ -4,7 +4,8 @@ import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Scene } from '../Scene'
 import type { CharacterSelection } from '../character/characterRegistry'
 import { dlog } from '../debug/log'
-import type { TdmConfig } from '../modes/TdmMatch'
+import type { SessionConfig } from '../modes/session'
+import type { ConditionsChoice } from '../weather/conditions'
 
 export interface LoadingUi {
   show(text: string): void
@@ -13,7 +14,7 @@ export interface LoadingUi {
 
 export interface InitialSelection {
   currentMapId: string
-  pendingMatch: TdmConfig | null
+  session: SessionConfig
   characterSelection: CharacterSelection
 }
 
@@ -47,15 +48,19 @@ export async function pickInitialMap(
   await loadMap(firstPick.mapId)
   return {
     currentMapId: firstPick.mapId,
-    pendingMatch: firstPick.mode === 'tdm' ? firstPick.tdm ?? null : null,
+    session: firstPick.session,
     characterSelection: firstPick.characters,
   } satisfies InitialSelection
 }
 
-/** The match picked in the menu, or requested with `?tdm=<bots>`. */
-export function getRequestedMatch(picked: TdmConfig | null, params: URLSearchParams): TdmConfig | null {
-  if (picked) return picked
-  const tdmParam = params.get('tdm')
-  if (!tdmParam) return null
-  return { bots: Math.max(1, Math.min(12, Number(tdmParam) || 4)), roundsToWin: 2 }
+/** The session asked for in the address, with `?tdm=<bots>` or `?battleground=<bots>`; free roam otherwise.
+ *  `&weather=` takes an id from `weather/conditions.ts`, or `random`. */
+export function getRequestedSession(params: URLSearchParams): SessionConfig {
+  const bots = (value: string, max: number, usual: number) => Math.max(1, Math.min(max, Number(value) || usual))
+  const conditions = (params.get('weather') ?? undefined) as ConditionsChoice | undefined
+  const tdm = params.get('tdm')
+  if (tdm) return { mode: 'tdm', bots: bots(tdm, 12, 4), roundsToWin: 2, conditions }
+  const battleground = params.get('battleground')
+  if (battleground) return { mode: 'battleground', bots: bots(battleground, 40, 20), conditions }
+  return { mode: 'roam', conditions }
 }

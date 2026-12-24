@@ -22,6 +22,9 @@ export class PhysicsSystem {
   readonly world: RAPIER.World
   readonly eventQueue: RAPIER.EventQueue
 
+  /** Colliders that enemies look and shoot through, such as the car the player drives. */
+  readonly seeThrough = new Set<number>()
+
   /** Map mesh-userdata pointer → THREE matrix; useful for hit lookups (filled later). */
   private constructor() {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
@@ -136,7 +139,8 @@ export class PhysicsSystem {
     dir: { x: number; y: number; z: number },
     maxToi: number,
   ): HitInfo | null {
-    return this.raycast(origin, dir, maxToi, undefined, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
+    return this.raycast(origin, dir, maxToi, undefined, (collider) =>
+      collider.shapeType() !== RAPIER.ShapeType.Capsule && !this.seeThrough.has(collider.handle))
   }
 
   /**

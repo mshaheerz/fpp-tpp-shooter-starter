@@ -1,4 +1,6 @@
+import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
+import { Minimap, type MinimapFrame } from './ui/Minimap'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
@@ -7,7 +9,7 @@ export interface WeaponSlot {
   name: string
 }
 
-export interface HUDFrame {
+export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles'> {
   mode: 'FPP' | 'TPP'
   weapons: WeaponSlot[]
   current: WeaponId
@@ -16,17 +18,34 @@ export interface HUDFrame {
   magSize: number
   /** 0..1 through the reload, or null. */
   reload: number | null
-  /** Shown in the corner when set. */
+  /** Show the whole map instead of the round one. */
+  fullMap: boolean
+  /** Shown below the map when set. */
   fps: number | null
   /** 0..1 ADS factor; shrinks the crosshair when aiming. */
   ads: number
   /** Player speed (m/s); widens the crosshair. */
   speed: number
-  /** Direction the camera faces, for the damage arcs. */
+  /** Direction the camera faces, and where the player is, for the damage arrows and the map. */
   yaw: number
+  position: Vector3
   health: number
   maxHealth: number
-  /** Kills this session, shown in free roam. */
+  /** 0..1 of what a vest still absorbs. */
+  armor: number
+  /** Players left, in a battleground. */
+  alive?: number
+  /** The safe zone; `distance` (m) and `angle` (world yaw) lead to the next circle. */
+  zone?: { shrinking: boolean; closed: boolean; timer: number; outside: boolean; distance: number; angle: number }
+  /** Set while driving: the speed (km/h) and how much of the car is left, 0..1. */
+  driving?: { speed: number; health: number }
+  /** What F does here. */
+  prompt?: string
+  /** Med kits carried, in a battleground. */
+  medkits?: number
+  /** 0..1 while using a med kit. */
+  healing?: number
+  /** Kills this session. */
   kills?: number
   /** Team deathmatch score. */
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number }
@@ -36,10 +55,16 @@ export interface HUDFrame {
   death?: { cause: string; time: number; respawnIn?: number }
 }
 
-interface FeedEntry {
+export interface Kill {
   killer: string
   victim: string
   byPlayer: boolean
+  ofPlayer: boolean
+  /** What the killer did to the victim. */
+  verb: string
+}
+
+interface FeedEntry extends Kill {
   age: number
 }
 
@@ -50,24 +75,32 @@ const WHITE = '#f6f8fb'
 const MUTED = '#b9c6d8'
 const YELLOW = '#ffc233'
 const RED = '#e8432f'
+const BLUE = '#5fb4ff'
 
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
-const DAMAGE_ARC_TIME = 1.2
+const DAMAGE_ARROW_TIME = 2
+/** Distance (px) of the damage arrows from the crosshair. */
+const DAMAGE_ARROW_RADIUS = 150
 const DAMAGE_FLASH_TIME = 0.35
 const FEED_TIME = 5
 const FEED_LENGTH = 4
 const MARGIN = 36
+const MINIMAP_RADIUS = 98
+/** `FONT` in the size and style of all lettering. */
+const lettering = (size: number) => `italic 700 condensed ${size}px ${FONT}`
 /** Sideways lean of the panels, matching the italic type. */
 const SLANT = 0.2
 
 /** The in-game overlay, drawn on its own canvas above the 3D view. */
 export class HUD {
+  readonly minimap = new Minimap(lettering)
   private hitMarker = 0
   private killMarker = 0
+  private headshot = false
   private damageFlash = 0
-  /** World direction each recent hit came from. */
-  private damageArcs: Array<{ angle: number; age: number }> = []
+  /** Who hit the player lately, and from where. */
+  private attackers = new Map<string, { x: number; z: number; age: number }>()
   private feed: FeedEntry[] = []
   private clock = 0
   private width = 0
@@ -76,26 +109,28 @@ export class HUD {
   constructor(private ctx: CanvasRenderingContext2D, private canvas: HTMLCanvasElement) {}
 
   /** Confirm a hit on an enemy. */
-  flashHitMarker(killed: boolean) {
+  flashHitMarker(killed: boolean, headshot: boolean) {
     this.hitMarker = HIT_TIME
+    this.headshot = headshot
     if (killed) this.killMarker = KILL_TIME
   }
 
-  /** The player was hurt; `angle` is the world yaw toward the attacker. */
-  flashDamage(angle?: number) {
+  /** The player was hurt, perhaps by an attacker at `from`. */
+  flashDamage(attacker?: string, from?: Vector3) {
     this.damageFlash = DAMAGE_FLASH_TIME
-    if (angle !== undefined) this.damageArcs.push({ angle, age: 0 })
+    if (attacker && from) this.attackers.set(attacker, { x: from.x, z: from.z, age: 0 })
   }
 
-  addKill(killer: string, victim: string, byPlayer: boolean) {
-    this.feed.unshift({ killer, victim, byPlayer, age: 0 })
+  addKill(kill: Kill) {
+    this.feed.unshift({ ...kill, age: 0 })
     this.feed.length = Math.min(this.feed.length, FEED_LENGTH)
   }
 
   /** Forget everything from the previous session. */
   reset() {
     this.feed = []
-    this.damageArcs = []
+    this.attackers.clear()
+    this.minimap.clear()
     this.hitMarker = this.killMarker = this.damageFlash = 0
   }
 
@@ -113,28 +148,35 @@ export class HUD {
     this.drawVignette(frame)
     this.drawFeed()
     if (frame.score) this.drawScore(frame.score)
-    else if (frame.kills !== undefined) this.drawKills(frame.kills)
-    if (frame.fps !== null) this.text(`${frame.fps} fps`, MARGIN, MARGIN, 16, MUTED)
+    else if (frame.kills !== undefined) this.drawKills(frame.kills, frame.alive)
+    if (frame.zone) this.drawZone(frame.zone, frame.yaw)
+    this.drawMinimap(frame)
 
     if (frame.death) {
       this.drawDeath(frame.death)
     } else {
-      this.drawCrosshair(frame)
-      this.drawDamageArcs(frame.yaw)
+      if (!frame.driving) this.drawCrosshair(frame)
+      this.drawDamageArrows(frame)
       this.drawHealth(frame)
-      this.drawWeapons(frame)
+      this.drawHands(frame)
+      if (frame.driving) this.drawDashboard(frame.driving)
+      else this.drawWeapons(frame)
     }
     if (frame.banner) this.drawBanner(frame.banner)
+    if (frame.fullMap) this.drawFullMap(frame)
   }
 
   private advance(dt: number) {
     this.clock += dt
+    this.minimap.update(dt)
     this.hitMarker = Math.max(0, this.hitMarker - dt)
     this.killMarker = Math.max(0, this.killMarker - dt)
     this.damageFlash = Math.max(0, this.damageFlash - dt)
-    for (const arc of this.damageArcs) arc.age += dt
+    for (const [id, attacker] of this.attackers) {
+      attacker.age += dt
+      if (attacker.age >= DAMAGE_ARROW_TIME) this.attackers.delete(id)
+    }
     for (const entry of this.feed) entry.age += dt
-    this.damageArcs = this.damageArcs.filter(({ age }) => age < DAMAGE_ARC_TIME)
     this.feed = this.feed.filter(({ age }) => age < FEED_TIME)
   }
 
@@ -165,38 +207,52 @@ export class HUD {
     const left = killed ? this.killMarker / KILL_TIME : this.hitMarker / HIT_TIME
     const inner = killed ? 9 + (1 - left) * 8 : 8
     ctx.globalAlpha = Math.min(1, left * 1.6)
-    ctx.strokeStyle = killed ? RED : WHITE
-    ctx.lineWidth = killed ? 3.5 : 2.5
-    ctx.beginPath()
-    for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-      ctx.moveTo(cx + x * inner, cy + y * inner)
-      ctx.lineTo(cx + x * (inner + 9), cy + y * (inner + 9))
-    }
-    ctx.stroke()
-    ctx.globalAlpha = 1
-  }
-
-  /** Red arcs around the crosshair pointing at whoever is shooting. */
-  private drawDamageArcs(yaw: number) {
-    const { ctx } = this
-    ctx.lineWidth = 9
-    ctx.strokeStyle = RED
-    for (const { angle, age } of this.damageArcs) {
-      // Straight ahead is the top of the ring; positive yaw turns left.
-      const direction = -Math.PI / 2 - wrapAngle(angle - yaw)
-      ctx.globalAlpha = 1 - age / DAMAGE_ARC_TIME
+    const thickness = killed || this.headshot ? 3.5 : 2.5
+    const length = this.headshot ? 13 : 9
+    for (const [color, width] of [['rgba(22, 32, 47, 0.6)', thickness + 2], [killed ? RED : this.headshot ? YELLOW : WHITE, thickness]] as const) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
       ctx.beginPath()
-      ctx.arc(this.width / 2, this.height / 2, 120, direction - 0.28, direction + 0.28)
+      for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        ctx.moveTo(cx + x * inner, cy + y * inner)
+        ctx.lineTo(cx + x * (inner + length), cy + y * (inner + length))
+      }
       ctx.stroke()
     }
     ctx.globalAlpha = 1
   }
 
-  private drawVignette({ health, maxHealth, death }: HUDFrame) {
+  /** Red arrows around the crosshair pointing at everyone who just hit the player. */
+  private drawDamageArrows({ yaw, position }: HUDFrame) {
+    const { ctx } = this
+    for (const { x, z, age } of this.attackers.values()) {
+      const angle = Math.atan2(position.x - x, position.z - z)
+      // Jumps outward on each hit.
+      const push = 14 * Math.max(0, 1 - age / 0.18)
+      const radius = DAMAGE_ARROW_RADIUS + push
+      ctx.save()
+      ctx.translate(this.width / 2, this.height / 2)
+      // Straight ahead is the top of the ring; positive yaw turns left.
+      ctx.rotate(-wrapAngle(angle - yaw))
+      ctx.globalAlpha = Math.min(1, (1 - age / DAMAGE_ARROW_TIME) * 2)
+      for (const [color, width] of [['rgba(22, 32, 47, 0.55)', 11], [RED, 7]] as const) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = width
+        ctx.beginPath()
+        ctx.arc(0, 0, radius, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3)
+        ctx.stroke()
+      }
+      this.arrow(0, -radius - 18, 15, 0, RED)
+      ctx.restore()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  private drawVignette({ health, maxHealth, death, zone }: HUDFrame) {
     const { ctx } = this
     const low = death ? 0 : clamp(1 - health / maxHealth / 0.35, 0, 1)
     const pulse = 0.75 + 0.25 * Math.sin(this.clock * 6)
-    const strength = Math.max((this.damageFlash / DAMAGE_FLASH_TIME) * 0.5, low * 0.55 * pulse)
+    const strength = Math.max((this.damageFlash / DAMAGE_FLASH_TIME) * 0.5, low * 0.55 * pulse, zone?.outside && !death ? 0.3 : 0)
     if (strength <= 0.01) return
     const cx = this.width / 2
     const cy = this.height / 2
@@ -207,15 +263,40 @@ export class HUD {
     ctx.fillRect(0, 0, this.width, this.height)
   }
 
+  // ── Map ───────────────────────────────────────────────────────────────────
+
+  private drawMinimap(frame: HUDFrame) {
+    const cx = MARGIN + MINIMAP_RADIUS
+    const bottom = MARGIN + MINIMAP_RADIUS * 2
+    this.minimap.draw(this.ctx, cx, MARGIN + MINIMAP_RADIUS, MINIMAP_RADIUS, frame)
+    const heading = Math.round(((-frame.yaw * 180) / Math.PI % 360 + 360) % 360) % 360
+    this.panel(cx - 38, bottom + 16, 70, 28, PANEL)
+    this.text(`${heading}°`, cx + 2, bottom + 31, 20, WHITE, 'center')
+    if (frame.fps !== null) this.text(`${frame.fps} fps`, MARGIN, bottom + 31, 16, MUTED)
+  }
+
+  private drawFullMap(frame: HUDFrame) {
+    const size = Math.min(this.width, this.height) * 0.8
+    this.ctx.fillStyle = 'rgba(22, 32, 47, 0.55)'
+    this.ctx.fillRect(0, 0, this.width, this.height)
+    this.minimap.drawFull(this.ctx, this.width / 2, this.height / 2, size, frame)
+    this.text('N', this.width / 2, this.height / 2 - size / 2 + 24, 32, YELLOW, 'center')
+  }
+
   // ── Corners ───────────────────────────────────────────────────────────────
 
-  private drawHealth({ health, maxHealth }: HUDFrame) {
+  private drawHealth({ health, maxHealth, armor }: HUDFrame) {
     const { ctx } = this
     const left = clamp(health / maxHealth, 0, 1)
     const color = left <= 0.25 ? RED : left <= 0.5 ? YELLOW : WHITE
     const bottom = this.height - MARGIN
     this.panel(MARGIN, bottom - 66, 344, 66, PANEL)
     this.text(String(Math.ceil(health)), MARGIN + 28, bottom - 31, 50, color)
+
+    if (armor > 0) {
+      this.panel(MARGIN + 130, bottom - 82, 198, 10, PANEL)
+      this.panel(MARGIN + 130, bottom - 82, 198 * armor, 10, BLUE)
+    }
 
     const segments = 10
     const x = MARGIN + 122
@@ -229,6 +310,33 @@ export class HUD {
       this.panel(at, bottom - 44, width, 22, color)
       ctx.globalAlpha = 1
     }
+  }
+
+  /** Picking up and healing. */
+  private drawHands({ prompt, medkits = 0, healing }: HUDFrame) {
+    const cx = this.width / 2
+    if (prompt) this.keyHint('F', prompt, cx, this.height * 0.64)
+    if (healing !== undefined) {
+      const y = this.height * 0.72
+      this.text('Using med kit', cx, y, 21, WHITE, 'center')
+      this.panel(cx - 110, y + 18, 220, 8, PANEL)
+      this.panel(cx - 110, y + 18, 220 * healing, 8, YELLOW)
+    }
+    if (medkits <= 0) return
+    const bottom = this.height - MARGIN
+    this.panel(MARGIN + 370, bottom - 66, 118, 66, PANEL)
+    this.text(String(medkits), MARGIN + 398, bottom - 31, 40, WHITE)
+    this.text('Med kit', MARGIN + 432, bottom - 44, 16, WHITE)
+    this.text('H', MARGIN + 432, bottom - 22, 17, YELLOW)
+  }
+
+  /** A key in a yellow box and what it does, centred on `cx`. */
+  private keyHint(key: string, label: string, cx: number, y: number) {
+    const width = this.measure(label, 23) + 76
+    this.panel(cx - width / 2, y - 18, width, 36, PANEL)
+    this.panel(cx - width / 2, y - 18, 36, 36, YELLOW)
+    this.text(key, cx - width / 2 + 21, y + 1, 22, NAVY, 'center')
+    this.text(label, cx - width / 2 + 54, y + 1, 23, WHITE)
   }
 
   private drawWeapons({ weapons, current, ammoMag, ammoReserve, magSize, reload }: HUDFrame) {
@@ -260,29 +368,62 @@ export class HUD {
     })
   }
 
+  private drawDashboard({ speed, health }: NonNullable<HUDFrame['driving']>) {
+    const right = this.width - MARGIN
+    const bottom = this.height - MARGIN
+    this.panel(right - 250, bottom - 66, 250, 66, PANEL)
+    this.text('km/h', right - 24, bottom - 27, 24, MUTED, 'right')
+    this.text(String(Math.round(speed)), right - 82, bottom - 31, 50, WHITE, 'right')
+    this.panel(right - 236, bottom - 6, 218, 4, 'rgba(246, 248, 251, 0.18)')
+    this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : YELLOW)
+    this.keyHint('F', 'Get out', right - 80, bottom - 96)
+  }
+
   private drawFeed() {
     const { ctx } = this
     const right = this.width - MARGIN
-    this.feed.forEach(({ killer, victim, byPlayer, age }, i) => {
+    this.feed.forEach(({ killer, victim, verb, byPlayer, ofPlayer, age }, i) => {
       ctx.globalAlpha = clamp((FEED_TIME - age) / 0.6, 0, 1)
       const y = MARGIN + i * 36
       const victimWidth = this.measure(victim, 21)
       const killerWidth = this.measure(killer, 21)
-      const width = victimWidth + killerWidth + 104
+      const width = victimWidth + killerWidth + this.measure(verb, 17) + 72
       this.panel(right - width, y, width, 31, PANEL)
       if (byPlayer) this.panel(right - width, y, 5, 31, YELLOW)
       this.text(victim, right - 18, y + 16, 21, byPlayer ? '#ff9385' : WHITE, 'right')
-      this.text('shot', right - 32 - victimWidth, y + 16, 17, MUTED, 'right')
-      this.text(killer, right - width + 22, y + 16, 21, byPlayer ? WHITE : '#ff9385')
+      this.text(verb, right - 32 - victimWidth, y + 16, 17, MUTED, 'right')
+      this.text(killer, right - width + 22, y + 16, 21, ofPlayer ? '#ff9385' : WHITE)
     })
     ctx.globalAlpha = 1
   }
 
-  private drawKills(kills: number) {
-    const cx = this.width / 2
+  private drawKills(kills: number, alive?: number) {
+    let cx = this.width / 2
+    if (alive !== undefined) {
+      this.panel(cx - 158, MARGIN - 8, 148, 42, PANEL)
+      this.text('Alive', cx - 134, MARGIN + 14, 21, MUTED)
+      this.text(String(alive), cx - 32, MARGIN + 13, 30, WHITE, 'right')
+      cx += 84
+    }
     this.panel(cx - 74, MARGIN - 8, 148, 42, PANEL)
     this.text('Kills', cx - 50, MARGIN + 14, 21, MUTED)
     this.text(String(kills), cx + 52, MARGIN + 13, 30, WHITE, 'right')
+  }
+
+  /** When the zone shrinks, and which way to go while outside the next circle. */
+  private drawZone({ shrinking, closed, timer, outside, distance, angle }: NonNullable<HUDFrame['zone']>, yaw: number) {
+    const cx = this.width / 2
+    const y = MARGIN + 62
+    const seconds = Math.ceil(timer)
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    const status = closed ? 'No safe zone left' : shrinking ? `Zone shrinking ${clock}` : `Zone shrinks in ${clock}`
+    this.text(status, cx, y, 21, shrinking ? YELLOW : WHITE, 'center')
+    if (closed || distance <= 0) return
+    const label = `${outside ? 'Outside the zone. ' : ''}Safe zone ${Math.ceil(distance)} m`
+    const width = this.measure(label, 21) + 78
+    this.panel(cx - width / 2, y + 18, width, 36, outside ? RED : PANEL)
+    this.text(label, cx - width / 2 + 54, y + 37, 21, WHITE)
+    this.arrow(cx - width / 2 + 28, y + 36, 11, -wrapAngle(angle - yaw), outside ? WHITE : YELLOW)
   }
 
   /** You on the left, bots on the right, and a mark for each bot still alive. */
@@ -354,8 +495,24 @@ export class HUD {
     ctx.fill()
   }
 
+  /** An arrow head pointing up, turned clockwise by `turn`. */
+  private arrow(x: number, y: number, size: number, turn: number, color: string) {
+    const { ctx } = this
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(turn)
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.moveTo(0, -size)
+    ctx.lineTo(size * 0.8, size * 0.8)
+    ctx.lineTo(0, size * 0.35)
+    ctx.lineTo(-size * 0.8, size * 0.8)
+    ctx.fill()
+    ctx.restore()
+  }
+
   private setFont(size: number) {
-    this.ctx.font = `italic 700 condensed ${size}px ${FONT}`
+    this.ctx.font = lettering(size)
   }
 
   private measure(text: string, size: number): number {

@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3, MathUtils, Euler } from 'three'
 import type { InputManager } from './InputManager'
+import { wrapAngle } from './common/math'
 import { settings } from './settings'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
@@ -22,6 +23,11 @@ const ADS_SENS_MULTIPLIER = 0.5
 const DEATH_VIEW_DISTANCE = 3.4
 const DEATH_VIEW_PITCH = -0.5
 const DEATH_VIEW_TURN_SPEED = 0.18
+
+/** The view while driving: behind and above the car. */
+const CHASE_DISTANCE = 7.5
+const CHASE_HEIGHT = 1.5
+const CHASE_RETURN_DELAY = 1
 
 /**
  * Holds the yaw/pitch state and produces a camera position+orientation each
@@ -58,6 +64,9 @@ export class CameraRig {
   /** Seconds since death, or null while alive. */
   private deathTime: number | null = null
 
+  /** Set while driving: what the view must not be blocked by, and the time since the mouse last moved. */
+  private chase: { body: RAPIER.RigidBody; idle: number } | null = null
+
   onModeChange?: (mode: CameraMode) => void
 
   constructor() {
@@ -67,6 +76,25 @@ export class CameraRig {
   toggleMode() {
     this.mode = this.mode === 'FPP' ? 'TPP' : 'FPP'
     this.onModeChange?.(this.mode)
+  }
+
+  /** Watch a car from behind; `followChase` keeps the view on it. */
+  startChase(yaw: number, body: RAPIER.RigidBody) {
+    this.chase = { body, idle: 0 }
+    this.ads = false
+    this.yaw = yaw
+    this.pitch = -0.15
+  }
+
+  endChase() {
+    this.chase = null
+  }
+
+  /** Turn back to look along the car once the mouse has been still for a while. */
+  followChase(yaw: number, dt: number, moving: boolean) {
+    if (!this.chase || !moving || this.chase.idle < CHASE_RETURN_DELAY) return
+    this.yaw += wrapAngle(yaw - this.yaw) * (1 - Math.exp(-2.5 * dt))
+    this.pitch += (-0.15 - this.pitch) * (1 - Math.exp(-2.5 * dt))
   }
 
   startDeathView() {
@@ -119,6 +147,17 @@ export class CameraRig {
     this.shakeAmount = Math.max(0, this.shakeAmount - this.shakeDecay * this.shakeAmount * dt)
     const shakeX = (Math.random() - 0.5) * this.shakeAmount
     const shakeY = (Math.random() - 0.5) * this.shakeAmount
+
+    if (this.chase) {
+      this.chase.idle = md.x || md.y ? 0 : this.chase.idle + dt
+      const pivot = _anchor.copy(playerPos)
+      pivot.y += CHASE_HEIGHT
+      const back = _back.set(0, 0, 1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
+      const free = physics.spherecast(pivot, back, this.tppShapecastRadius, CHASE_DISTANCE, this.chase.body)
+      this.three.position.copy(pivot).addScaledVector(back, Math.max(0.5, free - 0.05))
+      this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0, 'YXZ')
+      return
+    }
 
     // FPP: prefer the character's head-bone world position if provided. Falls
     // back to a fixed offset above the capsule for the placeholder case.

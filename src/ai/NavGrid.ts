@@ -309,13 +309,15 @@ export class NavGrid {
 
   /**
    * A* between two points, given like in `nearestWalkable`. Returns the corners
-   * of the way, ending at the destination, or null if there is no way.
+   * of the way, ending at the destination, or null if there is no way that is
+   * at most `maxLength` metres long.
    */
-  findPath(from: Vector3, to: Vector3): Vector3[] | null {
+  findPath(from: Vector3, to: Vector3, maxLength = Infinity): Vector3[] | null {
     const start = this.nearestFloor(from)
     const goal = this.nearestFloor(to)
     if (start < 0 || goal < 0) return null
     if (start === goal) return [this.pointOn(goal)]
+    const maxCost = maxLength / this.cell
 
     const open = new MinHeap()
     const came = new Map<Floor, Floor>()
@@ -332,9 +334,11 @@ export class NavGrid {
       for (const [dc, dr, length] of NEIGHBOURS) {
         const next = this.step(current, dc, dr)
         if (next < 0 || cost + length >= (costs.get(next) ?? Infinity)) continue
+        const total = cost + length + this.distance(next, goal)
+        if (total > maxCost) continue
         came.set(next, current)
         costs.set(next, cost + length)
-        open.push(next, cost + length + this.distance(next, goal))
+        open.push(next, total)
       }
     }
     if (!found) return null

@@ -17,6 +17,8 @@ const SWING_HEIGHT = 0.2
 const MIN_HIPS_HEIGHT = 0.34
 /** From the head bone to the top of the head (m), helmet included. */
 const HEAD_TOP = 0.21
+/** From the head bone to the middle of the head (m). */
+const HEAD_MIDDLE = 0.1
 
 const UP = new Vector3(0, 1, 0)
 
@@ -83,6 +85,14 @@ export class LegIK {
         this.legs.push({ thigh, shin, foot, offset: 0, tilt: new Quaternion(), ankleHeight: 0.1, animated: new Vector3() })
       }
     }
+  }
+
+  /** Middle of the head as it is drawn, or null when the model has no head bone. */
+  headPosition(out: Vector3): Vector3 | null {
+    if (!this.head) return null
+    this.head.getWorldPosition(out)
+    out.y += HEAD_MIDDLE
+    return out
   }
 
   /** Undo last frame's changes; the mixer only writes bones whose animated value changed. */

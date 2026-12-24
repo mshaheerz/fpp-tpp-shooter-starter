@@ -16,7 +16,7 @@ import { Vector3, type Object3D } from 'three'
 import { WeaponTransformDebugger } from './debug/WeaponTransformDebugger'
 import PlayerDebugger from './debug/PlayerDebugger'
 import { MapMenu, type MenuSelection } from './MapMenu'
-import { DamageSystem } from './ai/DamageSystem'
+import { DamageSystem, ZONE_TEAM } from './ai/DamageSystem'
 import { CharacterPool } from './ai/CharacterPool'
 import { preloadEnemyWeapon } from './ai/EnemyWeapon'
 import { NavGrid } from './ai/NavGrid'
@@ -38,13 +38,18 @@ import { createWeaponHitHandlers } from './setup/weaponHitHandlers'
 import { createEnemyEvents } from './setup/enemyCombat'
 import { createMatchController } from './setup/matchController'
 import { createRoamSession } from './setup/roamSession'
-import { createMapLoader, getRequestedMatch, pickInitialMap } from './setup/mapFlow'
+import { createMapLoader, getRequestedSession, pickInitialMap } from './setup/mapFlow'
 import { drawHudFrame } from './setup/hudState'
+import { drawMapPicture } from './setup/mapPicture'
 import { LightingDebugger } from './debug/LightingDebugger'
 import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
-import type { TdmConfig } from './modes/TdmMatch'
+import { BattlegroundMatch } from './modes/BattlegroundMatch'
+import type { SessionConfig } from './modes/session'
+import { Garage } from './vehicle/Garage'
+import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
+import { Weather } from './weather/Weather'
 
 const FIXED_DT = 1 / 60
 /** Landing faster than this (a drop of about 2.5 m) plays the heavy landing. */
@@ -108,7 +113,7 @@ async function main() {
     await loadMap(launchMap)
     initialSelection = {
       currentMapId: launchMap,
-      pendingMatch: null,
+      session: getRequestedSession(params),
       characterSelection: loadStoredCharacterSelection(),
     }
   } else {
@@ -223,8 +228,9 @@ async function main() {
 
   const weaponHitHandlers = createWeaponHitHandlers({
     damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
+    hitVehicle: (handle, amount) => garage.shoot(handle, amount),
     onBarrelDestroyed: (center) => explosions.trigger(center),
-    onGunshot: () => getSquad().hearGunshot(player.position),
+    onGunshot: (direction, length) => getSquad().hearGunshot(cam.three.position, direction, length),
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle)
 
@@ -253,50 +259,84 @@ async function main() {
   const logic = new WeaponLogicSystem(input, cam, shooter, melee, character, player.body, equip)
   logic.onSound = (name) => audio.play(name)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
+  const weather = new Weather(scene, physics, audio)
+  function updateMinimap() {
+    // Seen in daylight, whatever the weather was.
+    weather.set(DEFAULT_CONDITIONS)
+    const halfExtent = playAreaOf(currentMapId)
+    hud.minimap.setMap(drawMapPicture(renderer.gl, scene, halfExtent, [character.object]), halfExtent)
+  }
+  updateMinimap()
+
+  const garage = new Garage({
+    physics, scene, player, cam, damage, audio, smoke: smokeSprites,
+    explode: (at) => explosions.trigger(at),
+    showPlayer: (visible) => {
+      character.object.visible = visible
+      weapons.setVisible(visible)
+    },
+  })
 
   // ── Session: one match, or free roam ──────────────────────────────────────
 
   let kills = 0
   let death: { cause: string; time: number } | null = null
   let deathCause = ''
-  let sessionConfig: TdmConfig | null = null
+  let sessionConfig: SessionConfig = initialSelection.session
 
   const enemyEvents = createEnemyEvents({
     audio, scene, muzzleFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
   })
+  const { onFire } = enemyEvents
+  enemyEvents.onFire = (muzzle, dir, hit, target, shooter) => {
+    onFire(muzzle, dir, hit, target, shooter)
+    hud.minimap.noteShot(shooter.id, shooter.position)
+  }
   const getPlayerSpawn = () => findPlayerSpawn(nav, layout)
   const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents })
   const { startMatch, endMatch, getMatch } = createMatchController({
-    physics, scene, player, enemyPool, damage, enemyEvents,
-    getNav: () => nav, getPlayerSpawn,
-    onPhaseChange: (phase, playerWon) => {
-      if (phase === 'active') audio.play('roundStart')
+    physics, scene, player, enemyPool, damage, enemyEvents, logic,
+    getNav: () => nav, getLayout: () => layout, getPlayArea: () => playAreaOf(currentMapId), getPlayerSpawn,
+    onPickUp: () => audio.play('rustle', { volume: 2 }),
+    onPhaseChange: (hasBegun, playerWon) => {
+      if (hasBegun) audio.play('roundStart')
       else audio.play(playerWon ? 'roundWon' : 'roundLost')
     },
     onMatchOver: openMenu,
   })
   const getSquad = () => getMatch()?.squad ?? roam.squad
 
-  damage.onDamage = ({ target, source, killed }) => {
-    if (target !== player) {
-      hud.flashHitMarker(killed)
-      audio.play(killed ? 'kill' : 'hitMarker')
+  damage.onDamage = ({ target, source, fromTeam, killed, headshot = false, byVehicle }) => {
+    if (source === player) {
+      hud.flashHitMarker(killed, headshot)
+      audio.play(headshot ? 'headshot' : 'hitMarker')
+      if (killed) audio.play('kill')
       if (killed) kills++
     }
-    if (killed) hud.addKill(source?.name ?? 'Explosion', target.name, target !== player)
+    if (killed) {
+      const byZone = fromTeam === ZONE_TEAM
+      hud.addKill({
+        killer: source?.name ?? (byZone ? 'The zone' : 'Explosion'),
+        victim: target.name,
+        verb: byVehicle ? 'ran over' : headshot ? 'headshot' : source ? 'shot' : byZone ? 'caught' : 'killed',
+        byPlayer: source === player,
+        ofPlayer: target === player,
+      })
+    }
   }
-  player.onDamaged = (_amount, source) => {
+  player.onDamaged = (_amount, source, fromTeam) => {
     audio.play('bodyHit')
     if (!source) {
       hud.flashDamage()
-      deathCause = 'Caught in an explosion'
+      deathCause = fromTeam === ZONE_TEAM ? 'Caught outside the safe zone' : 'Caught in an explosion'
       return
     }
     const { x, z } = source.getPosition(_eyeTmp).sub(player.position)
-    hud.flashDamage(Math.atan2(-x, -z))
+    hud.flashDamage(source.id, source.position)
     deathCause = `Shot by ${source.name} from ${Math.max(1, Math.round(Math.hypot(x, z)))} m`
   }
   player.onDeath = () => {
+    garage.leave()
     death = { cause: deathCause, time: 0 }
     audio.play('playerDeath')
     audio.play('collapse')
@@ -314,17 +354,21 @@ async function main() {
     renderer.domElement.classList.remove('is-dead')
   }
 
-  /** Start a match, or free roam when `config` is null, on the current map. */
-  function startSession(config: TdmConfig | null) {
+  /** Start a match or free roam on the current map. */
+  function startSession(config: SessionConfig) {
     endSession()
     sessionConfig = config
     kills = 0
     hud.reset()
-    if (config) startMatch(config)
+    weather.set(pickConditions(config.conditions))
+    if (config.mode !== 'roam') startMatch(config)
     else roam.start(nav, layout, getPlayerSpawn())
+    garage.fill(nav, layout, playAreaOf(currentMapId), player.position)
   }
 
   function endSession() {
+    weather.silence()
+    garage.clear()
     endMatch()
     roam.squad.clear()
     explosions.clear()
@@ -361,11 +405,12 @@ async function main() {
     if (selection.mapId !== currentMapId) {
       await loadMap(selection.mapId)
       await prepareMap()
+      updateMinimap()
     }
-    startSession(selection.tdm ?? null)
+    startSession(selection.session)
   }
 
-  startSession(getRequestedMatch(initialSelection.pendingMatch, params))
+  startSession(initialSelection.session)
 
   // ── Frame loop ────────────────────────────────────────────────────────────
 
@@ -378,20 +423,31 @@ async function main() {
   let fpsTimer = 0
   let fps = 0
   function handleFrameInput() {
-    if (input.wasPressed('KeyV')) cam.toggleMode()
-    if (input.wasPressed('Digit1')) logic.requestSwitch('ak47')
-    if (input.wasPressed('Digit2')) logic.requestSwitch('pistol')
-    if (input.wasPressed('Digit3')) logic.requestSwitch('knife')
+    if (!garage.driving) {
+      if (input.wasPressed('KeyV')) cam.toggleMode()
+      if (input.wasPressed('Digit1')) logic.requestSwitch('ak47')
+      if (input.wasPressed('Digit2')) logic.requestSwitch('pistol')
+      if (input.wasPressed('Digit3')) logic.requestSwitch('knife')
+    }
     if (input.wasPressed('KeyM')) document.exitPointerLock()
+    const match = getMatch()
+    const battleground = match instanceof BattlegroundMatch ? match : null
+    if (input.wasPressed('KeyF') && player.alive) {
+      const tookSomething = !garage.driving && battleground?.pickUp()
+      if (!tookSomething) garage.toggle()
+    }
+    if (input.wasPressed('KeyT')) weather.toggleTorch()
+    if (input.wasPressed('KeyH')) battleground?.useMedkit()
   }
 
   function stepFixedUpdate(dt: number) {
     acc += dt
     while (acc >= FIXED_DT) {
       const match = getMatch()
-      if (player.alive) player.update(FIXED_DT, input, cam)
-      else player.updateDead(FIXED_DT)
-      if (player.position.y < FALL_OUT_Y) player.placeAt(getPlayerSpawn())
+      garage.update(FIXED_DT, input, getSquad().members)
+      if (!player.alive) player.updateDead(FIXED_DT)
+      else if (!garage.driving) player.update(FIXED_DT, input, cam)
+      if (!garage.driving && player.position.y < FALL_OUT_Y) player.placeAt(getPlayerSpawn())
       // Enemies wait until the player has clicked into the game.
       if (input.engaged) {
         if (match) match.update(FIXED_DT)
@@ -405,6 +461,7 @@ async function main() {
     const alpha = acc / FIXED_DT
     player.interpolate(alpha)
     getSquad().interpolate(alpha)
+    garage.animate(dt, alpha)
   }
 
   function handleLanding() {
@@ -423,6 +480,8 @@ async function main() {
     scene.update(player.renderPosition, dt)
     particles.update(dt)
     explosions.update(dt)
+    const match = getMatch()
+    if (match instanceof BattlegroundMatch) match.animate(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
     if (!player.alive) {
@@ -430,6 +489,7 @@ async function main() {
       return
     }
 
+    if (garage.driving) return
     if (player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
     const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
       ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
@@ -441,9 +501,11 @@ async function main() {
 
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
+    if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = cam.mode === 'FPP' && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     cam.update(input, player.renderPosition, dt, physics, player.body, eyeAnchor)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
+    weather.update(dt, cam.three, garage.driving, player.alive)
     renderer.render(scene.three, cam.three)
   }
 
@@ -454,7 +516,7 @@ async function main() {
     if (death) death.time += dt
     const match = getMatch()?.state ?? null
     updateCountdownSound(input.engaged ? match : null)
-    drawHudFrame({ hud, cam, logic, player }, fps, { match, kills, death, respawnIn: roam.respawnIn }, dt)
+    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn }, dt)
   }
 
   function frame(now: number) {
@@ -465,7 +527,7 @@ async function main() {
     const inMenu = mapMenu.isOpen()
     const paused = pauseMenu.isOpen()
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
-    audio.setAmbience(inMenu ? {} : scene.surroundings.mixAt(player.position), paused ? 0.4 : 1)
+    audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(player.position)), paused ? 0.4 : 1)
     if (inMenu || paused) {
       // Drop key presses meant for the menu.
       input.endStep()
@@ -486,7 +548,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, audio, hud, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, audio, hud, garage, weather, getNav: () => nav } })
   }
 }
 

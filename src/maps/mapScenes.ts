@@ -14,6 +14,8 @@ export type MapScene = (
   playArea?: number
 }
 
+/** From this play area (m from the centre) on, a map is an open one. */
+export const OPEN_MAP_PLAY_AREA = 120
 export const DEFAULT_PLAY_AREA = 60
 
 export const MAP_SCENES = {
@@ -27,6 +29,8 @@ export const MAP_SCENES = {
 export interface CustomMap {
   id: string
   name: string
+  /** Shown in the menu; maps made in the Studio have none. */
+  description?: string
   scene: MapScene
 }
 

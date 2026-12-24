@@ -1,5 +1,6 @@
 import type { MapBuilder } from '../Scene'
-import { CUSTOM_MAPS } from './mapScenes'
+import type { GameMode } from '../modes/session'
+import { CUSTOM_MAPS, DEFAULT_PLAY_AREA, OPEN_MAP_PLAY_AREA, type CustomMap } from './mapScenes'
 
 /**
  * Metadata for a map shown in the menu. Only id, name, and description are
@@ -12,13 +13,15 @@ export interface MapMeta {
   name: string
   /** One-line subtitle for the menu. */
   description: string
+  /** The modes it suits; the menu only offers it in these. */
+  modes: GameMode[]
 }
 
 /**
  * Full map definition including the build function. Only loaded when the map
  * is actually selected to play.
  */
-export interface MapDefinition extends MapMeta {
+export interface MapDefinition extends Omit<MapMeta, 'modes'> {
   /** Optional ground-plane override (size in meters, color, or skip the default
    *  flat plane entirely — set `noDefaultGround: true` for monolithic GLB maps
    *  that ship their own floor geometry). */
@@ -40,29 +43,45 @@ export const MAPS: MapMeta[] = [
     id: 'shootRange',
     name: 'Shooting Range',
     description: 'Crossroads with targets, crates and barrels to shoot.',
+    modes: ['roam', 'tdm'],
   },
   {
     id: 'suburbanStreet',
     name: 'Suburban Street',
     description: 'Close fights between houses, gardens and fences.',
+    modes: ['tdm'],
   },
   {
     id: 'industrialYard',
     name: 'Industrial Yard',
     description: 'An open yard with low cover, ringed by factories.',
+    modes: ['tdm'],
   },
   {
     id: 'deathmatch1',
     name: 'Team deathmatch 1',
     description: 'A walled arena packed with containers and ramps.',
+    modes: ['tdm'],
   },
   {
     id: 'deathmatch2',
     name: 'Team deathmatch 2',
     description: 'A wide scrapyard with towers and wrecks to climb.',
+    modes: ['tdm'],
   },
-  ...CUSTOM_MAPS.map(({ id, name }) => ({ id, name, description: 'Made in the Map Studio.' })),
+  ...CUSTOM_MAPS.map((map) => ({
+    id: map.id,
+    name: map.name,
+    description: map.description ?? 'Made in the Map Studio.',
+    modes: modesOf(map),
+  })),
 ]
+
+/** Large open maps are for a battleground; on small ones a team can find each other. */
+function modesOf({ scene }: CustomMap): GameMode[] {
+  const isOpenMap = (scene.playArea ?? DEFAULT_PLAY_AREA) >= OPEN_MAP_PLAY_AREA
+  return isOpenMap ? ['roam', 'battleground'] : ['roam', 'tdm']
+}
 
 /**
  * Lazy-load a map definition by id. Only loaded when the map is selected.
