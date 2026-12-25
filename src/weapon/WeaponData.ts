@@ -1,4 +1,6 @@
 export type WeaponId = 'ak47' | 'pistol' | 'knife' | 'vx9' | 'launcher'
+/** Guns that take the same rounds share them. */
+export type AmmoKind = 'rifle' | 'pistol' | 'rocket'
 
 import type { WeaponStance } from '../character/locomotionBindings'
 
@@ -14,6 +16,8 @@ export interface WeaponMount {
   muzzle: Vec3
   /** Where spent shells leave the weapon (model units). */
   eject: Vec3
+  /** How far along the weapon a scope sits (model units); its height is measured. */
+  rail?: number
   /** Palm centre relative to the wrist, in metres. +Y points to the fingers. */
   palm: Vec3
   /** Rotation in the hand (XYZ Euler, radians). */
@@ -27,6 +31,8 @@ export interface WeaponStats {
   key: string
   /** Which movement and arm clips go with it. */
   stance: WeaponStance
+  /** What it is loaded with, or null for a blade. */
+  ammo: AmmoKind | null
   /** What a shot sounds like. */
   sound: 'ak47' | 'pistol'
   /** Fires rockets, which hurt by blowing up, instead of bullets. */
@@ -60,6 +66,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'AK-47',
     key: '1',
     stance: 'rifle',
+    ammo: 'rifle',
     sound: 'ak47',
     modelUrl: './assets/weapons/ak47.glb',
     magSize: 30,
@@ -76,6 +83,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       grip: [-0.42, -0.02, 0],
       muzzle: [0.5, 0.11, 0],
       eject: [-0.1, 0.13, 0.03],
+      rail: -0.18,
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
@@ -85,6 +93,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'Pistol',
     key: '2',
     stance: 'pistol',
+    ammo: 'pistol',
     sound: 'pistol',
     modelUrl: './assets/weapons/pistol.glb',
     magSize: 15,
@@ -101,6 +110,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       grip: [-0.32, 0, 0],
       muzzle: [0.5, 0.22, 0],
       eject: [0.1, 0.28, 0.05],
+      rail: -0.05,
       palm: [0, 0.08, 0.03],
       rotation: [-2.94, 0.01, -1.65],
     },
@@ -110,6 +120,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'Knife',
     key: '3',
     stance: 'knife',
+    ammo: null,
     sound: 'pistol',
     modelUrl: './assets/weapons/knife.glb',
     magSize: 0,
@@ -137,6 +148,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'VX-9',
     key: '4',
     stance: 'rifle',
+    ammo: 'rifle',
     sound: 'ak47',
     modelUrl: './assets/weapons/vx9.glb',
     magSize: 30,
@@ -154,6 +166,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       grip: [-0.0625, -0.1, 0],
       muzzle: [0.5, 0.068, 0],
       eject: [-0.22, 0.1, 0.055],
+      rail: 0,
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
@@ -163,6 +176,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'M7 rocket',
     key: '5',
     stance: 'rifle',
+    ammo: 'rocket',
     sound: 'ak47',
     isLauncher: true,
     modelUrl: './assets/weapons/launcher.glb',

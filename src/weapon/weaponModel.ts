@@ -8,6 +8,7 @@ import {
   MeshStandardMaterial,
   Object3D,
   Quaternion,
+  Raycaster,
   Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -70,6 +71,7 @@ async function loadTemplate(id: WeaponId): Promise<Object3D> {
   template.name = `weapon_${id}`
   template.add(normalize(raw))
   template.add(anchor('muzzle', mount.muzzle), anchor('eject', mount.eject))
+  if (mount.rail !== undefined) template.add(anchor('rail', [mount.rail, topAt(template, mount.rail), 0]))
   template.traverse((o) => {
     if ((o as Mesh).isMesh) o.castShadow = true
   })
@@ -87,6 +89,18 @@ function normalize(raw: Object3D): Object3D {
   raw.position.sub(bounds.getCenter(new Vector3()))
   normalizer.add(raw)
   return normalizer
+}
+
+/** How high the weapon is `x` along it, where a scope stands. */
+function topAt(template: Object3D, x: number): number {
+  template.updateMatrixWorld(true)
+  const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+  let top = -Infinity
+  for (const off of [-0.04, 0, 0.04]) {
+    down.ray.origin.set(x + off, 1, 0.0005)
+    top = Math.max(top, down.intersectObject(template, true)[0]?.point.y ?? -Infinity)
+  }
+  return Number.isFinite(top) ? top : 0.1
 }
 
 function anchor(name: string, position: readonly [number, number, number]): Object3D {

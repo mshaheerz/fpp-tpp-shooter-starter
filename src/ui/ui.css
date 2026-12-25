@@ -357,3 +357,64 @@ kbd + kbd { margin-left: 4px; }
 .room-team.is-blue ul { box-shadow: inset 5px 0 #5fb4ff; }
 .room-team.is-red ul { box-shadow: inset 5px 0 var(--red); }
 .room-waiting { margin: 0; font-size: 28px; }
+
+/* ── Bag ─────────────────────────────────────────────────────────────────── */
+
+#bag-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 70000;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+  padding: 7vh var(--edge) 24px;
+  overflow-y: auto;
+  background: rgba(22, 32, 47, 0.68);
+  color: var(--white);
+  font: italic 600 20px/1.35 var(--font);
+  font-stretch: 75%;
+  user-select: none;
+}
+#bag-screen.hidden, #bag-screen .hidden { display: none; }
+body:has(#bag-screen:not(.hidden)) #hud { opacity: 0.3; }
+#bag-screen button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+#bag-screen :focus { outline: none; }
+.bag-columns { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px; }
+.bag-column { box-sizing: border-box; flex: 1 1 320px; max-width: 460px; padding: 14px 16px 16px; background: rgba(22, 32, 47, 0.88); }
+.bag-column.is-guns { flex-basis: 420px; max-width: 560px; }
+.bag-column h3 { display: flex; justify-content: space-between; margin: 0 0 10px; font-size: 26px; line-height: 1.1; }
+.bag-space { color: var(--muted); font-size: 20px; }
+.bag-bar { height: 8px; margin-bottom: 12px; background: rgba(246, 248, 251, 0.16); }
+.bag-bar i { display: block; width: var(--filled); height: 100%; background: var(--yellow); }
+.bag-bar.is-full i { background: var(--red); }
+.bag-list { display: grid; gap: 6px; min-height: 60px; align-content: start; }
+.bag-empty { margin: 4px 0; color: var(--muted); }
+.bag-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; background: rgba(246, 248, 251, 0.08); }
+.bag-row[draggable="true"], .gun-hold[draggable="true"], .bag-button[draggable="true"] { cursor: grab; }
+.bag-name { flex: 1; }
+.bag-picture { width: 80px; height: 40px; object-fit: contain; pointer-events: none; }
+#bag-screen .bag-button { padding: 3px 12px; background: rgba(246, 248, 251, 0.16); }
+#bag-screen .bag-button:disabled { opacity: 0.38; cursor: default; }
+#bag-screen .bag-button[aria-pressed="true"] { background: var(--yellow); color: var(--navy); }
+#bag-screen .bag-button:focus { background: var(--white); color: var(--navy); }
+#bag-screen .bag-button[aria-pressed="true"]:focus { background: var(--yellow); box-shadow: 0 0 0 3px var(--white); }
+.bag-guns { display: grid; gap: 8px; }
+.gun-card { background: rgba(246, 248, 251, 0.08); }
+.gun-card.is-held { box-shadow: inset 5px 0 var(--yellow); }
+#bag-screen .gun-hold { display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px 14px; text-align: left; }
+#bag-screen .gun-hold:focus { background: rgba(246, 248, 251, 0.16); }
+.gun-hold .bag-picture { width: 128px; height: 58px; }
+.gun-name { flex: 1; font-size: 23px; }
+.gun-name kbd { margin-right: 10px; }
+.gun-rounds { color: var(--muted); }
+.gun-extras { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+.gun-extras .bag-button:not(.is-choice) { margin-left: auto; }
+.is-dragging .is-target { box-shadow: 0 0 0 3px var(--yellow); }
+.bag-hint { margin: 0; color: var(--muted); }
+
+@media (max-height: 880px) {
+  #bag-screen { gap: 10px; padding-block: 4vh 12px; }
+  #bag-screen .screen-title { font-size: 40px; }
+  .gun-hold .bag-picture { width: 104px; height: 44px; }
+}

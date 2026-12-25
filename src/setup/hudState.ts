@@ -11,7 +11,8 @@ import type { Garage } from '../vehicle/Garage'
 import { VEHICLE_HEALTH } from '../vehicle/Vehicle'
 import type { Mate, RosterEntry } from '../net/OnlineMatch'
 import { settings } from '../settings'
-import { WEAPONS } from '../weapon/WeaponData'
+import { SCOPES } from '../weapon/scopes'
+import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 
 export interface HudStateDeps {
   hud: HUD
@@ -52,6 +53,11 @@ function placeTags(mates: Mate[], { three }: CameraRig): HUDFrame['tags'] {
     if (_head.z > 1 || Math.abs(_head.x) > 1 || Math.abs(_head.y) > 1) return []
     return [{ name, isHuman, x: (_head.x + 1) / 2, y: (1 - _head.y) / 2 }]
   })
+}
+
+function scopeLabel({ scopes }: WeaponLogicSystem, id: WeaponId): string | undefined {
+  const scope = scopes.on(id)
+  return scope ? SCOPES[scope].label : undefined
 }
 
 const WEAPON_SLOTS = Object.values(WEAPONS)
@@ -104,24 +110,24 @@ function tdmBanner(match: TdmState): HUDFrame['banner'] {
 
 export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
   const { match, death, online } = session
-  const ammo = logic.ammo[logic.current]
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
   const { driving, reachable } = garage
   const prompt = driving ? undefined
-    : battleground?.prompt ? `Pick up ${battleground.prompt}`
+    : battleground?.prompt ? `${battleground.isBagFull ? 'Bag is full:' : 'Pick up'} ${battleground.prompt}`
     : reachable ? `Drive ${reachable.kind.name}` : undefined
   hud.draw(
     {
       mode: cam.mode,
-      weapons: WEAPON_SLOTS.filter(({ id }) => logic.owned.has(id)),
+      weapons: WEAPON_SLOTS.filter(({ id }) => logic.owned.has(id)).map(({ id, key, name }) => ({ id, key, name, scope: scopeLabel(logic, id) })),
       current: logic.current,
-      ammoMag: ammo.mag,
-      ammoReserve: ammo.reserve,
+      ammoMag: logic.loaded[logic.current],
+      ammoReserve: logic.spareRounds,
       magSize: logic.stats.magSize,
       reload: logic.reloadProgress,
       fps: settings.showFps ? fps : null,
       ads: cam.adsFactor,
+      scoped: cam.scoped,
       speed: Math.hypot(player.velocity.x, player.velocity.z),
       yaw: cam.yaw,
       position: online?.watched?.position ?? player.renderPosition,
@@ -134,6 +140,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       alive: battleground?.alive,
       zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, player) : undefined,
       prompt,
+      isBagFull: !driving && battleground?.isBagFull,
       vehicles: garage.places,
       mates: online?.mates.map(({ position }) => position),
       tags: online && placeTags(online.mates, cam),

@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import type { HitInfo, PhysicsSystem } from '../PhysicsSystem'
+import { SCOPES } from './scopes'
 import type { WeaponStats } from './WeaponData'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
 import type { ImpactParticle } from '../particle/ImpactParticle'
@@ -48,7 +49,7 @@ export class WeaponShooter {
 
     // Apply spread (reduced ×0.2 while ADS — much tighter cone).
     const adsFactor = camera.adsFactor
-    const spreadMul = 1 - adsFactor * 0.8
+    const spreadMul = (1 - adsFactor * 0.8) * (camera.scoped ? SCOPES[camera.scoped].spread : 1)
     if (stats.spread > 0) {
       const effective = stats.spread * spreadMul
       const ang = Math.random() * Math.PI * 2

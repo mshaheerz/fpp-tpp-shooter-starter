@@ -2,10 +2,12 @@ import { BoxGeometry, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStanda
 import { distXZ } from '../ai/enemyConstants'
 import type { NavGrid } from '../ai/NavGrid'
 import type { MapLayout } from '../maps/layoutTypes'
-import type { WeaponId } from '../weapon/WeaponData'
+import { createScopeModel } from '../weapon/scopeModel'
+import { ALL_SCOPES, SCOPES, type ScopeId } from '../weapon/scopes'
+import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel } from '../weapon/weaponModel'
 
-export type ItemKind = 'rifle' | 'vx9' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest'
+export type ItemKind = 'rifle' | 'vx9' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest' | ScopeId
 
 export const ITEM_NAMES: Record<ItemKind, string> = {
   rifle: 'AK-47',
@@ -16,20 +18,43 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   pistolAmmo: 'pistol ammo',
   medkit: 'med kit',
   vest: 'vest',
+  x2: SCOPES.x2.name,
+  x3: SCOPES.x3.name,
+  x4: SCOPES.x4.name,
+  x8: SCOPES.x8.name,
+}
+
+/** The guns among them. */
+export const GUN_KINDS: Partial<Record<ItemKind, WeaponId>> = { rifle: 'ak47', vx9: 'vx9', launcher: 'launcher' }
+
+/** Rounds in a new box or gun, and 1 for everything else. */
+export function fullCount(kind: ItemKind): number {
+  const gun = GUN_KINDS[kind]
+  if (gun) return WEAPONS[gun].magSize
+  return kind === 'rifleAmmo' ? 30 : kind === 'pistolAmmo' ? 15 : 1
+}
+
+/** For the hint to pick it up: ammunition with its number of rounds. */
+export function describeItem({ kind, count }: Pick<Item, 'kind' | 'count'>): string {
+  return kind === 'rifleAmmo' || kind === 'pistolAmmo' ? `${count} ${ITEM_NAMES[kind]}` : ITEM_NAMES[kind]
 }
 
 export interface Item {
   id: number
   kind: ItemKind
+  /** Rounds, for ammunition and in guns. */
+  count: number
   /** On the floor. */
   position: Vector3
   object: Object3D
 }
 
-/** How often each kind is found. */
+/** How often each kind is found, compared with the others. */
 const ODDS: Array<[ItemKind, number]> = [
   ['rifle', 0.09], ['vx9', 0.07], ['launcher', 0.015], ['rocket', 0.025], ['rifleAmmo', 0.29], ['pistolAmmo', 0.16], ['medkit', 0.2], ['vest', 0.15],
+  ['x2', 0.06], ['x3', 0.05], ['x4', 0.04], ['x8', 0.02],
 ]
+const ALL_ODDS = ODDS.reduce((sum, [, odds]) => sum + odds, 0)
 /** What people would keep things in or around, and how far (m) from its middle to look for a free spot. */
 const HIDEOUTS: Array<[RegExp, reach: number, items: number]> = [
   [/\/(building-)/, 10, 3],
@@ -40,8 +65,12 @@ const ITEMS_IN_THE_OPEN = 30
 const PICK_UP_REACH = 2
 const DRAW_RANGE = 70
 const FLOAT_HEIGHT = 0.4
-/** The guns that lie around, and how long they are there (m). */
-const GUNS: Partial<Record<ItemKind, [WeaponId, number]>> = { rifle: ['ak47', 0.85], vx9: ['vx9', 0.8], launcher: ['launcher', 1] }
+/** How long the guns that lie around are (m). */
+const GUN_LENGTHS: Partial<Record<ItemKind, number>> = { rifle: 0.85, vx9: 0.8, launcher: 1 }
+/** Scopes would be hard to spot in their real size. */
+const SCOPE_SCALE = 2.4
+
+export const isScope = (kind: ItemKind): kind is ScopeId => (ALL_SCOPES as readonly ItemKind[]).includes(kind)
 
 const steel = new MeshStandardMaterial({ color: 0x4d5a3c, roughness: 0.7 })
 const brass = new MeshStandardMaterial({ color: 0xe0a83a, roughness: 0.45, metalness: 0.3 })
@@ -55,7 +84,7 @@ const disc = new CircleGeometry(0.42, 24).rotateX(-Math.PI / 2)
 
 type Box = [material: MeshStandardMaterial, size: [number, number, number], at: [number, number, number]]
 
-const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'launcher'>, Box[]> = {
+const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'launcher' | ScopeId>, Box[]> = {
   rocket: [[steel, [0.5, 0.12, 0.12], [0, 0, 0]], [brass, [0.12, 0.13, 0.13], [0.2, 0, 0]], [slate, [0.08, 0.2, 0.2], [-0.24, 0, 0]]],
   rifleAmmo: [[steel, [0.42, 0.26, 0.24], [0, 0, 0]], [brass, [0.43, 0.06, 0.25], [0, 0.03, 0]], [steel, [0.16, 0.05, 0.05], [0, 0.17, 0]]],
   pistolAmmo: [[slate, [0.28, 0.17, 0.2], [0, 0, 0]], [brass, [0.29, 0.05, 0.21], [0, 0.02, 0]]],
@@ -66,11 +95,16 @@ const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'launcher'>, Box[]> = {
   ],
 }
 
-async function buildModel(kind: ItemKind): Promise<Object3D> {
-  const gun = GUNS[kind]
+export async function buildItemModel(kind: ItemKind): Promise<Object3D> {
+  const gun = GUN_KINDS[kind]
   if (gun) {
-    const model = await createWeaponModel(gun[0])
-    model.scale.setScalar(gun[1])
+    const model = await createWeaponModel(gun)
+    model.scale.setScalar(GUN_LENGTHS[kind]!)
+    return model
+  }
+  if (isScope(kind)) {
+    const model = createScopeModel(kind)
+    model.scale.setScalar(SCOPE_SCALE)
     return model
   }
   const model = new Group()
@@ -109,39 +143,34 @@ export class Loot {
   }
 
   /** Put something on a free spot within `reach` metres of a place. */
-  dropNear(nav: NavGrid, around: Vector3, reach: number, kind: ItemKind) {
+  dropNear(nav: NavGrid, around: Vector3, reach: number, kind: ItemKind, count = fullCount(kind)) {
     const angle = Math.random() * Math.PI * 2
     const off = reach * (0.35 + Math.random() * 0.65)
     const place = nav.nearestWalkable(new Vector3(around.x + Math.cos(angle) * off, around.y, around.z + Math.sin(angle) * off), 6)
-    if (place) this.drop(kind, place.setY(place.y - 1))
+    if (place) this.drop(kind, place.setY(place.y - 1), count)
   }
 
-  drop(kind: ItemKind, floor: Vector3, id = this.nextId++) {
+  drop(kind: ItemKind, floor: Vector3, count = fullCount(kind), id = this.nextId++) {
     const object = new Group()
     object.position.copy(floor)
     const light = new Mesh(disc, glow)
     light.position.y = 0.04
     object.add(light)
-    const item: Item = { id, kind, position: floor.clone(), object }
+    const item: Item = { id, kind, count, position: floor.clone(), object }
     this.items.push(item)
     this.object.add(object)
     this.onDrop?.(item)
-    void buildModel(kind).then((model) => {
+    void buildItemModel(kind).then((model) => {
       model.position.y = FLOAT_HEIGHT
       object.add(model)
     })
   }
 
-  /** The closest item within reach of someone whose middle is at `body`. */
-  reachable(body: Vector3): Item | null {
-    let nearest: Item | null = null
-    let best = PICK_UP_REACH
-    for (const item of this.items) {
-      if (Math.abs(item.position.y + 1 - body.y) > 1.5) continue
-      const distance = distXZ(item.position, body)
-      if (distance < best) [nearest, best] = [item, distance]
-    }
-    return nearest
+  /** Everything within reach of someone whose middle is at `body`, the closest first. */
+  around(body: Vector3): Item[] {
+    return this.items
+      .filter(({ position }) => Math.abs(position.y + 1 - body.y) <= 1.5 && distXZ(position, body) < PICK_UP_REACH)
+      .sort((a, b) => distXZ(a.position, body) - distXZ(b.position, body))
   }
 
   get all(): readonly Item[] {
@@ -180,7 +209,7 @@ export class Loot {
 }
 
 function pickKind(): ItemKind {
-  let left = Math.random()
+  let left = Math.random() * ALL_ODDS
   for (const [kind, odds] of ODDS) if ((left -= odds) <= 0) return kind
   return 'rifleAmmo'
 }

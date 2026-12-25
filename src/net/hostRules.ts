@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { ZONE_TEAM, type Combatant, type DamageSystem, type Team } from '../ai/DamageSystem'
 import { distXZ } from '../ai/enemyConstants'
 import type { NavGrid } from '../ai/NavGrid'
-import { pickBattlegroundSpawn } from '../modes/battlegroundBots'
+import { leaveStarterItems, pickBattlegroundSpawn } from '../modes/battlegroundBots'
 import type { Loot } from '../modes/Loot'
 import { SafeZone } from '../modes/SafeZone'
 import type { PhysicsSystem } from '../PhysicsSystem'
@@ -18,8 +18,6 @@ const BATTLEGROUND_TIMES = { countdown: 5, over: 7 }
 const TEAM_GAP = { min: 35, max: 90 }
 const TEAM_SPREAD = 6
 const SETTLE_HEIGHT = 0.5
-/** Loot kept close to where people start. */
-const RIFLE_REACH = 16
 
 export interface Person {
   id: number
@@ -204,9 +202,7 @@ export class HostBattleground implements HostRules {
     const at = this.pickStart()
     this.start.set(id, at)
     stage.spawnPerson(id, at, Math.random() * Math.PI * 2)
-    // There is always a rifle to be found close by.
-    loot.dropNear(stage.nav, at, RIFLE_REACH, 'rifle')
-    loot.dropNear(stage.nav, at, RIFLE_REACH * 0.75, 'rifleAmmo')
+    leaveStarterItems(loot, stage.nav, at)
   }
 
   private pickStart(): Vector3 {

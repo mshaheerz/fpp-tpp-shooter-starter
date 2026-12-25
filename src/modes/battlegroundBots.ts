@@ -84,9 +84,23 @@ export function pickBattlegroundSpawn(nav: NavGrid, physics: PhysicsSystem, reac
   return (nav.randomWalkable() ?? new Vector3(0, 1, 0)).add(_place.set(0, SETTLE_HEIGHT, 0))
 }
 
+/** The weaker, the more common. */
+function pickScope(): ItemKind {
+  const luck = Math.random()
+  return luck < 0.4 ? 'x2' : luck < 0.7 ? 'x3' : luck < 0.9 ? 'x4' : 'x8'
+}
+
+/** There is always a rifle with ammunition and a scope to be found close to where someone starts. */
+export function leaveStarterItems(loot: Loot, nav: NavGrid, start: Vector3) {
+  loot.dropNear(nav, start, 16, 'rifle')
+  loot.dropNear(nav, start, 12, 'rifleAmmo')
+  loot.dropNear(nav, start, 12, pickScope())
+}
+
 /** What someone who died leaves for others to find. */
 export function leaveBelongings(loot: Loot, nav: NavGrid, position: Vector3) {
   const drop = (kind: ItemKind) => loot.dropNear(nav, position, 1.5, kind)
   drop(Math.random() < 0.5 ? 'rifle' : 'rifleAmmo')
+  if (Math.random() < 0.3) drop(pickScope())
   if (Math.random() < 0.4) drop(Math.random() < 0.6 ? 'medkit' : 'vest')
 }

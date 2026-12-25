@@ -10,9 +10,9 @@ import type { MapLayout } from '../maps/layoutTypes'
 import { Backpack, MEDKIT_HEALTH } from '../modes/Backpack'
 import { createBotGuide, leaveBelongings } from '../modes/battlegroundBots'
 import type { BattlegroundState } from '../modes/BattlegroundMatch'
-import { ITEM_NAMES, Loot } from '../modes/Loot'
+import { describeItem, ITEM_NAMES, Loot, type Item, type ItemKind } from '../modes/Loot'
 import { SafeZone, type ZoneState } from '../modes/SafeZone'
-import type { Match, OnlineNotice } from '../modes/session'
+import type { BagAccess, Match, OnlineNotice } from '../modes/session'
 import type { TdmState } from '../modes/TdmMatch'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Player } from '../Player'
@@ -49,6 +49,8 @@ const WATCH_DISTANCE = { onFoot: 3.4, driving: 8 }
 const RESULT_TIME = 7
 /** No weapon or car does more than this at once. */
 const MAX_HIT = 400
+/** Nobody drops more rounds than this at once. */
+const MAX_ROUNDS = 100
 
 export interface OnlineDeps {
   connection: RoomClient
@@ -156,7 +158,7 @@ export class OnlineMatch implements Match {
     if (isBattleground) {
       this.zone = new SafeZone(nav, playArea)
       this.loot = new Loot()
-      this.backpack = new Backpack(player, logic, () => this.healed())
+      this.backpack = new Backpack(player, logic, () => this.healed(), (kind, count) => this.dropped(kind, count))
       scene.add(this.zone.object)
       scene.add(this.loot.object)
     }
@@ -292,7 +294,7 @@ export class OnlineMatch implements Match {
     const flags = (player.grounded ? POSE_FLAGS.grounded : 0) | (player.jumping ? POSE_FLAGS.jumping : 0) | (player.crouching ? POSE_FLAGS.crouching : 0)
     return {
       p: pack(player.position), v: pack(player.velocity), yaw: brief(cam.yaw), pitch: brief(cam.pitch),
-      f: flags, b: brief(player.capsuleBottomOffset), w: logic.current, arms: logic.armPose,
+      f: flags, b: brief(player.capsuleBottomOffset), w: logic.current, s: logic.scopes.on(logic.current) ?? undefined, arms: logic.armPose,
       ledge: mode === 'hanging' || mode === 'climbing'
         ? { mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined,
       car: garage.driving ? [garage.driving.id, packAll(garage.driving.pose)] : undefined,
@@ -319,16 +321,47 @@ export class OnlineMatch implements Match {
   }
 
   pickUp(): boolean {
-    const { player, onPickUp } = this.deps
-    const item = player.alive && this.score?.phase !== 'over' ? this.loot?.reachable(player.position) : null
+    const item = this.nearby[0]
     if (!item) return false
+    this.take(item.id)
+    return true
+  }
+
+  private get nearby(): Item[] {
+    const { player } = this.deps
+    return player.alive && this.score?.phase !== 'over' ? this.loot?.around(player.position) ?? [] : []
+  }
+
+  private take(id: number): boolean {
+    const item = this.nearby.find((other) => other.id === id)
+    if (!item || !this.backpack?.hasRoom(item)) return false
     if (this.isHost) {
       this.giveItem(item.id, this.you)
     } else {
-      onPickUp()
+      this.deps.onPickUp()
       this.send({ t: 'take', id: item.id })
     }
     return true
+  }
+
+  /** Something from the player's bag goes to the ground; the host puts it there. */
+  private dropped(kind: ItemKind, count: number) {
+    if (this.isHost) this.layDown(kind, count, this.deps.player.position)
+    else this.send({ t: 'drop', kind, n: count })
+  }
+
+  private layDown(kind: ItemKind, count: number, near: Vector3) {
+    this.loot?.dropNear(this.deps.nav, near, 1.2, kind, count)
+  }
+
+  get bag(): BagAccess | undefined {
+    const { backpack } = this
+    return backpack ? {
+      medkits: backpack.medkits, space: backpack.space, nearby: this.nearby,
+      hasRoom: (item) => backpack.hasRoom(item),
+      take: (id) => this.take(id),
+      drop: (kind) => backpack.drop(kind),
+    } : undefined
   }
 
   useMedkit() {
@@ -404,7 +437,7 @@ export class OnlineMatch implements Match {
     setConditions(this.conditions)
     player.respawn(playerSpawn)
     this.loot?.scatter(nav, layout)
-    if (this.loot) this.loot.onDrop = ({ id, kind, position }) => this.send({ t: 'item', id, kind, floor: pack(position) })
+    if (this.loot) this.loot.onDrop = ({ id, kind, position, count }) => this.send({ t: 'item', id, kind, floor: pack(position), n: count })
 
     const stage: Stage = {
       nav, physics, damage, playArea,
@@ -479,7 +512,7 @@ export class OnlineMatch implements Match {
     return {
       t: 'init', conditions: this.conditions.id, people, broken: this.broken, bots: this.botStates, score: this.score!, zone: this.zone?.state,
       cars: garage.state,
-      items: (this.loot?.all ?? []).map(({ id, kind, position }) => [id, kind, pack(position)]),
+      items: (this.loot?.all ?? []).map(({ id, kind, position, count }) => [id, kind, pack(position), count]),
       drivers: [...this.drivers],
     }
   }
@@ -547,6 +580,9 @@ export class OnlineMatch implements Match {
       }
       case 'take':
         return this.giveItem(message.id, from)
+      case 'drop':
+        if (!person.alive || !(message.kind in ITEM_NAMES) || !(message.n >= 0)) return
+        return this.layDown(message.kind, Math.min(MAX_ROUNDS, Math.floor(message.n)), person.position)
       case 'heal':
         if (!person.alive) return
         person.setHealth(Math.min(person.maxHp, person.hp + MEDKIT_HEALTH), person.armor)
@@ -642,7 +678,7 @@ export class OnlineMatch implements Match {
         return
       }
       case 'item':
-        return this.loot?.drop(message.kind, vector(message.floor), message.id)
+        return this.loot?.drop(message.kind, vector(message.floor), message.n, message.id)
       case 'taken':
         return this.takeItem(message.id, message.by)
       case 'driven':
@@ -670,7 +706,7 @@ export class OnlineMatch implements Match {
     this.conditions = pickConditions(init.conditions)
     setConditions(this.conditions)
     for (const id of init.broken) scene.breakProp(id)
-    for (const [id, kind, floor] of init.items) this.loot?.drop(kind, vector(floor), id)
+    for (const [id, kind, floor, count] of init.items) this.loot?.drop(kind, vector(floor), count, id)
     garage.copy(init.cars)
     for (const [id, by] of init.drivers) this.setDriver(id, by)
     this.copyBots(init.bots)
@@ -742,7 +778,7 @@ export class OnlineMatch implements Match {
     if (by !== this.you) return
     // At the host there was no asking first.
     if (this.isHost) this.deps.onPickUp()
-    this.backpack?.add(item.kind)
+    this.backpack?.add(item.kind, item.count)
   }
 
   /** Show what the host simulates. */
@@ -870,13 +906,12 @@ export class OnlineMatch implements Match {
 
   private battlegroundState(score: BattlegroundScore): BattlegroundState {
     const { zone } = this
-    const { player } = this.deps
-    const item = player.alive && score.phase !== 'over' ? this.loot!.reachable(player.position) : null
+    const item = this.nearby[0] ?? null
     return {
       mode: 'battleground', phase: score.phase === 'waiting' ? 'active' : score.phase,
       alive: score.alive, total: score.teams, place: this.place, timer: score.timer,
       zone: { shrinking: zone!.isShrinking, closed: zone!.isClosed, timer: Math.max(0, zone!.timer), current: zone!.current, next: zone!.next },
-      prompt: item && ITEM_NAMES[item.kind], medkits: this.backpack!.medkits, healing: this.backpack!.healing,
+      prompt: item && describeItem(item), isBagFull: item !== null && !this.backpack!.hasRoom(item), medkits: this.backpack!.medkits, healing: this.backpack!.healing,
       notice: this.battlegroundNotice(score),
     }
   }

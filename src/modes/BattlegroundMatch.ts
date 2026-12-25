@@ -10,10 +10,10 @@ import type { Scene } from '../Scene'
 import { spawnRegisteredEnemy } from '../setup/enemyLifecycle'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 import { Backpack, MEDKIT_HEALTH } from './Backpack'
-import { createBotGuide, leaveBelongings, pickBattlegroundSpawn } from './battlegroundBots'
-import { ITEM_NAMES, Loot } from './Loot'
+import { createBotGuide, leaveBelongings, leaveStarterItems, pickBattlegroundSpawn } from './battlegroundBots'
+import { describeItem, Loot } from './Loot'
 import { SafeZone, type Circle } from './SafeZone'
-import type { Match, OnlineNotice } from './session'
+import type { BagAccess, Match, OnlineNotice } from './session'
 
 export interface BattlegroundConfig {
   /** Opponents, who also fight each other. */
@@ -33,6 +33,8 @@ export interface BattlegroundState extends OnlineNotice {
   zone: { shrinking: boolean; closed: boolean; timer: number; current: Circle; next: Circle }
   /** What F would pick up. */
   prompt: string | null
+  /** The bag has no room for it. */
+  isBagFull: boolean
   medkits: number
   /** 0..1 through using a med kit, or null. */
   healing: number | null
@@ -88,15 +90,14 @@ export class BattlegroundMatch implements Match {
         isActive: () => this.phase === 'active',
       }),
     })
-    this.backpack = new Backpack(player, logic, () => { player.hp = Math.min(player.maxHp, player.hp + MEDKIT_HEALTH) })
+    this.backpack = new Backpack(player, logic, () => { player.hp = Math.min(player.maxHp, player.hp + MEDKIT_HEALTH) },
+      (kind, count) => this.loot.dropNear(nav, player.position, 1.2, kind, count))
     this.loot.scatter(nav, layout)
     scene.add(this.zone.object)
     scene.add(this.loot.object)
 
     const spawn = pickBattlegroundSpawn(nav, deps.physics, playArea * 0.8, [])
-    // There is always a rifle to be found close by.
-    this.loot.dropNear(nav, spawn, 16, 'rifle')
-    this.loot.dropNear(nav, spawn, 12, 'rifleAmmo')
+    leaveStarterItems(this.loot, nav, spawn)
     player.respawn(spawn)
     this.backpack.empty()
 
@@ -106,7 +107,7 @@ export class BattlegroundMatch implements Match {
 
   get state(): BattlegroundState {
     const { zone } = this
-    const item = this.phase !== 'over' ? this.loot.reachable(this.deps.player.position) : null
+    const item = this.nearby[0] ?? null
     return {
       mode: 'battleground',
       phase: this.phase,
@@ -115,7 +116,8 @@ export class BattlegroundMatch implements Match {
       place: this.place,
       timer: Math.max(0, this.timer),
       zone: { shrinking: zone.isShrinking, closed: zone.isClosed, timer: Math.max(0, zone.timer), current: zone.current, next: zone.next },
-      prompt: item && ITEM_NAMES[item.kind],
+      prompt: item && describeItem(item),
+      isBagFull: item !== null && !this.backpack.hasRoom(item),
       medkits: this.backpack.medkits,
       healing: this.backpack.healing,
     }
@@ -169,14 +171,34 @@ export class BattlegroundMatch implements Match {
 
   /** Take what lies here; false if there is nothing. */
   pickUp(): boolean {
-    const { player } = this.deps
-    if (!player.alive || this.phase === 'over') return false
-    const item = this.loot.reachable(player.position)
+    const item = this.nearby[0]
     if (!item) return false
+    this.take(item.id)
+    return true
+  }
+
+  private get nearby() {
+    const { player } = this.deps
+    return player.alive && this.phase !== 'over' ? this.loot.around(player.position) : []
+  }
+
+  private take(id: number): boolean {
+    const item = this.nearby.find((other) => other.id === id)
+    if (!item || !this.backpack.hasRoom(item)) return false
     this.loot.take(item)
     this.onPickUp?.()
-    this.backpack.add(item.kind)
+    this.backpack.add(item.kind, item.count)
     return true
+  }
+
+  get bag(): BagAccess {
+    const { backpack } = this
+    return {
+      medkits: backpack.medkits, space: backpack.space, nearby: this.nearby,
+      hasRoom: (item) => backpack.hasRoom(item),
+      take: (id) => this.take(id),
+      drop: (kind) => backpack.drop(kind),
+    }
   }
 
   useMedkit() {

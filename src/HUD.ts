@@ -1,12 +1,16 @@
 import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
+import { drawScopeView } from './ui/scopeView'
+import { ALL_SCOPES, type ScopeId } from './weapon/scopes'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
   id: WeaponId
   key: string
   name: string
+  /** Short name of the scope on it. */
+  scope?: string
 }
 
 export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'mates'> {
@@ -24,6 +28,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   fps: number | null
   /** 0..1 ADS factor; shrinks the crosshair when aiming. */
   ads: number
+  /** The scope the player looks through. */
+  scoped: ScopeId | null
   /** Player speed (m/s); widens the crosshair. */
   speed: number
   /** Direction the camera faces, and where the player is, for the damage arrows and the map. */
@@ -41,6 +47,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   driving?: { speed: number; health: number }
   /** What F does here. */
   prompt?: string
+  /** There is no room for what F would pick up. */
+  isBagFull?: boolean
   /** Med kits carried, in a battleground. */
   medkits?: number
   /** 0..1 while using a med kit. */
@@ -143,6 +151,22 @@ export class HUD {
     this.hitMarker = this.killMarker = this.damageFlash = 0
   }
 
+  /** Show each scope once, behind the loading screen: the browser takes most of a second over the first one. */
+  async prepareScopes() {
+    const { ctx, canvas } = this
+    for (const id of ALL_SCOPES) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      drawScopeView(ctx, canvas.width, canvas.height, id, 1)
+      // A page in the background gets no frames, so don't wait for one forever.
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 300)
+        requestAnimationFrame(() => { clearTimeout(timer); resolve() })
+      })
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+
   draw(frame: HUDFrame, dt = 0) {
     const { ctx, canvas } = this
     this.advance(dt)
@@ -154,6 +178,7 @@ export class HUD {
     this.width = canvas.width / scale
     this.height = canvas.height / scale
 
+    if (frame.scoped) drawScopeView(ctx, this.width, this.height, frame.scoped, clamp((frame.ads - 0.6) / 0.4, 0, 1))
     this.drawVignette(frame)
     if (frame.tags) this.drawTags(frame.tags)
     this.drawFeed()
@@ -167,7 +192,9 @@ export class HUD {
     } else if (frame.death) {
       this.drawDeath(frame.death)
     } else {
-      if (!frame.driving) this.drawCrosshair(frame)
+      // The scope has its own.
+      if (!frame.driving && !frame.scoped) this.drawCrosshair(frame)
+      if (!frame.driving) this.drawHitMarker()
       this.drawDamageArrows(frame)
       this.drawHealth(frame)
       this.drawHands(frame)
@@ -214,7 +241,12 @@ export class HUD {
       ctx.fillStyle = color
       ctx.fillRect(cx - width / 2, cy - width / 2, width, width)
     }
+  }
 
+  private drawHitMarker() {
+    const { ctx } = this
+    const cx = this.width / 2
+    const cy = this.height / 2
     if (this.hitMarker <= 0 && this.killMarker <= 0) return
     const killed = this.killMarker > 0
     const left = killed ? this.killMarker / KILL_TIME : this.hitMarker / HIT_TIME
@@ -345,9 +377,9 @@ export class HUD {
   }
 
   /** Picking up and healing. */
-  private drawHands({ prompt, medkits = 0, healing }: HUDFrame) {
+  private drawHands({ prompt, isBagFull, medkits = 0, healing }: HUDFrame) {
     const cx = this.width / 2
-    if (prompt) this.keyHint('F', prompt, cx, this.height * 0.64)
+    if (prompt) this.keyHint(isBagFull ? 'B' : 'F', prompt, cx, this.height * 0.64)
     if (healing !== undefined) {
       const y = this.height * 0.72
       this.text('Using med kit', cx, y, 21, WHITE, 'center')
@@ -391,10 +423,11 @@ export class HUD {
       if (note) this.text(note, right - 224, bottom - 31, 20, YELLOW)
     }
 
-    weapons.forEach(({ id, key, name }, i) => {
+    weapons.forEach(({ id, key, name, scope }, i) => {
       const y = bottom - 80 - (weapons.length - i) * 34
       const held = id === current
       this.panel(right - 142, y, 142, 30, held ? YELLOW : PANEL)
+      if (scope) this.text(scope, right - 126, y + 16, 17, held ? NAVY : YELLOW)
       this.text(name, right - 40, y + 16, 19, held ? NAVY : WHITE, 'right')
       this.text(key, right - 14, y + 16, 17, held ? NAVY : MUTED, 'right')
     })

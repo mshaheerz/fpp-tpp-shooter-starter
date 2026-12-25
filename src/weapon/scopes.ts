@@ -1,0 +1,101 @@
+import type { WeaponId } from './WeaponData'
+
+export type ScopeId = 'x2' | 'x3' | 'x4' | 'x8'
+
+export interface ScopeStats {
+  id: ScopeId
+  name: string
+  /** Short label for next to a gun's name. */
+  label: string
+  /** How much larger things look than without aiming. */
+  zoom: number
+  /** What is left of the spread while aiming, compared with the iron sights. */
+  spread: number
+  /** Real size (m): the tube's length, and the radius of the glass in front. */
+  length: number
+  radius: number
+}
+
+export const SCOPES: Record<ScopeId, ScopeStats> = {
+  x2: { id: 'x2', name: '2x scope', label: '2x', zoom: 2, spread: 0.8, length: 0.08, radius: 0.019 },
+  x3: { id: 'x3', name: '3x scope', label: '3x', zoom: 3, spread: 0.65, length: 0.11, radius: 0.02 },
+  x4: { id: 'x4', name: '4x scope', label: '4x', zoom: 4, spread: 0.5, length: 0.14, radius: 0.021 },
+  x8: { id: 'x8', name: 'Sniper scope 8x', label: '8x', zoom: 8, spread: 0.2, length: 0.24, radius: 0.025 },
+}
+
+export const ALL_SCOPES = Object.keys(SCOPES) as ScopeId[]
+
+/** What each gun has room for. */
+const FITS: Record<WeaponId, readonly ScopeId[]> = {
+  ak47: ALL_SCOPES,
+  vx9: ALL_SCOPES,
+  pistol: ['x2'],
+  knife: [],
+  launcher: [],
+}
+
+export const scopeFits = (scope: ScopeId, weapon: WeaponId) => FITS[weapon].includes(scope)
+export const takesScopes = (weapon: WeaponId) => FITS[weapon].length > 0
+
+/** Enough for both rifles to have the same one. */
+const FULL_SET = 2
+
+/** The scopes the player carries: on the guns, and loose in the bag. */
+export class ScopeKit {
+  private readonly loose: Record<ScopeId, number> = { x2: 0, x3: 0, x4: 0, x8: 0 }
+  private readonly fitted = new Map<WeaponId, ScopeId>()
+
+  /** A gun got another scope, or lost it. */
+  onChange?: (weapon: WeaponId) => void
+
+  on(weapon: WeaponId): ScopeId | null {
+    return this.fitted.get(weapon) ?? null
+  }
+
+  count(scope: ScopeId): number {
+    return this.loose[scope]
+  }
+
+  add(scope: ScopeId) {
+    this.loose[scope]++
+  }
+
+  /** Take a loose one out of the bag; false if there is none. */
+  remove(scope: ScopeId): boolean {
+    if (this.loose[scope] <= 0) return false
+    this.loose[scope]--
+    return true
+  }
+
+  /** Put a loose scope on a gun. The one it had goes back into the bag. */
+  fit(scope: ScopeId, weapon: WeaponId): boolean {
+    if (!scopeFits(scope, weapon) || this.on(weapon) === scope || !this.remove(scope)) return false
+    const old = this.on(weapon)
+    if (old) this.add(old)
+    this.fitted.set(weapon, scope)
+    this.onChange?.(weapon)
+    return true
+  }
+
+  /** Put a gun's scope into the bag. */
+  unfit(weapon: WeaponId) {
+    const scope = this.on(weapon)
+    if (!scope) return
+    this.fitted.delete(weapon)
+    this.add(scope)
+    this.onChange?.(weapon)
+  }
+
+  /** Every kind for every gun; what is on the guns stays there. */
+  fill() {
+    const used = [...this.fitted.values()]
+    for (const scope of ALL_SCOPES) this.loose[scope] = Math.max(0, FULL_SET - used.filter((other) => other === scope).length)
+  }
+
+  clear() {
+    const weapons = [...this.fitted.keys()]
+    this.fitted.clear()
+    for (const scope of ALL_SCOPES) this.loose[scope] = 0
+    for (const weapon of weapons) this.onChange?.(weapon)
+  }
+}

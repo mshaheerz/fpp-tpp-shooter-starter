@@ -196,6 +196,7 @@ export class RemotePlayer implements Combatant {
       return
     }
     if (pose.w !== this.weapon) this.hold(pose.w)
+    weapons.setScope(pose.w, pose.s ?? null)
     character.animator.setArmPose(pose.ledge ? null : pose.arms)
     weapons.setVisible(!pose.ledge)
     character.update(

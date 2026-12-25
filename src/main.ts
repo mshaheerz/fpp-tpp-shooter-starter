@@ -32,6 +32,7 @@ import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
 import { playAreaOf } from './maps/mapScenes'
+import { BagScreen } from './menu/BagScreen'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
 import { createExplosions } from './setup/explosions'
@@ -41,6 +42,7 @@ import { createMatchController } from './setup/matchController'
 import { createRoamSession } from './setup/roamSession'
 import { createMapLoader, getRequestedSession, pickInitialMap } from './setup/mapFlow'
 import { drawHudFrame } from './setup/hudState'
+import { drawItemPictures } from './setup/itemPictures'
 import { drawMapPicture } from './setup/mapPicture'
 import { preloadDuringMenu } from './setup/preload'
 import { prepareShaders, uploadTextures } from './setup/prepareShaders'
@@ -283,6 +285,7 @@ async function main() {
 
   const logic = new WeaponLogicSystem(input, cam, shooter, melee, character, player.body, equip)
   logic.onSound = (name) => audio.play(name)
+  logic.scopes.onChange = (id) => weapons.setScope(id, logic.scopes.on(id))
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
   async function updateMinimap() {
@@ -293,6 +296,38 @@ async function main() {
   }
   loadingUi.show('Preparing the map')
   await updateMinimap()
+  await hud.prepareScopes()
+  const bagScreen = new BagScreen({
+    audio, logic, pictures: await drawItemPictures(renderer.gl),
+    getAccess: () => getMatch()?.bag,
+    useMedkit: () => getMatch()?.useMedkit?.(),
+    onClose: () => closeBag(),
+  })
+
+  function openBag() {
+    // Before the mouse is let go, so that this doesn't pause the game.
+    bagScreen.open()
+    input.keepsKeys = true
+    document.exitPointerLock()
+  }
+
+  function closeBag(goOn = true) {
+    if (!bagScreen.isOpen()) return
+    bagScreen.close()
+    input.keepsKeys = false
+    if (goOn) void input.capture()
+  }
+
+  function updateBag() {
+    const canUse = player.alive && !garage.driving
+    if (input.wasPressed('KeyB')) {
+      if (bagScreen.isOpen()) closeBag()
+      else if (canUse && input.engaged) openBag()
+    } else if (!canUse) {
+      closeBag()
+    }
+    bagScreen.update()
+  }
 
   function showPlayer(visible: boolean) {
     character.object.visible = visible
@@ -375,6 +410,8 @@ async function main() {
   }
   player.onDeath = () => {
     garage.leave()
+    // It may have been hidden by a scope.
+    character.object.visible = true
     death = { cause: deathCause, time: 0 }
     audio.play('playerDeath')
     audio.play('collapse')
@@ -473,6 +510,7 @@ async function main() {
   }
 
   function endSession() {
+    closeBag(false)
     weather.silence()
     garage.clear()
     endMatch()
@@ -496,9 +534,12 @@ async function main() {
     },
   })
   input.onLockChange = (locked) => {
-    if (locked) pauseMenu.close()
+    if (locked) {
+      closeBag(false)
+      pauseMenu.close()
+    }
     // The debug panels need the mouse while the game keeps running.
-    else if (!mapMenu.isOpen() && !isDebug()) pauseMenu.open(getOnline() !== null)
+    else if (!bagScreen.isOpen() && !mapMenu.isOpen() && !isDebug()) pauseMenu.open(getOnline() !== null)
   }
 
   function openMenu(screen?: 'online' | 'room') {
@@ -556,6 +597,7 @@ async function main() {
   let fpsTimer = 0
   let fps = 0
   function handleFrameInput() {
+    updateBag()
     if (!garage.driving) {
       if (input.wasPressed('KeyV')) cam.toggleMode()
       for (const { id, key } of Object.values(WEAPONS)) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
@@ -625,6 +667,10 @@ async function main() {
       ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
     // Both hands are needed on the wall.
     weapons.setVisible(!ledgeInfo)
+    if (ledgeInfo) cam.ads = false
+    // Looking through a scope, the eye would be inside the head.
+    character.object.visible = !cam.scoped
+    character.weight.enabled = cam.mode === 'TPP' && !cam.scoped
     character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching)
     if (!ledgeInfo) character.applySpineAim(cam.pitch)
   }
@@ -632,7 +678,7 @@ async function main() {
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
-    const eyeAnchor = cam.mode === 'FPP' && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
+    const eyeAnchor = (cam.mode === 'FPP' || cam.ads) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const watched = getOnline()?.watched
     cam.watchedYaw = watched?.yaw ?? null
     if (watched) cam.watchDistance = watched.distance
@@ -685,7 +731,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, garage, weather, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, getNav: () => nav } })
   }
 }
 

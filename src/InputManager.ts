@@ -19,6 +19,8 @@ export class InputManager {
   engaged = false
   /** While true the keys do nothing, e.g. in a menu over a match that goes on. */
   muted = false
+  /** While true, letting go of the mouse doesn't stop the player from walking on. */
+  keepsKeys = false
 
   /** Fired when the mouse is captured by the game or released. */
   onLockChange?: (locked: boolean) => void
@@ -28,6 +30,7 @@ export class InputManager {
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas
       if (this.locked) this.engaged = true
+      else if (this.keepsKeys) this.lmb = this.rmb = false
       else this.releaseAll()
       this.onLockChange?.(this.locked)
     })

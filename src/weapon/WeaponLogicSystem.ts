@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { WEAPONS, type WeaponId, type WeaponStats } from './WeaponData'
+import { WEAPONS, type AmmoKind, type WeaponId, type WeaponStats } from './WeaponData'
+import { ScopeKit } from './scopes'
 import type { MeleeAttack } from './MeleeAttack'
 import type { WeaponShooter } from './WeaponShooter'
 import type { SoundName } from '../audio/soundBank'
@@ -30,14 +31,17 @@ const ALL_WEAPONS = Object.keys(WEAPONS) as WeaponId[]
 
 type State = 'Idle' | 'Firing' | 'Reloading' | 'Switching'
 
-interface Ammo {
-  mag: number
-  reserve: number
-}
+/** Rounds in the magazine of each gun. */
+type Loaded = Record<WeaponId, number>
+/** Rounds in the bag. */
+type Reserve = Record<AmmoKind, number>
 
-function fullAmmo(): Record<WeaponId, Ammo> {
-  const full = (id: WeaponId): Ammo => ({ mag: WEAPONS[id].magSize, reserve: WEAPONS[id].reserve })
-  return { ak47: full('ak47'), pistol: full('pistol'), knife: full('knife'), vx9: full('vx9'), launcher: full('launcher') }
+const fullMags = () => Object.fromEntries(ALL_WEAPONS.map((id) => [id, WEAPONS[id].magSize])) as Loaded
+
+function fullReserve(): Reserve {
+  const reserve: Reserve = { rifle: 0, pistol: 0, rocket: 0 }
+  for (const { ammo, reserve: rounds } of Object.values(WEAPONS)) if (ammo) reserve[ammo] += rounds
+  return reserve
 }
 
 /**
@@ -49,7 +53,9 @@ function fullAmmo(): Record<WeaponId, Ammo> {
 export class WeaponLogicSystem {
   state: State = 'Idle'
   current: WeaponId = 'ak47'
-  ammo: Record<WeaponId, Ammo>
+  loaded: Loaded = fullMags()
+  reserve: Reserve = fullReserve()
+  readonly scopes = new ScopeKit()
   /** What the player carries. */
   owned = new Set<WeaponId>(ALL_WEAPONS)
   private timeSinceShot = 1e9
@@ -74,12 +80,14 @@ export class WeaponLogicSystem {
     private playerBody: RAPIER.RigidBody,
     private onEquip: (id: WeaponId) => Promise<void>,
   ) {
-    this.ammo = fullAmmo()
+    this.scopes.fill()
   }
 
   /** Full ammo and ready to fire, for a new life or round. */
   resupply() {
-    this.ammo = fullAmmo()
+    this.loaded = fullMags()
+    this.reserve = fullReserve()
+    this.scopes.fill()
     this.owned = new Set(ALL_WEAPONS)
     this.state = 'Idle'
     this.timer = 0
@@ -87,31 +95,48 @@ export class WeaponLogicSystem {
     this.character.animator.releaseArms()
   }
 
-  /** Take away everything but the knife and these guns, and draw the best one. */
-  setLoadout(guns: Partial<Record<WeaponId, Ammo>>) {
+  /** Take away everything but the knife and these guns with the rounds in them, and draw the best one. */
+  setLoadout(guns: Partial<Loaded>, reserve: Partial<Reserve> = {}) {
     this.owned = new Set<WeaponId>(['knife'])
     for (const id of ALL_WEAPONS) {
-      if (guns[id]) this.owned.add(id)
-      this.ammo[id] = { ...(guns[id] ?? { mag: 0, reserve: 0 }) }
+      if (guns[id] !== undefined) this.owned.add(id)
+      this.loaded[id] = guns[id] ?? 0
     }
-    const best = ALL_WEAPONS.find((id) => this.owned.has(id))!
-    this.requestSwitch(best)
+    this.reserve = { rifle: 0, pistol: 0, rocket: 0, ...reserve }
+    this.scopes.clear()
+    this.drawBest()
   }
 
-  /** Pick up a gun with a full magazine, or its ammunition if there already is one. */
-  give(id: WeaponId) {
-    const { magSize } = WEAPONS[id]
+  private drawBest() {
+    this.requestSwitch(ALL_WEAPONS.find((id) => this.owned.has(id))!)
+  }
+
+  /** Pick up a gun with `rounds` in it, or only those if there already is one. */
+  give(id: WeaponId, rounds = WEAPONS[id].magSize) {
+    const { ammo } = WEAPONS[id]
     if (this.owned.has(id)) {
-      this.addAmmo(id, magSize)
+      if (ammo) this.reserve[ammo] += rounds
       return
     }
     this.owned.add(id)
-    this.ammo[id].mag = magSize
+    this.loaded[id] = rounds
     this.requestSwitch(id)
   }
 
-  addAmmo(id: WeaponId, rounds: number) {
-    this.ammo[id].reserve += rounds
+  /** Let go of a gun. Its scope stays in the bag. Returns the rounds in it, or null if there is no such gun. */
+  giveUp(id: WeaponId): number | null {
+    if (id === 'knife' || !this.owned.has(id)) return null
+    this.scopes.unfit(id)
+    this.owned.delete(id)
+    if (this.current === id) this.drawBest()
+    const rounds = this.loaded[id]
+    this.loaded[id] = 0
+    return rounds
+  }
+
+  /** Rounds in the bag for the weapon in the hands. */
+  get spareRounds(): number {
+    return this.stats.ammo ? this.reserve[this.stats.ammo] : 0
   }
 
   /** True for a moment after a shot or a stab. */
@@ -144,8 +169,7 @@ export class WeaponLogicSystem {
   requestReload() {
     if (this.state !== 'Idle') return
     const s = this.stats
-    const a = this.ammo[this.current]
-    if (a.mag >= s.magSize || a.reserve <= 0 || s.magSize === 0) return
+    if (this.loaded[this.current] >= s.magSize || this.spareRounds <= 0) return
     this.state = 'Reloading'
     this.timer = s.reloadTime
     // Match the clip to the weapon's reload time so it ends when the reload does.
@@ -166,12 +190,10 @@ export class WeaponLogicSystem {
       const now = this.reloadProgress ?? 1
       for (const [at, sound] of RELOAD_SOUNDS[this.current]) if (before < at && now >= at) this.onSound?.(sound)
       if (this.timer <= 0) {
-        const a = this.ammo[this.current]
-        const s = this.stats
-        const need = s.magSize - a.mag
-        const take = Math.min(need, a.reserve)
-        a.mag += take
-        a.reserve -= take
+        const { ammo, magSize } = this.stats
+        const take = Math.min(magSize - this.loaded[this.current], this.spareRounds)
+        this.loaded[this.current] += take
+        if (ammo) this.reserve[ammo] -= take
         this.state = 'Idle'
       }
     }
@@ -182,6 +204,7 @@ export class WeaponLogicSystem {
     // ADS state mirrors RMB — disabled for melee (the knife has nothing to aim).
     const wantAds = !isMelee && this.input.rmb && this.state !== 'Reloading' && this.state !== 'Switching'
     this.camera.ads = wantAds
+    this.camera.scope = this.scopes.on(this.current)
 
     if (this.strikeTimer !== null) {
       this.strikeTimer -= dt
@@ -201,7 +224,7 @@ export class WeaponLogicSystem {
           this.onSound?.('swing')
           this.strikeTimer = STRIKE_TIME
           this.timeSinceShot = 0
-        } else if (s.magSize > 0 && this.ammo[this.current].mag <= 0) {
+        } else if (s.magSize > 0 && this.loaded[this.current] <= 0) {
           // Out of mag — auto-reload.
           this.requestReload()
           if (this.dryFireTimer <= 0) {
@@ -248,7 +271,7 @@ export class WeaponLogicSystem {
 
   private fireOnce() {
     const s = this.stats
-    if (s.magSize > 0) this.ammo[this.current].mag--
+    if (s.magSize > 0) this.loaded[this.current]--
 
     // Recoil + shake reduced while aiming (cleaner tracking).
     const adsFactor = this.camera.adsFactor

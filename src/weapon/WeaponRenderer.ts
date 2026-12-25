@@ -1,5 +1,7 @@
 import { Object3D, Vector3 } from 'three'
 import { WEAPONS, type WeaponId } from './WeaponData'
+import { createScopeModel } from './scopeModel'
+import type { ScopeId } from './scopes'
 import { createWeaponModel, mountWeapon } from './weaponModel'
 
 /**
@@ -9,6 +11,7 @@ import { createWeaponModel, mountWeapon } from './weaponModel'
  */
 export class WeaponRenderer {
   private models = new Map<WeaponId, Object3D>()
+  private scopes = new Map<WeaponId, ScopeId>()
   private current: WeaponId | null = null
   private hand: Object3D | null = null
   /** Increases on every equip, so a slow load can't override a newer switch. */
@@ -35,6 +38,26 @@ export class WeaponRenderer {
   setVisible(visible: boolean) {
     const model = this.getCurrentObject()
     if (model) model.visible = visible
+  }
+
+  /** Put a scope on a weapon, or take it off. */
+  setScope(id: WeaponId, scope: ScopeId | null) {
+    if ((this.scopes.get(id) ?? null) === scope) return
+    if (scope) this.scopes.set(id, scope)
+    else this.scopes.delete(id)
+    const model = this.models.get(id)
+    if (model) this.showScope(id, model)
+  }
+
+  private showScope(id: WeaponId, model: Object3D) {
+    const rail = model.getObjectByName('rail')
+    if (!rail) return
+    rail.clear()
+    const scope = this.scopes.get(id)
+    if (!scope) return
+    // The weapon's model is one unit long, the scope's is in metres.
+    rail.scale.setScalar(1 / WEAPONS[id].mount.length)
+    rail.add(createScopeModel(scope))
   }
 
   getMuzzleWorld(out: Vector3): Vector3 {
@@ -65,6 +88,7 @@ export class WeaponRenderer {
     const existing = this.models.get(id)
     if (existing) return existing
     this.models.set(id, model)
+    this.showScope(id, model)
     return model
   }
 

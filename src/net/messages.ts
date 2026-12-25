@@ -8,6 +8,7 @@ import type { CarState } from '../vehicle/Garage'
 import type { VehiclePose } from '../vehicle/Vehicle'
 import type { ConditionsId } from '../weather/conditions'
 import type { WeaponId } from '../weapon/WeaponData'
+import type { ScopeId } from '../weapon/scopes'
 import type { LedgePose } from '../character/ThirdPersonCharacter'
 import type { Side } from './room'
 
@@ -32,6 +33,8 @@ export interface PersonPose {
   /** From the middle down to the feet; less when crouching. */
   b: number
   w: WeaponId
+  /** The scope on it. */
+  s?: ScopeId
   /** The clip the arms hold. */
   arms: string | null
   ledge?: LedgePose
@@ -94,7 +97,7 @@ export interface Init {
   conditions: ConditionsId
   cars: CarState[]
   drivers: Array<[carId: number, personId: number]>
-  items: Array<[id: number, kind: ItemKind, floor: Vec]>
+  items: Array<[id: number, kind: ItemKind, floor: Vec, count: number]>
   broken: string[]
   bots: BotState[]
   people: PersonState[]
@@ -112,6 +115,7 @@ export type GameMessage =
   | { t: 'hit'; who: string; n: number; head?: boolean; car?: boolean }
   | { t: 'prop'; id: string; n: number; p: Vec; d: Vec }
   | { t: 'take'; id: number }
+  | { t: 'drop'; kind: ItemKind; n: number }
   | { t: 'heal' }
   | { t: 'drive'; id: number }
   | { t: 'left'; id: number; pose: VehiclePose }
@@ -126,7 +130,7 @@ export type GameMessage =
   | { t: 'botshot'; id: string; d: Vec; hit: boolean; at: string }
   | { t: 'botreload'; id: string; stage: 'start' | 'end' }
   | { t: 'broken'; id: string }
-  | { t: 'item'; id: number; kind: ItemKind; floor: Vec }
+  | { t: 'item'; id: number; kind: ItemKind; floor: Vec; n: number }
   | { t: 'taken'; id: number; by: number }
   | { t: 'driven'; id: number; by: number }
   | { t: 'parked'; id: number; pose: VehiclePose }
