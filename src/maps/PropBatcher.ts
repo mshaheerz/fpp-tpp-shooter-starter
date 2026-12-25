@@ -36,6 +36,8 @@ const _normalMatrix = new Matrix3()
  */
 export class PropBatcher {
   private batches = new Map<string, Batch>()
+  /** One material for all squares: every change of material costs time. */
+  private materials = new Map<string, Material>()
 
   /**
    * Collect a copy of `object`, for the square that `at` is in. Models in the same
@@ -89,10 +91,13 @@ export class PropBatcher {
   }
 
   private addPart(mesh: Mesh, material: Material, start: number, count: number, square: string, kit: string | null) {
-    const key = `${square}|${lookOf(material, kit)}`
+    const look = lookOf(material, kit)
+    const key = `${square}|${look}`
     let batch = this.batches.get(key)
     if (!batch) {
-      batch = { square, material: withVertexColors(material), positions: [], normals: [], uvs: [], colors: [], indices: [] }
+      let shared = this.materials.get(look)
+      if (!shared) this.materials.set(look, (shared = withVertexColors(material)))
+      batch = { square, material: shared, positions: [], normals: [], uvs: [], colors: [], indices: [] }
       this.batches.set(key, batch)
     }
 
