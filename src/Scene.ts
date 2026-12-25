@@ -21,9 +21,12 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
+import { pickDrums } from './maps/arenaDrums'
 import { loadMap } from './maps'
 import { modelsOfMap } from './maps/modelsOfMap'
-import { realisticGround, realisticProp } from './maps/realistic'
+import { layGround, realisticPart, realisticProp } from './maps/realistic'
+import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
+import { Debris } from './particle/Debris'
 import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
 import { Sky } from './Sky'
 import { loadPhotoSky } from './weather/photoSky'
@@ -31,7 +34,7 @@ import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
 import { ColliderBatcher } from './maps/ColliderBatcher'
 import { canBatch, PropBatcher } from './maps/PropBatcher'
 import { disposeObject } from './maps/disposeObject'
-import { bodyOfAsset, isHill } from './maps/propTraits'
+import { bodyOfAsset, isBox, isDrum, isHill } from './maps/propTraits'
 import { Surroundings } from './audio/Surroundings'
 import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
 
@@ -78,6 +81,7 @@ export class Scene {
   private propLoader = new GLTFLoader()
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
+  private debris = new Debris()
   private reactiveTargets = new Set<ReactiveTarget>()
   /** False while another computer decides which props break; they are then only pushed around here. */
   breaksProps = true
@@ -230,11 +234,14 @@ export class Scene {
   startMap(
     physics: PhysicsSystem,
     name: string,
-    opts?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: boolean },
+    opts?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: Ground | boolean },
   ): MapBuilder {
     // Tear down any previous map first so loadMapById() can be called again.
     this.clearMap(physics)
     this.physics = physics
+
+    this.three.add(this.debris.object)
+    if (opts?.realistic) surface('wood').then((wood) => this.debris.setMaterial(wood), () => {})
 
     const root = new Group()
     root.name = name
@@ -242,6 +249,11 @@ export class Scene {
     this.activeMapRoot = root
 
     let loadedAny = false
+    const ground = typeof opts?.realistic === 'object' ? opts.realistic : null
+    /** Draw a part of the ground as what it is made of. Until that has loaded, it has its plain colour. */
+    const drawGround = (mesh: Mesh) => {
+      if (ground) layGround(mesh, ground).catch((error) => console.warn('[map] plain ground', error))
+    }
 
     // Monolithic GLB maps ship their own ground — skip the default plane so the
     // collider doesn't intersect their floor and cause z-fighting / footstep
@@ -259,10 +271,7 @@ export class Scene {
       base.receiveShadow = true
       root.add(base)
       base.updateMatrixWorld(true)
-      if (opts?.realistic) {
-        // Until it has loaded, the ground has its plain colour.
-        realisticGround(groundSize).then((material) => { base.material = material }, (error) => console.warn('[map] plain ground', error))
-      }
+      drawGround(base)
       this.groundSurface = surfaceOfColor(groundColor)
       this.surroundings = new Surroundings(this.groundSurface === 'grass' ? { woods: 0.3 } : {})
       this.registerObjectColliders(base, physics, this.groundSurface)
@@ -280,6 +289,7 @@ export class Scene {
       try {
         let o = await this.loadProp(url)
         const real = opts?.realistic && !desiredHeight
+          && !isHill(url)
           ? await realisticProp(url, o, scale, { x: pos[0], z: pos[2] }, (model) => this.loadProp(model)) : null
         if (real?.hasOwnShape) o = real.object
         o.position.set(pos[0], pos[1], pos[2])
@@ -299,7 +309,11 @@ export class Scene {
         }
         this.surroundings.addProp(url, pos[0], pos[2])
         const surface = isHill(url) ? this.groundSurface : surfaceOfAsset(url)
-        if (isHill(url)) {
+        if (isHill(url) && ground) {
+          const meshes: Mesh[] = []
+          o.traverse((node) => { if ((node as Mesh).isMesh) meshes.push(node as Mesh) })
+          await Promise.all(meshes.map((mesh) => layGround(mesh, ground)))
+        } else if (isHill(url)) {
           o.traverse((node) => {
             if ((node as Mesh).isMesh) (node as Mesh).material = new MeshStandardMaterial({ color: groundColor, roughness: 0.98 })
           })
@@ -311,10 +325,11 @@ export class Scene {
           drawn.scale.copy(o.scale)
           drawn.updateMatrixWorld(true)
         }
-        if (reactive) {
+        const breakable = reactive ?? (opts?.realistic ? (isDrum(url) ? DRUM : isBox(url) ? BOX : undefined) : undefined)
+        if (breakable) {
           o = drawn
           root.add(o)
-          this.addReactiveTarget(o, reactive.kind, reactive.hp, physics, surface)
+          this.addReactiveTarget(o, breakable.kind, breakable.hp, physics, surface)
         } else {
           const body = bodyOfAsset(url)
           if (body === 'solid') {
@@ -353,12 +368,27 @@ export class Scene {
         sceneRoot.updateMatrixWorld(true)
         const meshes: Mesh[] = []
         sceneRoot.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh) })
+        const swapped = new Set<Mesh>()
+        for (const { parts, bounds } of opts?.realistic ? pickDrums(meshes) : []) {
+          const drum = new Group().add(await this.loadProp(DRUM_MODEL))
+          const own = new Box3().setFromObject(drum, true).getSize(new Vector3())
+          const size = bounds.getSize(new Vector3())
+          drum.scale.set(size.x / own.x, size.y / own.y, size.z / own.z)
+          drum.position.copy(bounds.getCenter(new Vector3())).setY(bounds.min.y)
+          root.add(drum)
+          this.addReactiveTarget(drum, DRUM.kind, DRUM.hp, physics, 'metal')
+          for (const part of parts) {
+            swapped.add(part)
+            part.removeFromParent()
+          }
+        }
         for (const mesh of meshes) {
+          if (swapped.has(mesh)) continue
           // Where it is, because the origins of such meshes can be anywhere.
           const middle = new Box3().setFromObject(mesh).getCenter(new Vector3())
           colliders.addMesh(mesh, this.groundSurface, middle)
           if (canBatch(mesh) && mesh.children.length === 0) {
-            batcher.add(mesh, null, middle)
+            batcher.add(opts?.realistic ? await realisticPart(mesh) : mesh, null, middle)
             mesh.removeFromParent()
           } else {
             mesh.castShadow = true
@@ -406,6 +436,7 @@ export class Scene {
     this.surfaces.clear()
     this.reactiveTargets.clear()
     this.reactiveByCollider.clear()
+    this.debris.clear()
     if (this.activeMapRoot) {
       this.three.remove(this.activeMapRoot)
       disposeObject(this.activeMapRoot)
@@ -551,6 +582,7 @@ export class Scene {
   private breakTarget(target: ReactiveTarget): BulletReaction {
     const center = centerOf(target)
     target.destroyed = true
+    if (target.kind !== 'barrel') this.breakIntoBoards(target, center)
     target.object.visible = false
     this.reactiveTargets.delete(target)
 
@@ -577,6 +609,16 @@ export class Scene {
     return { kind: target.kind, destroyed: true, center }
   }
 
+  private breakIntoBoards({ object }: ReactiveTarget, center: Vector3) {
+    const turn = object.quaternion.clone()
+    object.quaternion.identity()
+    const size = new Box3().setFromObject(object, true).getSize(new Vector3())
+    object.quaternion.copy(turn)
+    object.updateMatrixWorld(true)
+    const floor = this.physics?.raycastMap(center, { x: 0, y: -1, z: 0 }, 20)
+    this.debris.burst(object, center, size, floor?.point.y ?? 0)
+  }
+
   applyBulletImpulse(colliderHandle: number, hitPoint: Vector3, shotDir: Vector3, damage: number) {
     const target = this.reactiveByCollider.get(colliderHandle)
     if (!target || target.destroyed || !target.body) return
@@ -593,6 +635,7 @@ export class Scene {
   /** Sync physics-driven props and keep the shadowed area around `focus`. */
   update(focus: Vector3, dt: number) {
     this.sky.update(dt)
+    this.debris.update(dt)
     for (const d of this.dynamicProps) {
       const t = d.body.translation()
       const r = d.body.rotation()
@@ -632,6 +675,7 @@ export class Scene {
       lastHitDamage: 0,
     }
     this.reactiveTargets.add(target)
+    object.traverse((node) => { node.castShadow = node.receiveShadow = true })
     if (dynamic) {
       this.registerDynamicReactive(object, physics, target)
     } else {
@@ -718,6 +762,12 @@ export class Scene {
     this.dynamicProps.push({ object, body, reactive, originOffset })
   }
 }
+
+/** Realistic drums carry a danger sign, so they had better explode. */
+const DRUM = { kind: 'barrel', hp: 60 } as const
+const DRUM_MODEL = `${REAL_FOLDER}barrel-red.glb`
+/** Boxes look like the crates that break, so they do too. */
+const BOX = { kind: 'crate', hp: 70 } as const
 
 /** The solid part of a tree: a thin upright box where the trunk is. */
 function trunkOf(tree: Object3D): Mesh {

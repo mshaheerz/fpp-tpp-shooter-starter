@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  FrontSide,
   Matrix3,
   Mesh,
   MeshStandardMaterial,
@@ -16,6 +17,7 @@ import {
 const SQUARE = 60
 
 interface Batch {
+  square: string
   material: Material
   positions: number[]
   normals: number[]
@@ -60,7 +62,8 @@ export class PropBatcher {
 
   /** Add everything collected so far to `root`, and start over. */
   flush(root: Group) {
-    for (const { material, positions, normals, uvs, colors, indices } of this.batches.values()) {
+    const shadows = new Map<string, ShadowShape>()
+    for (const { square, material, positions, normals, uvs, colors, indices } of this.batches.values()) {
       const geometry = new BufferGeometry()
       geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
       geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
@@ -68,10 +71,20 @@ export class PropBatcher {
       geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
       geometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
       const mesh = new Mesh(geometry, material)
-      mesh.castShadow = true
       mesh.receiveShadow = true
       root.add(mesh)
+      // Pictures with holes throw a shadow with holes, so they need their own.
+      if ((material as MeshStandardMaterial).alphaTest > 0 || material.side !== FrontSide) {
+        mesh.castShadow = true
+        continue
+      }
+      let shadow = shadows.get(square)
+      if (!shadow) shadows.set(square, (shadow = { positions: [], indices: [] }))
+      const first = shadow.positions.length / 3
+      for (const value of positions) shadow.positions.push(value)
+      for (const index of indices) shadow.indices.push(first + index)
     }
+    for (const shape of shadows.values()) root.add(shadowOnly(shape))
     this.batches.clear()
   }
 
@@ -79,7 +92,7 @@ export class PropBatcher {
     const key = `${square}|${lookOf(material, kit)}`
     let batch = this.batches.get(key)
     if (!batch) {
-      batch = { material: withVertexColors(material), positions: [], normals: [], uvs: [], colors: [], indices: [] }
+      batch = { square, material: withVertexColors(material), positions: [], normals: [], uvs: [], colors: [], indices: [] }
       this.batches.set(key, batch)
     }
 
@@ -112,6 +125,26 @@ export class PropBatcher {
   }
 }
 
+interface ShadowShape {
+  positions: number[]
+  indices: number[]
+}
+
+const shadowMaterial = new MeshStandardMaterial()
+
+/** A shadow is the same whatever things are made of, so all of a square's solid props throw one together. */
+function shadowOnly({ positions, indices }: ShadowShape): Mesh {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
+  geometry.setDrawRange(0, 0)
+  const mesh = new Mesh(geometry, shadowMaterial)
+  mesh.castShadow = true
+  mesh.onBeforeShadow = () => geometry.setDrawRange(0, Infinity)
+  mesh.onAfterShadow = () => geometry.setDrawRange(0, 0)
+  return mesh
+}
+
 /** Whether joining `mesh` with others keeps everything about how it looks. */
 export function canBatch(mesh: Mesh): boolean {
   const { attributes, morphAttributes } = mesh.geometry
@@ -137,6 +170,8 @@ function lookOf(material: Material, kit: string | null): string {
 function withVertexColors(material: Material): Material {
   const copy = material.clone()
   copy.vertexColors = true
+  // Copying a material leaves its own shader changes behind.
+  copy.onBeforeCompile = material.onBeforeCompile
   ;(copy as MeshStandardMaterial).color?.set(0xffffff)
   return copy
 }

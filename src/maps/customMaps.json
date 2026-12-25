@@ -17,6 +17,7 @@
       "kind": "props",
       "groundSize": 420,
       "groundColor": 7175266,
+      "realistic": { "surface": "grass", "tint": 10862192 },
       "playArea": 190
     }
   },
@@ -28,7 +29,7 @@
       "kind": "props",
       "groundSize": 90,
       "groundColor": 11901546,
-      "realistic": true,
+      "realistic": { "surface": "dirt", "tint": 16777215 },
       "playArea": 36
     }
   }

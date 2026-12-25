@@ -16,7 +16,7 @@ export const deathMatch2: MapDefinition = {
   id: 'deathmatch2',
   name: 'Team death match 2',
   description: 'A pre-authored team deathmatch arena in one GLB.',
-  scene: { noDefaultGround: true },
+  scene: { noDefaultGround: true, realistic: true },
   async build(b) {
     await b.loadGlb(MAPS_FOLDER + file, { scale, yOffset: 0 })
     const layout = await loadLayout('deathmatch2')

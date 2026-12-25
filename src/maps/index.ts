@@ -1,3 +1,4 @@
+import type { Ground } from './realistic/surfaces'
 import type { MapBuilder } from '../Scene'
 import type { GameMode } from '../modes/session'
 import { CUSTOM_MAPS, DEFAULT_PLAY_AREA, OPEN_MAP_PLAY_AREA, type CustomMap } from './mapScenes'
@@ -27,7 +28,7 @@ export interface MapDefinition extends Omit<MapMeta, 'modes' | 'isDraft'> {
   /** Optional ground-plane override (size in meters, color, or skip the default
    *  flat plane entirely — set `noDefaultGround: true` for monolithic GLB maps
    *  that ship their own floor geometry). */
-  scene?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: boolean }
+  scene?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: Ground | boolean }
   /** Only the ground is enough, e.g. for a new map without props yet. */
   canBeEmpty?: boolean
   /** Place props / set up reactive targets here. */

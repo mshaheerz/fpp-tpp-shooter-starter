@@ -10,7 +10,7 @@ export function defineCustomMap({ id, name, scene }: CustomMap): MapDefinition {
     id,
     name,
     description: 'Made in the Map Studio.',
-    scene: scene.kind === 'props' ? scene : { noDefaultGround: true },
+    scene: scene.kind === 'props' ? scene : { noDefaultGround: true, realistic: scene.realistic },
     canBeEmpty: scene.kind === 'props',
     async build(b) {
       if (scene.kind === 'glb') await b.loadGlb(MAPS_FOLDER + scene.file, { scale: scene.scale, yOffset: 0 })

@@ -60,7 +60,7 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 
 ## Realistic props and surfaces (`public/assets/real`)
 
-All CC0, from [Poly Haven](https://polyhaven.com), made smaller and lighter for the game.
+All CC0, from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), made smaller and lighter for the game.
 
 | File | Source |
 | --- | --- |
@@ -69,8 +69,16 @@ All CC0, from [Poly Haven](https://polyhaven.com), made smaller and lighter for 
 | `surfaces/slabs`, `surfaces/concrete` | [Concrete Slab Wall 02](https://polyhaven.com/a/concrete_slab_wall_02), [Concrete Layers 02](https://polyhaven.com/a/concrete_layers_02) |
 | `surfaces/corrugated`, `surfaces/rust` | [Rusty Painted Metal](https://polyhaven.com/a/rusty_painted_metal), [Rusty Metal Sheet](https://polyhaven.com/a/rusty_metal_sheet) |
 | `surfaces/wood`, `surfaces/sack`, `surfaces/dirt` | [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt), [Hessian 230](https://polyhaven.com/a/hessian_230), [Dirt Floor](https://polyhaven.com/a/dirt_floor) |
+| `rock-b.glb`, `rock-c.glb`, `rock-d.glb` | [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03), [04](https://polyhaven.com/a/namaqualand_boulder_04), [02](https://polyhaven.com/a/namaqualand_boulder_02) |
+| `cliff-a.glb`, `cliff-b.glb` | [Rock Face 01](https://polyhaven.com/a/rock_face_01), [Rock Face 02](https://polyhaven.com/a/rock_face_02) |
+| `surfaces/brick`, `surfaces/plaster`, `surfaces/siding` | [Brick Wall 006](https://polyhaven.com/a/brick_wall_006), [White Plaster 02](https://polyhaven.com/a/white_plaster_02), [Weathered Plank Siding](https://polyhaven.com/a/weathered_plank_siding) |
+| `surfaces/tiles`, `surfaces/shingles`, `surfaces/sheet` | [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), [Corrugated Iron 02](https://polyhaven.com/a/corrugated_iron_02) |
+| `surfaces/asphalt`, `surfaces/paving`, `surfaces/gravel` | [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Concrete Pavement](https://polyhaven.com/a/concrete_pavement), [Gravel Floor](https://polyhaven.com/a/gravel_floor) |
+| `surfaces/grass`, `surfaces/rock`, `surfaces/bark` | [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Rock Face 03](https://polyhaven.com/a/rock_face_03), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) |
+| `surfaces/leaves` | Painted from [LeafSet024](https://ambientcg.com/view?id=LeafSet024), [LeafSet019](https://ambientcg.com/view?id=LeafSet019), [Foliage001](https://ambientcg.com/view?id=Foliage001), [Foliage002](https://ambientcg.com/view?id=Foliage002), ambientCG |
 
-The crates, containers, walls, sandbags and tanks that wear these surfaces are made in code.
+The crates, containers, walls, sandbags, tanks, targets, trees and crops that wear these surfaces are made in code.
+Buildings, roads and fences keep the shape of the Kenney models below.
 
 ## Props and effects (`public/assets/kenney`)
 

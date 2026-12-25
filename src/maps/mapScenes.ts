@@ -1,4 +1,5 @@
 import customMaps from './customMaps.json'
+import type { Ground } from './realistic/surfaces'
 
 /**
  * What each map is made of. Shared by the game and the Map Studio, so the
@@ -7,11 +8,12 @@ import customMaps from './customMaps.json'
 export type MapScene = (
   /**
    * A flat ground; everything on it comes from the map's layout file. With
-   * `realistic` the game draws detailed models in place of the simple props.
+   * `realistic` the game draws detailed models in place of the simple props,
+   * on a ground made of that.
    */
-  | { kind: 'props'; groundSize: number; groundColor: number; realistic?: boolean }
+  | { kind: 'props'; groundSize: number; groundColor: number; realistic?: Ground }
   /** One pre-authored model, with the layout's props added on top. */
-  | { kind: 'glb'; file: string; scale: number }
+  | { kind: 'glb'; file: string; scale: number; realistic?: boolean }
 ) & {
   /** How far from the centre characters can walk, in metres. */
   playArea?: number
@@ -22,11 +24,11 @@ export const OPEN_MAP_PLAY_AREA = 120
 export const DEFAULT_PLAY_AREA = 60
 
 export const MAP_SCENES = {
-  shootRange: { kind: 'props', groundSize: 220, groundColor: 0x6d7c62 },
-  suburbanStreet: { kind: 'props', groundSize: 260, groundColor: 0x7a8a66 },
-  industrialYard: { kind: 'props', groundSize: 220, groundColor: 0x595c52 },
-  deathmatch1: { kind: 'glb', file: 'lowpoly__fps__tdm__game__map_by_resoforge.glb', scale: 4 },
-  deathmatch2: { kind: 'glb', file: 'RP_MAP_1.glb', scale: 0.7 },
+  shootRange: { kind: 'props', groundSize: 220, groundColor: 0x6d7c62, realistic: { surface: 'dirt', tint: 0xe0dccc } },
+  suburbanStreet: { kind: 'props', groundSize: 260, groundColor: 0x7a8a66, realistic: { surface: 'grass', tint: 0xa8c078 } },
+  industrialYard: { kind: 'props', groundSize: 220, groundColor: 0x595c52, realistic: { surface: 'gravel', tint: 0xb4b2ae } },
+  deathmatch1: { kind: 'glb', file: 'lowpoly__fps__tdm__game__map_by_resoforge.glb', scale: 4, realistic: true },
+  deathmatch2: { kind: 'glb', file: 'RP_MAP_1.glb', scale: 0.7, realistic: true },
 } as const satisfies Record<string, MapScene>
 
 export interface CustomMap {

@@ -18,5 +18,11 @@ export function bodyOfAsset(url: string): PropBody {
   return TREE.test(url) ? 'trunk' : 'solid'
 }
 
+/** A steel drum. */
+export const isDrum = (url: string) => /\/survival\/.*\/barrel\.glb$/.test(url)
+
+/** A wooden box, large or small. */
+export const isBox = (url: string) => /\/survival\/.*\/box(-large)?\.glb$/.test(url)
+
 /** Hills are part of the ground: they take its colour and sound. */
 export const isHill = (url: string) => HILL.test(url)
