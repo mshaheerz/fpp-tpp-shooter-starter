@@ -40,7 +40,6 @@ The other maps were made for this game from the models below.
 | File | Source | License |
 | --- | --- | --- |
 | `steve.glb`, `ybot.glb` and everything in `animations` | [Mixamo](https://www.mixamo.com) by Adobe | [Royalty free in games](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) |
-
 | `soldier.glb` | The operator from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D. Made lighter and put on the Mixamo skeleton for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
 
 The knife poses, and the leaning, braking steps and landings on top of the animations, were made for this game in code.
