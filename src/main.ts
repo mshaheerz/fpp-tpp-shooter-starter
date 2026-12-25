@@ -668,6 +668,8 @@ async function main() {
     cam.watchedYaw = watched?.yaw ?? null
     if (watched) cam.watchDistance = watched.distance
     cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
+    // The view may just have moved into the head.
+    if (cam.scoped) character.object.visible = false
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     weather.update(dt, cam.three, garage.driving, player.alive)
     if (!isPreparing) renderer.render(scene.three, cam.three)
