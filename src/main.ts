@@ -60,8 +60,6 @@ import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
 import { Weather } from './weather/Weather'
 
 const FIXED_DT = 1 / 60
-/** Landing faster than this (a drop of about 2.5 m) plays the heavy landing. */
-const HARD_LANDING_SPEED = -8.8
 const _eyeTmp = new Vector3()
 const _forwardTmp = new Vector3()
 
@@ -591,7 +589,6 @@ async function main() {
     stepFixedUpdate(elapsed)
     getOnline()?.animate(elapsed)
   })
-  let prevGrounded = player.grounded
   let acc = 0
   let frames = 0
   let fpsTimer = 0
@@ -635,18 +632,6 @@ async function main() {
     player.interpolate(alpha)
     getSquad().interpolate(alpha)
     garage.animate(dt, alpha)
-  }
-
-  function handleLanding() {
-    if (!prevGrounded && player.grounded) {
-      const impactSpeed = player.velocity.y
-      if (impactSpeed < HARD_LANDING_SPEED) {
-        if (character.animator.hasClip('falling_to_landing')) {
-          character.animator.playOverlay('falling_to_landing', false)
-        }
-      }
-    }
-    prevGrounded = player.grounded
   }
 
   function updateAnimationAndFx(dt: number) {
@@ -721,7 +706,6 @@ async function main() {
     const dt = paused && !isOnline ? 0 : elapsed
     handleFrameInput()
     stepFixedUpdate(dt)
-    handleLanding()
     updateAnimationAndFx(dt)
     syncCamera(dt)
     drawHud(dt)

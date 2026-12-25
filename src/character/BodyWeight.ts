@@ -7,8 +7,18 @@ const MAX_LEAN = 0.2
 const LEAN_ACCEL = 25
 /** Furthest (m) the hips sink while the legs brake or push off. */
 const BRACE_SINK = 0.07
-/** Furthest (m) the hips sink on touchdown. */
+/** Furthest (m) the hips sink on touchdown, after a jump and after a deep fall. */
 const LANDING_SINK = 0.2
+const HARD_LANDING_SINK = 0.4
+/** Touchdown speeds (m/s) where a landing starts to count as hard, and where it is as hard as it gets. */
+const HARD_LANDING_FROM = 7
+const HARD_LANDING_FULL = 14
+/** After a deep fall the legs push the body up again this slowly (stiffness, 1/s). */
+const HARD_LANDING_RATE = 8
+/** Forward bow (radians) of the body per metre that the hips sink on landing. */
+const LANDING_BOW = 0.6
+/** Share of the landing that shows in first person, where the camera sinks with the head. */
+const FIRST_PERSON_LANDING = 0.5
 /** Stiffness (1/s) and damping of the body; below 1 it rocks once before it settles. */
 const SPRING_RATE = 13
 const SPRING_DAMPING = 0.6
@@ -22,6 +32,13 @@ const STEP_HEIGHT = 0.07
 /** Seconds to give the feet back to the clip, standing still or on the way again. */
 const SETTLE_TIME = 0.22
 const GO_TIME = 0.1
+/** Braking less than this (m/s²) while still moving means walking on, not stopping. */
+const WALK_ON_DECEL = 5
+/** Furthest (m) a foot may be held from where the clip has it; beyond that the leg can't reach. */
+const MAX_HOLD_DISTANCE = 0.9
+
+/** How much faster than `depth * rate` a damped spring must be pushed to swing out by `depth`. */
+const SWING_FACTOR = Math.exp((SPRING_DAMPING * Math.acos(SPRING_DAMPING)) / Math.sqrt(1 - SPRING_DAMPING ** 2))
 
 const _change = new Vector3()
 
@@ -48,12 +65,14 @@ interface Stop {
 class Spring {
   value = 0
   speed = 0
+  /** Stiffness, 1/s. */
+  rate = SPRING_RATE
 
   update(target: number, dt: number) {
     // Small steps keep it stable at low frame rates.
     for (let left = dt; left > 1e-6; left -= 1 / 120) {
       const step = Math.min(left, 1 / 120)
-      this.speed += (SPRING_RATE ** 2 * (target - this.value) - 2 * SPRING_DAMPING * SPRING_RATE * this.speed) * step
+      this.speed += (this.rate ** 2 * (target - this.value) - 2 * SPRING_DAMPING * this.rate * this.speed) * step
       this.value += this.speed * step
     }
   }
@@ -74,7 +93,8 @@ export class BodyWeight {
   enabled = true
   private readonly leanX = new Spring()
   private readonly leanZ = new Spring()
-  private readonly sinking = new Spring()
+  private readonly bracing = new Spring()
+  private readonly landing = new Spring()
   private readonly velocity = new Vector3()
   private readonly accel = new Vector3()
   private readonly position = new Vector3()
@@ -89,7 +109,12 @@ export class BodyWeight {
 
   /** How far (m) the hips are lowered. */
   get sink() {
-    return this.enabled ? clamp(this.sinking.value, 0, LANDING_SINK) : 0
+    if (!this.enabled) return this.landingSink * FIRST_PERSON_LANDING
+    return clamp(this.bracing.value, 0, BRACE_SINK * 1.5) + this.landingSink
+  }
+
+  private get landingSink() {
+    return clamp(this.landing.value, 0, HARD_LANDING_SINK)
   }
 
   /** Lean (radians) forward and to the right for a body that faces `yaw`. */
@@ -99,17 +124,19 @@ export class BodyWeight {
     const cos = Math.cos(yaw)
     const { value: x } = this.leanX
     const { value: z } = this.leanZ
-    return { forward: x * sin + z * cos, right: z * sin - x * cos }
+    return { forward: x * sin + z * cos + this.landingSink * LANDING_BOW, right: z * sin - x * cos }
   }
 
   update(position: Vector3, velocity: Vector3, grounded: boolean, crouching: boolean, dt: number) {
     if (dt <= 0) return
+    // Put somewhere else, such as back at the start: the feet can't still be braking here.
+    if (this.position.distanceTo(position) > MAX_HOLD_DISTANCE + 2 * velocity.length() * dt) this.stop = null
     this.position.copy(position)
     _change.copy(velocity).sub(this.velocity).setY(0).divideScalar(dt)
     this.accel.lerp(_change, 1 - Math.exp(-40 * dt))
     this.velocity.copy(velocity).setY(0)
 
-    if (grounded && !this.wasGrounded) this.sinking.speed += clamp(this.fallSpeed * 0.45, 0, 4.5)
+    if (grounded && !this.wasGrounded) this.land(this.fallSpeed)
     this.fallSpeed = grounded ? 0 : Math.max(0, -velocity.y)
     this.wasGrounded = grounded
 
@@ -118,19 +145,30 @@ export class BodyWeight {
     const lean = size > 0.01 ? (MAX_LEAN * effort * (crouching ? 0.5 : 1)) / size : 0
     this.leanX.update(this.accel.x * lean, dt)
     this.leanZ.update(this.accel.z * lean, dt)
-    this.sinking.update(crouching ? 0 : BRACE_SINK * effort, dt)
+    this.bracing.update(crouching ? 0 : BRACE_SINK * effort, dt)
+    this.landing.update(0, dt)
     this.updateStop(grounded && !crouching, dt)
   }
 
   reset() {
     this.leanX.reset()
     this.leanZ.reset()
-    this.sinking.reset()
+    this.bracing.reset()
+    this.landing.reset()
     this.velocity.set(0, 0, 0)
     this.accel.set(0, 0, 0)
     this.fallSpeed = 0
     this.wasGrounded = true
     this.stop = null
+  }
+
+  /** Let the knees take up a touchdown at `speed` (m/s). */
+  private land(speed: number) {
+    const hardness = clamp((speed - HARD_LANDING_FROM) / (HARD_LANDING_FULL - HARD_LANDING_FROM), 0, 1)
+    const depth = Math.min(1, speed / HARD_LANDING_FROM) * LANDING_SINK + hardness * (HARD_LANDING_SINK - LANDING_SINK)
+    this.landing.rate = SPRING_RATE + (HARD_LANDING_RATE - SPRING_RATE) * hardness
+    // A spring at rest that is pushed this fast swings out by `depth`.
+    this.landing.speed = Math.max(this.landing.speed, depth * this.landing.rate * SWING_FACTOR)
   }
 
   private updateStop(canStep: boolean, dt: number) {
@@ -148,7 +186,10 @@ export class BodyWeight {
     stop.time += dt
     const along = this.velocity.dot(stop.direction)
     const sideways = Math.sqrt(Math.max(0, speed * speed - along * along))
-    const goesOn = along < -0.8 || sideways > 1.2 || (stop.time > 0.1 && speed > 1 && this.accel.dot(stop.direction) > 4)
+    const pull = this.accel.dot(stop.direction)
+    // From a sprint to a walk the braking ends while the body still moves.
+    const walksOn = stop.time > 0.1 && speed > 0.5 && pull > -WALK_ON_DECEL
+    const goesOn = along < -0.8 || sideways > 1.2 || walksOn
     if (goesOn) stop.release = GO_TIME
     else if (stop.release === null && speed < 0.25 && stop.feet.every((foot) => foot.landed)) stop.release = SETTLE_TIME
     if (stop.release === null) return
@@ -168,6 +209,11 @@ export class BodyWeight {
     const speed = this.velocity.length()
     const decel = Math.max(STOP_DECEL, -this.accel.dot(stop.direction))
     const ahead = clamp((speed * speed) / decel, 0, 0.7)
+    // The body was carried off: the planted feet can't stay with it.
+    if (stop.feet.some((foot, i) => foot.landed && Math.hypot(foot.to.x - ankles[i].x, foot.to.z - ankles[i].z) > MAX_HOLD_DISTANCE)) {
+      this.stop = null
+      return
+    }
     stop.feet.forEach((foot, i) => {
       const { start, length } = STEPS[i === stop.front ? 0 : 1]
       const t = clamp((stop.time - start) / length, 0, 1)

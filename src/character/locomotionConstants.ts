@@ -26,6 +26,12 @@ export const MIN_STRIDE_RATE = 0.5
 export const MAX_STRIDE_RATE = 1.8
 /** Seconds of falling (not jumping) before the air pose shows. */
 export const AIRBORNE_ANIM_DELAY = 0.15
+/** Point of the jump clip shown while falling far, before the legs reach for the ground. */
+export const FALL_POSE = 0.75
+/** Seconds before touchdown that the legs reach for the ground. */
+export const REACH_TIME = 0.17
+/** Fastest the jump pose changes, per second. */
+export const JUMP_POSE_RATE = 1.8
 /** Seconds to recover from a standing jump. */
 export const JUMP_LAND_TIME = 0.4
 /** Lean (radians) toward the wall while hanging. */
