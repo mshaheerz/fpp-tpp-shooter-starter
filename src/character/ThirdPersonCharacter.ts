@@ -6,9 +6,12 @@ import type { CharacterDefinition } from './characterRegistry'
 import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid, disposeSkeletons } from './rigHelpers'
 import {
   AIRBORNE_ANIM_DELAY,
+  FALL_POSE,
   HANG_LEAN,
   JUMP_LAND_TIME,
+  JUMP_POSE_RATE,
   LEG_YAW_LERP_RATE,
+  REACH_TIME,
   YAW_LERP_RATE,
 } from './locomotionConstants'
 import { bindStance, type WeaponStance } from './locomotionBindings'
@@ -212,7 +215,7 @@ export class ThirdPersonCharacter {
 
     let move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
     if (grounded && this.weight.braking) move = { state: 'idle', speed: 0, legYaw: 0 }
-    this.updateJump(velocity, grounded, jumping, move, dt)
+    this.updateJump(playerPos, capsuleBottom, velocity, grounded, jumping, move, dt)
     this.lastMove = move
     this.locomotion = this.jump?.state ?? move.state
 
@@ -241,9 +244,12 @@ export class ThirdPersonCharacter {
   /**
    * Step the jump pose from the real vertical speed, so take-off, peak and
    * touchdown match the physics however high the jump is. A fall without a jump
-   * starts at the peak.
+   * starts at the peak. On a long way down the legs hang and sway, and only
+   * reach out when the ground is near.
    */
-  private updateJump(velocity: Vector3, grounded: boolean, jumping: boolean, move: GroundMove, dt: number) {
+  private updateJump(
+    position: Vector3, capsuleBottom: number, velocity: Vector3, grounded: boolean, jumping: boolean, move: GroundMove, dt: number,
+  ) {
     this.airTime = grounded ? 0 : this.airTime + dt
 
     if (!grounded) {
@@ -252,8 +258,14 @@ export class ThirdPersonCharacter {
         this.jump = { state: this.lastMove.state === 'run' ? 'jumpRun' : 'jump', progress: jumping ? 0 : 0.5 }
       }
       if (this.jump) {
-        const target = clamp((JUMP_VELOCITY - velocity.y) / (2 * JUMP_VELOCITY), 0, 1)
-        this.jump.progress = Math.max(this.jump.progress, target)
+        let target = clamp((JUMP_VELOCITY - velocity.y) / (2 * JUMP_VELOCITY), 0, 1)
+        if (target > FALL_POSE && !this.nearGround(position, capsuleBottom, velocity)) {
+          target = FALL_POSE + 0.06 * Math.sin(this.airTime * 8)
+        } else {
+          target = Math.max(this.jump.progress, target)
+        }
+        const step = JUMP_POSE_RATE * dt
+        this.jump.progress += clamp(target - this.jump.progress, -step, step)
       }
       return
     }
@@ -262,6 +274,11 @@ export class ThirdPersonCharacter {
     if (!this.jump) return
     this.jump.progress = Math.max(1, this.jump.progress) + dt / JUMP_LAND_TIME
     if (this.jump.state === 'jumpRun' || move.speed !== 0 || this.jump.progress >= 2) this.jump = null
+  }
+
+  /** Whether the feet touch down within `REACH_TIME`. */
+  private nearGround({ x, y, z }: Vector3, capsuleBottom: number, velocity: Vector3) {
+    return !!this.physics.raycastMap({ x, y, z }, { x: 0, y: -1, z: 0 }, capsuleBottom - velocity.y * REACH_TIME)
   }
 
   /**

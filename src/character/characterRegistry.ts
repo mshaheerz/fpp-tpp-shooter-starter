@@ -42,7 +42,6 @@ const SHARED_ANIMATIONS: Record<string, string> = {
   firing_rifle: './assets/character/animations/firing_rifle.glb',
   reload_rifle: './assets/character/animations/reload_rifle.glb',
   aim_idle: './assets/character/animations/aim_idle.glb',
-  falling_to_landing: './assets/character/animations/falling_to_landing.glb',
   pistol_idle: './assets/character/animations/pistol_idle.glb',
   pistol_walk_forward: './assets/character/animations/pistol_walk_forward.glb',
   pistol_walk_backward: './assets/character/animations/pistol_walk_backward.glb',

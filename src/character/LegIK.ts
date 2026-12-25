@@ -130,14 +130,16 @@ export class LegIK {
     this.drop += (-lowest - this.drop) * follow
 
     this.hips.getWorldPosition(_hip)
+    // Crouching and landing together must not push the body into the ground.
+    const room = Math.max(0, _hip.y - soleY - MIN_HIPS_HEIGHT)
     let duck = 0
     if (maxHeight !== undefined && this.head) {
       const top = this.head.getWorldPosition(_to).y - soleY + HEAD_TOP
-      duck = clamp(top - maxHeight, 0, Math.max(0, _hip.y - soleY - MIN_HIPS_HEIGHT))
+      duck = clamp(top - maxHeight, 0, room)
     }
     this.duck += (duck - this.duck) * follow
 
-    const lowered = this.drop + this.duck + sink
+    const lowered = this.drop + Math.min(this.duck + sink, room)
     const isLevel = this.legs.every(({ offset, tilt }) => Math.abs(offset) < 0.004 && Math.abs(tilt.w) > 0.99999)
     const moved = this.legs.some(({ foot, animated }) => foot.getWorldPosition(_to).distanceToSquared(animated) > 1e-6)
     if (isLevel && !moved && lowered < 0.004) return
