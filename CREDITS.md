@@ -41,13 +41,22 @@ The other maps were made for this game from the models below.
 | --- | --- | --- |
 | `steve.glb`, `ybot.glb` and everything in `animations` | [Mixamo](https://www.mixamo.com) by Adobe | [Royalty free in games](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) |
 
-The knife poses were made for this game in code.
+| `soldier.glb` | The operator from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D. Made lighter and put on the Mixamo skeleton for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
+
+The knife poses, and the leaning, braking steps and landings on top of the animations, were made for this game in code.
+
+## Sky (`public/assets/sky`)
+
+| File | Source | License |
+| --- | --- | --- |
+| `clouds.webp`, `clouds-light.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Poly Haven, made smaller | CC0 |
 
 ## Weapons (`public/assets/weapons`)
 
 | File | Source | License |
 | --- | --- | --- |
 | `ak47.glb`, `pistol.glb`, `knife.glb` | Most likely the [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) by Quaternius, going by the look and the names inside the files | CC0 |
+| `vx9.glb`, `launcher.glb` | The rifle and rocket launcher from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D, made lighter for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
 
 ## Props and effects (`public/assets/kenney`)
 
@@ -64,3 +73,29 @@ All CC0.
 | `suburban` | City Kit Suburban by [Kenney](https://kenney.nl) |
 | `survival` | [Survival Kit](https://opengameart.org/content/survival-kit) by Kenney |
 | `structures` | Made for this game by `npm run structures` |
+
+## MIT notice for the soldier, VX-9 and M7
+
+```
+MIT License
+
+Copyright (c) 2025 Josh English
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

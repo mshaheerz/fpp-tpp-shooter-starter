@@ -94,7 +94,7 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
     },
 
     onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats, length = 300) {
-      if (stats && stats.id !== 'knife') deps.audio.play(stats.id)
+      if (stats && stats.id !== 'knife') deps.audio.play(stats.sound)
       setTimeout(() => deps.audio.play('shell'), SHELL_FALL_TIME)
       if (stats) deps.onGunshot(shotDir, length, stats)
 

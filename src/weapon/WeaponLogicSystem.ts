@@ -16,8 +16,10 @@ const RELOAD_SOUNDS: Record<WeaponId, Array<[number, SoundName]>> = {
   ak47: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
   pistol: [[0.18, 'pistolMagOut'], [0.5, 'pistolMagIn'], [0.8, 'pistolSlide']],
   knife: [],
+  vx9: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
+  launcher: [[0.3, 'rifleMagIn'], [0.85, 'rifleBolt']],
 }
-const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle' }
+const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle', vx9: 'rifleBolt', launcher: 'rustle' }
 /** Seconds between clicks when holding the trigger on an empty gun. */
 const DRY_FIRE_INTERVAL = 0.35
 /** Knife attacks take turns. Their clips reach the target after `STRIKE_TIME` seconds. */
@@ -35,7 +37,7 @@ interface Ammo {
 
 function fullAmmo(): Record<WeaponId, Ammo> {
   const full = (id: WeaponId): Ammo => ({ mag: WEAPONS[id].magSize, reserve: WEAPONS[id].reserve })
-  return { ak47: full('ak47'), pistol: full('pistol'), knife: full('knife') }
+  return { ak47: full('ak47'), pistol: full('pistol'), knife: full('knife'), vx9: full('vx9'), launcher: full('launcher') }
 }
 
 /**

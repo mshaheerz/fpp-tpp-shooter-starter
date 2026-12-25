@@ -1,4 +1,4 @@
-export type ConditionsId = 'day' | 'sunset' | 'night' | 'rain' | 'fog' | 'rainyNight'
+export type ConditionsId = 'day' | 'clouds' | 'sunset' | 'night' | 'rain' | 'fog' | 'rainyNight'
 
 /** A time of day together with the weather. Colours are display values. */
 export interface Conditions {
@@ -10,6 +10,8 @@ export interface Conditions {
   /** Light from the sky and back from the ground. */
   ambient: { sky: number; ground: number; intensity: number }
   sky: { zenith: number; middle: number; glow: number; cloudLight: number; cloudShade: number; cover: number; stars: number }
+  /** A photographed sky instead of the drawn one; see `photoSky.ts`. */
+  photo?: string
   haze: number
   /** How far one can see (m); large maps show more only in clear weather. */
   view?: number
@@ -52,6 +54,18 @@ const NIGHT: Conditions = {
 
 export const CONDITIONS: Conditions[] = [
   DAY,
+  {
+    ...DAY,
+    id: 'clouds',
+    name: 'Real clouds',
+    photo: 'clouds',
+    // Where the sun is in the photograph.
+    toSun: [0.555, 0.741, 0.377],
+    sun: { color: 0xfbfffd, intensity: 3.4 },
+    // The photograph lights the shade.
+    ambient: { sky: 0xcfe2ff, ground: 0x6b5f52, intensity: 0.08 },
+    haze: 0xb8bcc6,
+  },
   {
     ...DAY,
     id: 'sunset',

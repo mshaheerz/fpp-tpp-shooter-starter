@@ -2,12 +2,16 @@ import { BoxGeometry, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStanda
 import { distXZ } from '../ai/enemyConstants'
 import type { NavGrid } from '../ai/NavGrid'
 import type { MapLayout } from '../maps/layoutTypes'
+import type { WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel } from '../weapon/weaponModel'
 
-export type ItemKind = 'rifle' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest'
+export type ItemKind = 'rifle' | 'vx9' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest'
 
 export const ITEM_NAMES: Record<ItemKind, string> = {
   rifle: 'AK-47',
+  vx9: 'VX-9',
+  launcher: 'M7 rocket launcher',
+  rocket: 'rocket',
   rifleAmmo: 'rifle ammo',
   pistolAmmo: 'pistol ammo',
   medkit: 'med kit',
@@ -23,7 +27,9 @@ export interface Item {
 }
 
 /** How often each kind is found. */
-const ODDS: Array<[ItemKind, number]> = [['rifle', 0.15], ['rifleAmmo', 0.3], ['pistolAmmo', 0.18], ['medkit', 0.21], ['vest', 0.16]]
+const ODDS: Array<[ItemKind, number]> = [
+  ['rifle', 0.09], ['vx9', 0.07], ['launcher', 0.015], ['rocket', 0.025], ['rifleAmmo', 0.29], ['pistolAmmo', 0.16], ['medkit', 0.2], ['vest', 0.15],
+]
 /** What people would keep things in or around, and how far (m) from its middle to look for a free spot. */
 const HIDEOUTS: Array<[RegExp, reach: number, items: number]> = [
   [/\/(building-)/, 10, 3],
@@ -34,7 +40,8 @@ const ITEMS_IN_THE_OPEN = 30
 const PICK_UP_REACH = 2
 const DRAW_RANGE = 70
 const FLOAT_HEIGHT = 0.4
-const RIFLE_LENGTH = 0.85
+/** The guns that lie around, and how long they are there (m). */
+const GUNS: Partial<Record<ItemKind, [WeaponId, number]>> = { rifle: ['ak47', 0.85], vx9: ['vx9', 0.8], launcher: ['launcher', 1] }
 
 const steel = new MeshStandardMaterial({ color: 0x4d5a3c, roughness: 0.7 })
 const brass = new MeshStandardMaterial({ color: 0xe0a83a, roughness: 0.45, metalness: 0.3 })
@@ -48,7 +55,8 @@ const disc = new CircleGeometry(0.42, 24).rotateX(-Math.PI / 2)
 
 type Box = [material: MeshStandardMaterial, size: [number, number, number], at: [number, number, number]]
 
-const MODELS: Record<Exclude<ItemKind, 'rifle'>, Box[]> = {
+const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'launcher'>, Box[]> = {
+  rocket: [[steel, [0.5, 0.12, 0.12], [0, 0, 0]], [brass, [0.12, 0.13, 0.13], [0.2, 0, 0]], [slate, [0.08, 0.2, 0.2], [-0.24, 0, 0]]],
   rifleAmmo: [[steel, [0.42, 0.26, 0.24], [0, 0, 0]], [brass, [0.43, 0.06, 0.25], [0, 0.03, 0]], [steel, [0.16, 0.05, 0.05], [0, 0.17, 0]]],
   pistolAmmo: [[slate, [0.28, 0.17, 0.2], [0, 0, 0]], [brass, [0.29, 0.05, 0.21], [0, 0.02, 0]]],
   medkit: [[white, [0.42, 0.3, 0.18], [0, 0, 0]], [green, [0.2, 0.065, 0.19], [0, 0, 0]], [green, [0.065, 0.2, 0.19], [0, 0, 0]], [slate, [0.14, 0.04, 0.05], [0, 0.17, 0]]],
@@ -59,13 +67,14 @@ const MODELS: Record<Exclude<ItemKind, 'rifle'>, Box[]> = {
 }
 
 async function buildModel(kind: ItemKind): Promise<Object3D> {
-  if (kind === 'rifle') {
-    const rifle = await createWeaponModel('ak47')
-    rifle.scale.setScalar(RIFLE_LENGTH)
-    return rifle
+  const gun = GUNS[kind]
+  if (gun) {
+    const model = await createWeaponModel(gun[0])
+    model.scale.setScalar(gun[1])
+    return model
   }
   const model = new Group()
-  for (const [material, size, at] of MODELS[kind]) {
+  for (const [material, size, at] of MODELS[kind as keyof typeof MODELS]) {
     const mesh = new Mesh(cube, material)
     mesh.scale.set(...size)
     mesh.position.set(...at)

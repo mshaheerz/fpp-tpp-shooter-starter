@@ -23,7 +23,10 @@ export class Backpack {
   add(kind: ItemKind) {
     const { logic, player } = this
     if (kind === 'rifle') logic.give('ak47')
-    else if (kind === 'rifleAmmo') logic.addAmmo('ak47', 30)
+    else if (kind === 'vx9' || kind === 'launcher') logic.give(kind)
+    else if (kind === 'rocket') logic.addAmmo('launcher', 1)
+    // Both rifles take it; it goes to the one in the hands, or else to one that is carried.
+    else if (kind === 'rifleAmmo') logic.addAmmo(logic.current === 'vx9' || (!logic.owned.has('ak47') && logic.owned.has('vx9')) ? 'vx9' : 'ak47', 30)
     else if (kind === 'pistolAmmo') logic.addAmmo('pistol', 15)
     else if (kind === 'medkit') this.medkits++
     else player.armor = player.maxArmor

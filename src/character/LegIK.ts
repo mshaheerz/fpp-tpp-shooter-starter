@@ -56,6 +56,10 @@ export interface LegPose {
   planted: boolean
   /** Lower the body until the top of the head is at most this high (m) above the soles. */
   maxHeight?: number
+  /** Lower the hips by this much (m), bending the knees. */
+  sink?: number
+  /** Moves the ankles (world positions) from where the clip has them. */
+  placeFeet?: (ankles: Vector3[]) => void
 }
 
 /**
@@ -103,14 +107,15 @@ export class LegIK {
     this.saved = null
   }
 
-  apply({ physics, soleY, planted, maxHeight }: LegPose, dt: number) {
+  apply({ physics, soleY, planted, maxHeight, sink = 0, placeFeet }: LegPose, dt: number) {
     if (!this.hips?.parent || this.legs.length < 2) return
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt)
     this.root.updateMatrixWorld(true)
 
+    for (const leg of this.legs) leg.foot.getWorldPosition(leg.animated)
+    placeFeet?.(this.legs.map((leg) => leg.animated))
     let lowest = 0
     for (const leg of this.legs) {
-      leg.foot.getWorldPosition(leg.animated)
       const ground = planted ? footing(physics, leg.animated, soleY) : null
       leg.offset += ((ground ? ground.point.y - soleY : 0) - leg.offset) * follow
       const swing = clamp((leg.animated.y - soleY - leg.ankleHeight) / SWING_HEIGHT, 0, 1)
@@ -132,9 +137,10 @@ export class LegIK {
     }
     this.duck += (duck - this.duck) * follow
 
-    const lowered = this.drop + this.duck
+    const lowered = this.drop + this.duck + sink
     const isLevel = this.legs.every(({ offset, tilt }) => Math.abs(offset) < 0.004 && Math.abs(tilt.w) > 0.99999)
-    if (isLevel && lowered < 0.004) return
+    const moved = this.legs.some(({ foot, animated }) => foot.getWorldPosition(_to).distanceToSquared(animated) > 1e-6)
+    if (isLevel && !moved && lowered < 0.004) return
 
     this.savedHips.copy(this.hips.position)
     this.saved = this.bones().map((bone) => bone.quaternion.clone())

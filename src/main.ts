@@ -7,8 +7,9 @@ import { Player } from './Player'
 import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
-import type { WeaponId } from './weapon/WeaponData'
+import { WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
+import { Rockets } from './weapon/Rockets'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
@@ -91,7 +92,7 @@ async function main() {
   setLoading('Starting up')
   const physics = await PhysicsSystem.init()
   const renderer = new Renderer()
-  const scene = new Scene()
+  const scene = new Scene(renderer.gl)
   const cam = new CameraRig()
   const input = new InputManager(renderer.domElement)
   const audio = new AudioManager()
@@ -236,6 +237,8 @@ async function main() {
   const { muzzleFx, impactFx, decals, shells } = particles
   const explosions = createExplosions({ scene, physics, damage, player, cam, audio })
 
+  const rockets = new Rockets({ scene, physics, smoke: () => smokeSprites, explode: (at, by) => explosions.trigger(at, by) })
+
   const weaponHitHandlers = createWeaponHitHandlers({
     damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
     hitVehicle: (handle, amount) => garage.shoot(handle, amount),
@@ -246,24 +249,32 @@ async function main() {
     },
     onPropHit: (id, amount, point, direction) => getOnline()?.propHit(id, amount, point, direction),
   })
-  const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle)
+  const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle,
+    (from, direction, muzzle, stats) => {
+      audio.play(stats.sound, { volume: 1.2, rate: 0.55 })
+      rockets.launch(from, direction, muzzle, player, player.body)
+      getSquad().hearGunshot(from, direction, 0)
+      getOnline()?.shot(stats, muzzle, direction, 0)
+    })
 
   const melee = new MeleeAttack(physics, (handle) => damage.isCombatant(handle), weaponHitHandlers.onHit)
 
   let currentWeaponId: WeaponId = 'ak47'
   function updateStance() {
-    character.useAnimationSet(currentWeaponId === 'ak47' ? 'rifle' : currentWeaponId)
+    character.useAnimationSet(WEAPONS[currentWeaponId].stance)
   }
   async function equip(id: WeaponId) {
     currentWeaponId = id
     updateStance()
-    await weapons.equip(id, character.rightHand)
+    await weapons.equip(id, character.rightHand, cam.mode === 'FPP')
   }
   rebindCurrentWeapon = () => equip(currentWeaponId)
 
   const applyMode = () => {
     character.setHeadVisible(cam.mode === 'TPP')
+    character.weight.enabled = cam.mode === 'TPP'
     updateStance()
+    if (WEAPONS[currentWeaponId].firstPersonMount) void equip(currentWeaponId)
   }
   syncCharacterView = applyMode
   cam.onModeChange = applyMode
@@ -396,6 +407,11 @@ async function main() {
       setConditions: (conditions) => weather.set(conditions),
       onStep: onlineEffects.step,
       onShot: (shooter, weapon, muzzle, direction, length) => {
+        if (weapon.isLauncher) {
+          audio.play(weapon.sound, { position: muzzle, volume: 1.2, rate: 0.55 })
+          rockets.launch(muzzle, direction, shooter.muzzle(new Vector3()), shooter, shooter.body)
+          return
+        }
         onlineEffects.shot(shooter, weapon, muzzle, direction, length)
         if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
       },
@@ -423,6 +439,7 @@ async function main() {
     const notice = window.setTimeout(() => { if (isCurrent()) loadingUi.show('Getting ready') }, 80)
     try {
       await garage.modelsReady()
+      await scene.skyReady
       if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three)
       if (isCurrent()) await uploadTextures(renderer.gl, scene.three)
       // The first picture still takes longer than others; have it done while nobody is looking.
@@ -461,6 +478,7 @@ async function main() {
     endMatch()
     roam.squad.clear()
     explosions.clear()
+    rockets.clear()
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -540,9 +558,7 @@ async function main() {
   function handleFrameInput() {
     if (!garage.driving) {
       if (input.wasPressed('KeyV')) cam.toggleMode()
-      if (input.wasPressed('Digit1')) logic.requestSwitch('ak47')
-      if (input.wasPressed('Digit2')) logic.requestSwitch('pistol')
-      if (input.wasPressed('Digit3')) logic.requestSwitch('knife')
+      for (const { id, key } of Object.values(WEAPONS)) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
     }
     if (input.wasPressed('KeyM')) document.exitPointerLock()
     const match = getMatch()
@@ -567,6 +583,7 @@ async function main() {
         if (match) match.update(FIXED_DT)
         else roam.update(FIXED_DT, nav)
       }
+      rockets.update(FIXED_DT)
       physics.step(FIXED_DT)
       acc -= FIXED_DT
       input.endStep()

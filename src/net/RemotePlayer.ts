@@ -11,7 +11,7 @@ import { MAX_ARMOR, takenByVest } from '../Player'
 import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, PLAYER_MAX_HP } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import type { VehiclePose } from '../vehicle/Vehicle'
-import type { WeaponId } from '../weapon/WeaponData'
+import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { WeaponRenderer } from '../weapon/WeaponRenderer'
 import { POSE_FLAGS, type PersonPose } from './messages'
 import { Timeline } from './Timeline'
@@ -207,7 +207,7 @@ export class RemotePlayer implements Combatant {
 
   private hold(id: WeaponId) {
     this.weapon = id
-    this.character.useAnimationSet(id === 'ak47' ? 'rifle' : id)
+    this.character.useAnimationSet(WEAPONS[id].stance)
     void this.weapons.equip(id, this.character.rightHand)
   }
 

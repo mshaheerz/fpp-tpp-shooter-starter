@@ -1,4 +1,6 @@
-export type WeaponId = 'ak47' | 'pistol' | 'knife'
+export type WeaponId = 'ak47' | 'pistol' | 'knife' | 'vx9' | 'launcher'
+
+import type { WeaponStance } from '../character/locomotionBindings'
 
 type Vec3 = readonly [number, number, number]
 
@@ -21,6 +23,14 @@ export interface WeaponMount {
 export interface WeaponStats {
   id: WeaponId
   name: string
+  /** The key that draws it. */
+  key: string
+  /** Which movement and arm clips go with it. */
+  stance: WeaponStance
+  /** What a shot sounds like. */
+  sound: 'ak47' | 'pistol'
+  /** Fires rockets, which hurt by blowing up, instead of bullets. */
+  isLauncher?: boolean
   /** Path to the GLB model (under public/assets/weapons/). */
   modelUrl: string
   magSize: number
@@ -38,6 +48,8 @@ export interface WeaponStats {
   reloadTime: number
   switchTime: number
   mount: WeaponMount
+  /** What is different in first person, for a weapon that would sit in front of the eyes. */
+  firstPersonMount?: Partial<WeaponMount>
 }
 
 // The rotations point the barrel along the character's aim in the Mixamo aim,
@@ -46,6 +58,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   ak47: {
     id: 'ak47',
     name: 'AK-47',
+    key: '1',
+    stance: 'rifle',
+    sound: 'ak47',
     modelUrl: './assets/weapons/ak47.glb',
     magSize: 30,
     reserve: 90,
@@ -68,6 +83,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   pistol: {
     id: 'pistol',
     name: 'Pistol',
+    key: '2',
+    stance: 'pistol',
+    sound: 'pistol',
     modelUrl: './assets/weapons/pistol.glb',
     magSize: 15,
     reserve: 60,
@@ -90,6 +108,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   knife: {
     id: 'knife',
     name: 'Knife',
+    key: '3',
+    stance: 'knife',
+    sound: 'pistol',
     modelUrl: './assets/weapons/knife.glb',
     magSize: 0,
     reserve: 0,
@@ -110,5 +131,60 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       palm: [0, 0.085, 0.035],
       rotation: [0, 0, 0.4],
     },
+  },
+  vx9: {
+    id: 'vx9',
+    name: 'VX-9',
+    key: '4',
+    stance: 'rifle',
+    sound: 'ak47',
+    modelUrl: './assets/weapons/vx9.glb',
+    magSize: 30,
+    reserve: 90,
+    // Faster and steadier than the AK-47, but each bullet hurts less.
+    rpm: 780,
+    damage: 26,
+    spread: 0.009,
+    recoil: { yaw: 0.0015, pitch: 0.009 },
+    cameraShake: 0.04,
+    reloadTime: 2.2,
+    switchTime: 0.4,
+    mount: {
+      length: 0.72,
+      grip: [-0.0625, -0.1, 0],
+      muzzle: [0.5, 0.068, 0],
+      eject: [-0.22, 0.1, 0.055],
+      palm: [0, 0.08, 0.03],
+      rotation: [3.11, 0.1, -1.67],
+    },
+  },
+  launcher: {
+    id: 'launcher',
+    name: 'M7 rocket',
+    key: '5',
+    stance: 'rifle',
+    sound: 'ak47',
+    isLauncher: true,
+    modelUrl: './assets/weapons/launcher.glb',
+    magSize: 1,
+    reserve: 3,
+    rpm: 60,
+    // Only for what it says on paper: the explosion does the harm.
+    damage: 0,
+    spread: 0.004,
+    recoil: { yaw: 0.004, pitch: 0.05 },
+    cameraShake: 0.16,
+    reloadTime: 3,
+    switchTime: 0.6,
+    mount: {
+      length: 1,
+      grip: [-0.005, -0.12, 0],
+      muzzle: [0.5, 0.047, 0],
+      eject: [-0.5, 0.047, 0],
+      palm: [0, 0.08, 0.03],
+      rotation: [3.11, 0.1, -1.67],
+    },
+    // Farther forward and lower, so the eyes aren't inside the tube.
+    firstPersonMount: { grip: [-0.55, 0.0, -0.06] },
   },
 }

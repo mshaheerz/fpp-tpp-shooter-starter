@@ -22,7 +22,7 @@ export function createOnlineEffects(deps: EnemyCombatDeps & { impactFx: ImpactPa
   return {
     shot(shooter: RemotePlayer, weapon: WeaponStats, muzzle: Vector3, direction: Vector3, length: number) {
       // Where their gun is seen here, which is a little behind.
-      showShot(shooter.muzzle(_muzzle.copy(muzzle)), direction, weapon.id === 'pistol' ? 'pistol' : 'ak47')
+      showShot(shooter.muzzle(_muzzle.copy(muzzle)), direction, weapon.sound)
       if (length < MISS_LENGTH) {
         impactFx.spawn(_point.copy(muzzle).addScaledVector(direction, length), _normal.copy(direction).negate())
       }

@@ -1,4 +1,4 @@
-import { Group, Object3D, Vector3 } from 'three'
+import { Group, Object3D, Vector3, type Mesh } from 'three'
 import { CharacterAnimator, type LocomotionState } from './CharacterAnimator'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { loadCharacterAssets } from './characterAssets'
@@ -15,6 +15,7 @@ import { bindStance, type WeaponStance } from './locomotionBindings'
 import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
 import { LegIK } from './LegIK'
+import { BodyWeight } from './BodyWeight'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { clamp, wrapAngle } from '../common/math'
 import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
@@ -22,6 +23,9 @@ import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movem
 // Three.js's GLTFLoader replaces ':' with '' in bone names by default, so the
 // Mixamo bones come through as `mixamorigRightHand` / `mixamorigSpine1` etc.
 // `findBoneByAnySuffix` accepts both forms.
+
+/** How much of the body's lean the chest makes up for, to keep the gun on target. */
+const CHEST_LEVELLING = 0.7
 
 export interface LedgePose {
   mode: 'hanging' | 'climbing'
@@ -66,6 +70,10 @@ export class ThirdPersonCharacter {
   private wasClimbing = false
   private spineAim: SpineAim
   private legIK: LegIK
+  /** Leaning, braking steps and landings on top of the clips. */
+  readonly weight = new BodyWeight()
+  /** The lean shown now (radians). */
+  private lean = { forward: 0, right: 0 }
 
   /** Direction the upper body faces. */
   private yaw = 0
@@ -138,6 +146,9 @@ export class ThirdPersonCharacter {
     this.spineAim.restore()
     this.legIK.restore()
     if (ledge) {
+      this.weight.reset()
+      this.lean = { forward: 0, right: 0 }
+      this.object.rotation.z = 0
       // The spine isn't twisted here, so carry on from where the legs point.
       this.yaw = wrapAngle(this.yaw + this.legYaw)
       this.legYaw = 0
@@ -176,7 +187,7 @@ export class ThirdPersonCharacter {
       return
     }
     this.wasClimbing = false
-    this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
+    this.weight.update(playerPos, velocity, grounded, crouching, dt)
 
     // (rest of the normal-mode update follows)
     // Place the character so its feet sit at the capsule bottom.
@@ -199,7 +210,8 @@ export class ThirdPersonCharacter {
     const delta = wrapAngle(cameraYaw + Math.PI - this.yaw)
     this.yaw += delta * (1 - Math.exp(-YAW_LERP_RATE * dt))
 
-    const move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
+    let move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
+    if (grounded && this.weight.braking) move = { state: 'idle', speed: 0, legYaw: 0 }
     this.updateJump(velocity, grounded, jumping, move, dt)
     this.lastMove = move
     this.locomotion = this.jump?.state ?? move.state
@@ -208,6 +220,10 @@ export class ThirdPersonCharacter {
     const legYaw = this.jump?.state === 'jump' ? 0 : move.legYaw
     this.legYaw += (legYaw - this.legYaw) * (1 - Math.exp(-LEG_YAW_LERP_RATE * dt))
     this.object.rotation.y = this.yaw + this.legYaw
+    this.lean = this.weight.lean(this.object.rotation.y)
+    // Straight after hanging on a ledge the lean toward the wall fades out.
+    this.object.rotation.x += (this.lean.forward - this.object.rotation.x) * (1 - Math.exp(-3 * YAW_LERP_RATE * dt))
+    this.object.rotation.z = this.lean.right
 
     if (this.jump) this.animator.setJump(this.jump.state, this.jump.progress)
     else this.animator.setLocomotion(move.state, move.speed)
@@ -217,6 +233,8 @@ export class ThirdPersonCharacter {
       soleY: playerPos.y - capsuleBottom,
       planted: grounded && !this.jump,
       maxHeight: crouching ? CROUCHED_TOP : undefined,
+      sink: this.weight.sink,
+      placeFeet: this.jump ? undefined : this.weight.placeFeet,
     }, dt)
   }
 
@@ -252,7 +270,8 @@ export class ThirdPersonCharacter {
    * pass doesn't overwrite it.
    */
   applySpineAim(pitch: number) {
-    this.spineAim.apply(this.object.rotation.y, pitch, -this.legYaw)
+    const { forward, right } = this.lean
+    this.spineAim.apply(this.object.rotation.y, pitch + forward * CHEST_LEVELLING, -this.legYaw, right * CHEST_LEVELLING)
   }
 
   /** Fall over and stay down until `revive()`. */
@@ -266,6 +285,7 @@ export class ThirdPersonCharacter {
     this.jump = null
     this.airTime = 0
     this.legYaw = 0
+    this.weight.reset()
     this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
   }
 
@@ -275,6 +295,7 @@ export class ThirdPersonCharacter {
     this.legIK.restore()
     this.object.position.set(playerPos.x, playerPos.y - capsuleBottom + this.feetOffset, playerPos.z)
     this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
+    this.object.rotation.z *= Math.exp(-YAW_LERP_RATE * dt)
     this.animator.update(dt)
   }
 
@@ -290,6 +311,10 @@ export class ThirdPersonCharacter {
     if (!this.head) return
     const s = visible ? 1 : 0.0001
     this.head.scale.setScalar(s)
+    // Gear around the eyes that hangs on other bones too is a mesh of its own.
+    this.object.traverse((node) => {
+      if (node.name === 'head' && (node as Mesh).isMesh) node.visible = visible
+    })
   }
 
   /** Middle of the head, for hits on it. */

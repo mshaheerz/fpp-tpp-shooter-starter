@@ -21,7 +21,7 @@ const LAGGING_BYTES = 48 * 1024
 const STUCK_BYTES = 8 * 1024 * 1024
 const PING_INTERVAL = 10_000
 
-const CONDITIONS = ['day', 'sunset', 'night', 'rain', 'fog', 'rainyNight', 'random']
+const CONDITIONS = ['day', 'clouds', 'sunset', 'night', 'rain', 'fog', 'rainyNight', 'random']
 
 interface Member extends RoomPlayer {
   socket: WebSocket

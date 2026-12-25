@@ -37,6 +37,8 @@ export class WeaponShooter {
     private shells: BulletInstancedParticleSystem,
     private onHit?: (hit: HitInfo, stats: WeaponStats, shotDir: Vector3) => void,
     private onShot?: (muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats, length?: number) => void,
+    /** A rocket leaves: where the line of sight starts, its direction, and the muzzle. */
+    private onRocket?: (from: Vector3, direction: Vector3, muzzle: Vector3, stats: WeaponStats) => void,
   ) {}
 
   fire(camera: CameraRig, stats: WeaponStats, playerBody: RAPIER.RigidBody, onCameraShake: (amount: number) => void) {
@@ -54,6 +56,14 @@ export class WeaponShooter {
       _dir.x += Math.cos(ang) * r
       _dir.y += Math.sin(ang) * r
       _dir.normalize()
+    }
+
+    if (stats.isLauncher) {
+      this.weapons.getMuzzleWorld(_muzzle)
+      this.muzzleFx.spawn(_muzzle, 1, 0.05, 0.9, 5, _dir)
+      this.onRocket?.(_origin.clone(), _dir.clone(), _muzzle.clone(), stats)
+      onCameraShake(stats.cameraShake)
+      return
     }
 
     const hit = this.physics.raycast(

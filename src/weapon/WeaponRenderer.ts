@@ -19,13 +19,14 @@ export class WeaponRenderer {
     await Promise.all((Object.keys(WEAPONS) as WeaponId[]).map((id) => this.get(id)))
   }
 
-  async equip(id: WeaponId, hand: Object3D) {
+  async equip(id: WeaponId, hand: Object3D, firstPerson = false) {
     const request = ++this.equipRequest
     const model = await this.get(id)
     if (request !== this.equipRequest) return
 
     for (const other of this.models.values()) other.visible = other === model
-    mountWeapon(model, hand, WEAPONS[id].mount)
+    const { mount, firstPersonMount } = WEAPONS[id]
+    mountWeapon(model, hand, firstPerson ? { ...mount, ...firstPersonMount } : mount)
     this.current = id
     this.hand = hand
   }

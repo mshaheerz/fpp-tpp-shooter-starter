@@ -16,6 +16,7 @@ import {
   MeshStandardMaterial,
   BoxGeometry,
   Vector3,
+  type WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -24,6 +25,7 @@ import { loadMap } from './maps'
 import { modelsOfMap } from './maps/modelsOfMap'
 import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
 import { Sky } from './Sky'
+import { loadPhotoSky } from './weather/photoSky'
 import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
 import { ColliderBatcher } from './maps/ColliderBatcher'
 import { canBatch, PropBatcher } from './maps/PropBatcher'
@@ -58,6 +60,8 @@ export class Scene {
   readonly hemi = new HemisphereLight()
   private readonly sky = new Sky()
   private conditions = DEFAULT_CONDITIONS
+  /** Settles once the sky of the current weather can be drawn. */
+  skyReady: Promise<void> = Promise.resolve()
   /** How far one sees on this map in clear weather, compared to a map of 60 m. */
   private viewScale = 1
   private readonly sunOffset = new Vector3()
@@ -83,7 +87,7 @@ export class Scene {
   /** Root group for the currently-loaded map, or null when no map is loaded. */
   private activeMapRoot: Group | null = null
 
-  constructor() {
+  constructor(private readonly gl: WebGLRenderer) {
     this.three.fog = new Fog(0xffffff, FOG.near, FOG.far)
     this.three.add(this.sky.object)
 
@@ -119,8 +123,29 @@ export class Scene {
     this.sunSpaceInverse.copy(this.sunSpace).invert()
     this.sky.setConditions(conditions)
     this.three.fog!.color.set(haze)
+    this.skyReady = this.showSky(conditions)
     this.placeHaze()
     this.moveShadows(_focus.set(0, 0, 0))
+  }
+
+  /** Swap in the photographed sky and its light, or take them away. */
+  private async showSky(conditions: Conditions) {
+    if (!conditions.photo) {
+      this.sky.setPhoto(null)
+      this.three.environment = null
+      return
+    }
+    try {
+      const { picture, light } = await loadPhotoSky(this.gl, conditions.photo)
+      // The weather may have changed meanwhile.
+      if (this.conditions !== conditions) return
+      this.sky.setPhoto(picture)
+      this.three.environment = light
+    } catch (error) {
+      console.warn('[sky] using the drawn sky', error)
+      // Without the photograph's light, the shade would be black.
+      if (this.conditions === conditions) this.hemi.intensity = DEFAULT_CONDITIONS.ambient.intensity
+    }
   }
 
   add(obj: Object3D) {

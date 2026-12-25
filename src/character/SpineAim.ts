@@ -35,8 +35,9 @@ export class SpineAim {
    * @param facing world yaw of the model
    * @param pitch radians to aim up (positive) or down
    * @param twist radians to turn the chest about the vertical axis
+   * @param roll radians to tilt the chest to its left
    */
-  apply(facing: number, pitch: number, twist: number) {
+  apply(facing: number, pitch: number, twist: number, roll = 0) {
     this.unaimed = this.bones.map((bone) => bone.quaternion.clone())
     const share = 1 / this.bones.length
 
@@ -46,6 +47,10 @@ export class SpineAim {
     _axis.set(Math.cos(facing), 0, -Math.sin(facing))
     const bend = clamp(pitch, -MAX_BEND, MAX_BEND)
     for (const bone of this.bones) this.turn(bone, _axis, -bend * share)
+    if (roll !== 0) {
+      _axis.set(Math.sin(facing), 0, Math.cos(facing))
+      for (const bone of this.bones) this.turn(bone, _axis, -roll * share)
+    }
     _axis.set(0, 1, 0)
     for (const bone of this.bones) this.turn(bone, _axis, twist * share)
   }

@@ -28,7 +28,8 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Two views** | Switch between first and third person at any time. Both show the same body and weapon, and bullets go to the crosshair in both. |
 | **Movement** | Sprint, crouch, jump, climb ledges, walk up stairs and stand still on slopes. |
 | **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
-| **Combat** | Rifle, pistol and knife, headshots, explosions that spare those behind cover, and feedback on every hit. |
+| **Weight** | Characters lean into turns, catch a sudden stop with their feet and bend their knees when they land. |
+| **Combat** | Two rifles, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
 | **Three modes** | Free roam, Team deathmatch, and Battleground with loot and a shrinking zone. |
 | **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
@@ -92,7 +93,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Shift | Sprint |
 | Ctrl / C | Crouch |
 | Space | Jump (hold for full height) |
-| 1 / 2 / 3 | Rifle, pistol, knife |
+| 1 / 2 / 3 / 4 / 5 | AK-47, pistol, knife, VX-9, rocket launcher |
 | R | Reload |
 | F | Pick up (Battleground), get into or out of a car |
 | H | Use a med kit (Battleground) |

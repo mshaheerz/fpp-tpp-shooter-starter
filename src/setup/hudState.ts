@@ -54,11 +54,7 @@ function placeTags(mates: Mate[], { three }: CameraRig): HUDFrame['tags'] {
   })
 }
 
-const WEAPON_SLOTS = [
-  { ...WEAPONS.ak47, key: '1' },
-  { ...WEAPONS.pistol, key: '2' },
-  { ...WEAPONS.knife, key: '3' },
-]
+const WEAPON_SLOTS = Object.values(WEAPONS)
 
 function pickBanner(match: Match['state'], kills: number): HUDFrame['banner'] {
   if (match.notice !== undefined) return match.notice ?? undefined

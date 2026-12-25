@@ -1,4 +1,4 @@
-import { Color, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
+import { Color, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, type Texture } from 'three'
 import { noiseTexture } from './common/noiseTexture'
 import type { Conditions } from './weather/conditions'
 
@@ -29,6 +29,8 @@ uniform vec3 uCloudLight;
 uniform vec3 uCloudShade;
 uniform float uCover;
 uniform float uStars;
+uniform sampler2D uPhoto;
+uniform bool uHasPhoto;
 
 float cloudAt(vec2 p) {
   vec2 wind = vec2(uTime * 0.0011, uTime * 0.0004);
@@ -70,7 +72,13 @@ void main() {
     color = mix(color, cloudColor, cloud * 0.94);
   }
 
-  color = mix(uHaze, color, smoothstep(0.0, 0.24, dir.y));
+  float clear = smoothstep(0.0, 0.24, dir.y);
+  if (uHasPhoto) {
+    vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+    color = sRGBTransferOETF(texture2D(uPhoto, at)).rgb;
+    clear = smoothstep(0.0, 0.07, dir.y);
+  }
+  color = mix(uHaze, color, clear);
   // A little noise hides the bands in the gradient.
   color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(color, 1.0);
@@ -99,6 +107,8 @@ export class Sky {
         uCloudShade: { value: new Vector3() },
         uCover: { value: 0 },
         uStars: { value: 0 },
+        uPhoto: { value: null },
+        uHasPhoto: { value: false },
         uTime: { value: Math.random() * 1000 },
       },
       depthWrite: false,
@@ -124,6 +134,12 @@ export class Sky {
     uniforms.uCover.value = sky.cover
     uniforms.uStars.value = sky.stars
     uniforms.uSun.value.set(...toSun).normalize()
+  }
+
+  /** Show a photograph of a whole sky, or the drawn sky with null. */
+  setPhoto(picture: Texture | null) {
+    this.material.uniforms.uPhoto.value = picture
+    this.material.uniforms.uHasPhoto.value = picture !== null
   }
 
   update(dt: number) {
