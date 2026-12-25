@@ -23,6 +23,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 import { loadMap } from './maps'
 import { modelsOfMap } from './maps/modelsOfMap'
+import { realisticGround, realisticProp } from './maps/realistic'
 import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
 import { Sky } from './Sky'
 import { loadPhotoSky } from './weather/photoSky'
@@ -229,7 +230,7 @@ export class Scene {
   startMap(
     physics: PhysicsSystem,
     name: string,
-    opts?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean },
+    opts?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: boolean },
   ): MapBuilder {
     // Tear down any previous map first so loadMapById() can be called again.
     this.clearMap(physics)
@@ -258,6 +259,10 @@ export class Scene {
       base.receiveShadow = true
       root.add(base)
       base.updateMatrixWorld(true)
+      if (opts?.realistic) {
+        // Until it has loaded, the ground has its plain colour.
+        realisticGround(groundSize).then((material) => { base.material = material }, (error) => console.warn('[map] plain ground', error))
+      }
       this.groundSurface = surfaceOfColor(groundColor)
       this.surroundings = new Surroundings(this.groundSurface === 'grass' ? { woods: 0.3 } : {})
       this.registerObjectColliders(base, physics, this.groundSurface)
@@ -273,7 +278,10 @@ export class Scene {
 
     const place: MapBuilder['place'] = async (url, pos, rotY = 0, scale = 1, reactive, desiredHeight) => {
       try {
-        const o = await this.loadProp(url)
+        let o = await this.loadProp(url)
+        const real = opts?.realistic && !desiredHeight
+          ? await realisticProp(url, o, scale, { x: pos[0], z: pos[2] }, (model) => this.loadProp(model)) : null
+        if (real?.hasOwnShape) o = real.object
         o.position.set(pos[0], pos[1], pos[2])
         o.rotation.y = rotY
         if (desiredHeight && desiredHeight > 0) {
@@ -296,7 +304,15 @@ export class Scene {
             if ((node as Mesh).isMesh) (node as Mesh).material = new MeshStandardMaterial({ color: groundColor, roughness: 0.98 })
           })
         }
+        const drawn = real?.object ?? o
+        if (drawn !== o) {
+          drawn.position.copy(o.position)
+          drawn.rotation.copy(o.rotation)
+          drawn.scale.copy(o.scale)
+          drawn.updateMatrixWorld(true)
+        }
         if (reactive) {
+          o = drawn
           root.add(o)
           this.addReactiveTarget(o, reactive.kind, reactive.hp, physics, surface)
         } else {
@@ -312,7 +328,7 @@ export class Scene {
             slope.updateMatrixWorld(true)
             colliders.addMesh(slope, surface)
           }
-          batcher.add(o, url.slice(0, url.lastIndexOf('/')))
+          batcher.add(drawn, url.slice(0, url.lastIndexOf('/')))
         }
         loadedAny = true
       } catch (error) {

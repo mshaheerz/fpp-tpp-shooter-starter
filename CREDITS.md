@@ -58,6 +58,20 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 | `ak47.glb`, `pistol.glb`, `knife.glb` | Most likely the [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) by Quaternius, going by the look and the names inside the files | CC0 |
 | `vx9.glb`, `launcher.glb` | The rifle and rocket launcher from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D, made lighter for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
 
+## Realistic props and surfaces (`public/assets/real`)
+
+All CC0, from [Poly Haven](https://polyhaven.com), made smaller and lighter for the game.
+
+| File | Source |
+| --- | --- |
+| `barrel-red.glb`, `barrel-blue.glb` | [Barrel 01](https://polyhaven.com/a/Barrel_01), [Barrel 03](https://polyhaven.com/a/barrel_03) |
+| `tyre.glb`, `covered-car.glb`, `road-barrier.glb` | [Old Tyre](https://polyhaven.com/a/old_tyre), [Covered Car](https://polyhaven.com/a/covered_car), [Concrete Road Barrier](https://polyhaven.com/a/concrete_road_barrier) |
+| `surfaces/slabs`, `surfaces/concrete` | [Concrete Slab Wall 02](https://polyhaven.com/a/concrete_slab_wall_02), [Concrete Layers 02](https://polyhaven.com/a/concrete_layers_02) |
+| `surfaces/corrugated`, `surfaces/rust` | [Rusty Painted Metal](https://polyhaven.com/a/rusty_painted_metal), [Rusty Metal Sheet](https://polyhaven.com/a/rusty_metal_sheet) |
+| `surfaces/wood`, `surfaces/sack`, `surfaces/dirt` | [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt), [Hessian 230](https://polyhaven.com/a/hessian_230), [Dirt Floor](https://polyhaven.com/a/dirt_floor) |
+
+The crates, containers, walls, sandbags and tanks that wear these surfaces are made in code.
+
 ## Props and effects (`public/assets/kenney`)
 
 All CC0.

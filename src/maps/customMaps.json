@@ -28,6 +28,7 @@
       "kind": "props",
       "groundSize": 90,
       "groundColor": 11901546,
+      "realistic": true,
       "playArea": 36
     }
   }

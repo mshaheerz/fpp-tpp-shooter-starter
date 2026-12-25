@@ -5,8 +5,11 @@ import customMaps from './customMaps.json'
  * Studio always shows a map at the size and place the game plays it.
  */
 export type MapScene = (
-  /** A flat ground; everything on it comes from the map's layout file. */
-  | { kind: 'props'; groundSize: number; groundColor: number }
+  /**
+   * A flat ground; everything on it comes from the map's layout file. With
+   * `realistic` the game draws detailed models in place of the simple props.
+   */
+  | { kind: 'props'; groundSize: number; groundColor: number; realistic?: boolean }
   /** One pre-authored model, with the layout's props added on top. */
   | { kind: 'glb'; file: string; scale: number }
 ) & {

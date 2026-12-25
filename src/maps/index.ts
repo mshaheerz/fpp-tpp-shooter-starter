@@ -27,7 +27,7 @@ export interface MapDefinition extends Omit<MapMeta, 'modes' | 'isDraft'> {
   /** Optional ground-plane override (size in meters, color, or skip the default
    *  flat plane entirely — set `noDefaultGround: true` for monolithic GLB maps
    *  that ship their own floor geometry). */
-  scene?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean }
+  scene?: { groundSize?: number; groundColor?: number; noDefaultGround?: boolean; realistic?: boolean }
   /** Only the ground is enough, e.g. for a new map without props yet. */
   canBeEmpty?: boolean
   /** Place props / set up reactive targets here. */
