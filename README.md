@@ -137,7 +137,7 @@ npm start
 This serves the game and its rooms on port 8080 (set `PORT` for another).
 
 - **Same network:** friends open `http://<your computer's address>:8080`.
-- **Over the internet, from your computer:** a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) gives you a temporary public link, without an account: `cloudflared tunnel --url http://localhost:8080`.
+- **Over the internet, from your computer:** a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) gives you a temporary public link, without an account. Install `cloudflared` once, then run `npm run online`: it builds the game, starts the server and shows the link. Ctrl + C stops both.
 - **On a public server:** run the same two commands on one with WebSocket support and HTTPS, as a single process. Hosts that only serve files can't run rooms.
 
 Never put `npm run dev` on the internet: the Map Studio in it can write files.
@@ -417,6 +417,7 @@ public/assets/     Models, animations, sounds and map layouts
 | `npm run dev` | Development server with the game, rooms and Studio |
 | `npm run build` | Checks the types and builds into `dist/` |
 | `npm start` | Serves the built game and online rooms |
+| `npm run online` | Builds and serves the game, with a public Cloudflare link |
 | `npm run studio` | Opens the Map Studio |
 | `npm run map` | Builds maps from the command line |
 | `npm run structures` | Makes the ramp, stairs, container and hill models again |

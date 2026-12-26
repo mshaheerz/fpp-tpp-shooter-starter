@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "tsx server/index.ts",
+    "online": "node --import tsx scripts/online.ts",
     "layouts": "node scripts/generate-layouts.cjs",
     "inspect-glb": "tsx scripts/inspect-glb.ts",
     "convert-fbx": "node scripts/convert-fbx-to-glb.cjs",
