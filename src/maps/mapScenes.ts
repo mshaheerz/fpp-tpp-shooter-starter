@@ -1,4 +1,5 @@
 import customMaps from './customMaps.json'
+import type { GameMode } from '../modes/session'
 import type { Ground } from './realistic/surfaces'
 
 /**
@@ -40,6 +41,8 @@ export interface CustomMap {
   description?: string
   /** Not finished: only the Studio shows it, not the game's menus. */
   isDraft?: boolean
+  /** The modes it is made for; going by its size if left out. */
+  modes?: GameMode[]
   scene: MapScene
 }
 

@@ -90,10 +90,12 @@ export class Scene {
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private debris = new Debris()
   private reactiveTargets = new Set<ReactiveTarget>()
+  /** The props that broke since the map was loaded. */
+  private readonly broken = new Map<string, ReactiveTarget>()
   /** False while another computer decides which props break; they are then only pushed around here. */
   breaksProps = true
   /** Fired when a prop breaks, with its `id`. */
-  onPropBroken?: (id: string) => void
+  onPropBroken?: (id: string, kind: ReactiveKind) => void
   private dynamicProps: DynamicProp[] = []
   private physics: PhysicsSystem | null = null
   /** Settles once the flat ground looks like what it is made of. */
@@ -483,6 +485,7 @@ export class Scene {
     this.mapColliders.clear()
     this.surfaces.clear()
     this.reactiveTargets.clear()
+    this.broken.clear()
     this.reactiveByCollider.clear()
     this.debris.clear()
     if (this.activeMapRoot) {
@@ -573,6 +576,33 @@ export class Scene {
     return target ? this.breakTarget(target) : { kind: 'none', destroyed: false }
   }
 
+  /** What a prop is, its middle, and half its height. */
+  propInfo(id: string): { kind: ReactiveKind; center: Vector3; radius: number } | null {
+    const target = this.propById(id)
+    return target ? { kind: target.kind, center: centerOf(target), radius: getHeight(target.object) / 2 } : null
+  }
+
+  get brokenProps(): string[] {
+    return [...this.broken.keys()]
+  }
+
+  /** Where a broken prop would come back; null if it isn't broken. */
+  homeOf(id: string): Vector3 | null {
+    return this.broken.get(id)?.home.position ?? null
+  }
+
+  /** Put a broken prop back where the map has it, as good as new. */
+  restoreProp(id: string) {
+    const target = this.broken.get(id)
+    if (!target || !this.physics) return
+    this.broken.delete(id)
+    const { object, home, kind, maxHp, surface } = target
+    object.position.copy(home.position)
+    object.quaternion.copy(home.quaternion)
+    object.visible = true
+    this.addReactiveTarget(object, kind, maxHp, this.physics, surface)
+  }
+
   /** Where the props are that moved since the last call. */
   movedProps(): PropPose[] {
     const moved: PropPose[] = []
@@ -632,7 +662,7 @@ export class Scene {
     target.hp -= damage
     if (target.hp > 0 || !this.breaksProps) return { kind: target.kind, destroyed: false }
     const broken = this.breakTarget(target)
-    this.onPropBroken?.(target.id)
+    this.onPropBroken?.(target.id, target.kind)
     return broken
   }
 
@@ -642,6 +672,7 @@ export class Scene {
     if (target.kind !== 'barrel') this.breakIntoBoards(target, center)
     target.object.visible = false
     this.reactiveTargets.delete(target)
+    this.broken.set(target.id, target)
 
     if (this.physics) {
       if (target.body) {
@@ -731,6 +762,8 @@ export class Scene {
       destroyed: false,
       body: null,
       lastHitDamage: 0,
+      surface,
+      home: { position: object.position.clone(), quaternion: object.quaternion.clone() },
     }
     this.reactiveTargets.add(target)
     object.traverse((node) => { node.castShadow = node.receiveShadow = true })
@@ -926,6 +959,9 @@ interface ReactiveTarget {
   destroyed: boolean
   body: RAPIER.RigidBody | null
   lastHitDamage: number
+  surface: Surface
+  /** Its place on the map. */
+  home: { position: Vector3; quaternion: Quaternion }
 }
 
 export interface BulletReaction {

@@ -3,12 +3,14 @@ import type { EnemySquad } from '../ai/EnemySquad'
 import type { ItemKind, Item } from './Loot'
 import type { BattlegroundConfig, BattlegroundState } from './BattlegroundMatch'
 import type { TdmConfig, TdmState } from './TdmMatch'
+import type { TrainingState } from './Training'
 
-export type GameMode = 'roam' | 'tdm' | 'battleground'
+export type GameMode = 'roam' | 'tdm' | 'battleground' | 'training'
 
 /** What to play, as picked in the menu. */
 export type SessionConfig = { conditions?: ConditionsChoice } & (
   | { mode: 'roam' }
+  | { mode: 'training' }
   /** The rest is in the room's settings. */
   | { mode: 'online' }
   | ({ mode: 'tdm' } & TdmConfig)
@@ -43,7 +45,7 @@ export interface Match {
   /** Things that move with the picture instead of the physics. */
   animate?(dt: number): void
   readonly squad: EnemySquad
-  readonly state: TdmState | BattlegroundState
+  readonly state: TdmState | BattlegroundState | TrainingState
   update(dt: number): void
   dispose(): void
 }

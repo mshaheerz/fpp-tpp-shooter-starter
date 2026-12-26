@@ -10,6 +10,7 @@ import type { MapLayout } from '../maps/layoutTypes'
 import { BattlegroundMatch } from '../modes/BattlegroundMatch'
 import type { Match, SessionConfig } from '../modes/session'
 import { TdmMatch } from '../modes/TdmMatch'
+import { Training } from '../modes/Training'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 
 export interface MatchControllerDeps {
@@ -36,7 +37,15 @@ export function createMatchController(deps: MatchControllerDeps) {
 
   function startMatch(config: Exclude<SessionConfig, { mode: 'roam' | 'online' }>) {
     endMatch()
-    match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
+    if (config.mode === 'training') match = createTraining()
+    else match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
+  }
+
+  function createTraining() {
+    const { physics, scene, player, damage, logic, enemyEvents } = deps
+    return new Training({
+      physics, scene, player, damage, logic, enemyEvents, pool: deps.enemyPool, layout: deps.getLayout(), getPlayerSpawn: deps.getPlayerSpawn,
+    })
   }
 
   function finish() {
