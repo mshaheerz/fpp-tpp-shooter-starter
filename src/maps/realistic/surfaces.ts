@@ -1,6 +1,7 @@
 import {
   DoubleSide, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, type Material, type Texture,
 } from 'three'
+import { withBounce } from '../../light/bounceShader'
 
 export const REAL_FOLDER = './assets/real/'
 
@@ -90,7 +91,8 @@ async function loadLeaves() {
 }
 
 /** Leaves are lit by the shape of the whole tree, so the back of a card is no darker than its front. */
-const litFromBothSides: Material['onBeforeCompile'] = (shader) => {
+const litFromBothSides: Material['onBeforeCompile'] = (shader, gl) => {
+  withBounce(shader, gl)
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;')
 }
 
@@ -121,7 +123,8 @@ export function groundMaterial({ surface: name, tint }: Ground): Promise<MeshSta
 }
 
 /** Darker and lighter patches many metres wide hide that the picture repeats. */
-const varied: Material['onBeforeCompile'] = (shader) => {
+const varied: Material['onBeforeCompile'] = (shader, gl) => {
+  withBounce(shader, gl)
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     vec2 patchAt = mat2( 0.8, 0.6, -0.6, 0.8 ) * vMapUv;
     float patchy = dot( texture2D( map, patchAt * 0.083 ).rgb + texture2D( map, patchAt * 0.029 ).rgb, vec3( 0.333 ) );

@@ -12,6 +12,8 @@ export class LightingDebugger {
 
   constructor(private scene: Scene) {
     this.clearExistingLights()
+    // It was worked out for the lights that are gone now.
+    scene.bounced.setEnabled(false)
     this.ambient = new AmbientLight(0xffffff, 0.3)
     scene.three.add(this.ambient)
 

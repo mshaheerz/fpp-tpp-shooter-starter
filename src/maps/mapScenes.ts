@@ -17,6 +17,8 @@ export type MapScene = (
 ) & {
   /** How far from the centre characters can walk, in metres. */
   playArea?: number
+  /** False leaves out the light that surfaces throw onto each other; see `light/BouncedLight.ts`. Only realistic maps have it. */
+  bouncedLight?: boolean
 }
 
 /** From this play area (m from the centre) on, a map is an open one. */

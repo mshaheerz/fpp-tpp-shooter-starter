@@ -27,7 +27,8 @@ import { modelsOfMap } from './maps/modelsOfMap'
 import { layGround, realisticPart, realisticProp } from './maps/realistic'
 import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
-import { DEFAULT_PLAY_AREA, playAreaOf } from './maps/mapScenes'
+import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
+import { BouncedLight } from './light/BouncedLight'
 import { Sky } from './Sky'
 import { loadPhotoSky } from './weather/photoSky'
 import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
@@ -64,6 +65,7 @@ export class Scene {
   readonly hemi = new HemisphereLight()
   private readonly sky = new Sky()
   private conditions = DEFAULT_CONDITIONS
+  readonly bounced = new BouncedLight(this.three)
   /** Settles once the sky of the current weather can be drawn. */
   skyReady: Promise<void> = Promise.resolve()
   /** How far one sees on this map in clear weather, compared to a map of 60 m. */
@@ -89,6 +91,8 @@ export class Scene {
   onPropBroken?: (id: string) => void
   private dynamicProps: DynamicProp[] = []
   private physics: PhysicsSystem | null = null
+  /** Settles once the flat ground looks like what it is made of. */
+  private groundDrawn: Promise<void> = Promise.resolve()
   /** Root group for the currently-loaded map, or null when no map is loaded. */
   private activeMapRoot: Group | null = null
 
@@ -138,18 +142,23 @@ export class Scene {
     if (!conditions.photo) {
       this.sky.setPhoto(null)
       this.three.environment = null
+      this.bounced.setLight(conditions)
       return
     }
     try {
-      const { picture, light } = await loadPhotoSky(this.gl, conditions.photo)
+      const { picture, light, coarse } = await loadPhotoSky(this.gl, conditions.photo)
       // The weather may have changed meanwhile.
       if (this.conditions !== conditions) return
       this.sky.setPhoto(picture)
       this.three.environment = light
+      this.bounced.setLight(conditions, coarse)
     } catch (error) {
       console.warn('[sky] using the drawn sky', error)
       // Without the photograph's light, the shade would be black.
-      if (this.conditions === conditions) this.hemi.intensity = DEFAULT_CONDITIONS.ambient.intensity
+      if (this.conditions !== conditions) return
+      const { intensity } = DEFAULT_CONDITIONS.ambient
+      this.hemi.intensity = intensity
+      this.bounced.setLight({ ...conditions, ambient: { ...conditions.ambient, intensity } })
     }
   }
 
@@ -252,7 +261,7 @@ export class Scene {
     const ground = typeof opts?.realistic === 'object' ? opts.realistic : null
     /** Draw a part of the ground as what it is made of. Until that has loaded, it has its plain colour. */
     const drawGround = (mesh: Mesh) => {
-      if (ground) layGround(mesh, ground).catch((error) => console.warn('[map] plain ground', error))
+      if (ground) this.groundDrawn = layGround(mesh, ground).catch((error) => console.warn('[map] plain ground', error))
     }
 
     // Monolithic GLB maps ship their own ground — skip the default plane so the
@@ -423,6 +432,7 @@ export class Scene {
    * be loaded. Safe to call when no map is loaded.
    */
   clearMap(physics: PhysicsSystem) {
+    this.bounced.setMap(null)
     // Remove dynamic reactive bodies first (they own Rapier rigid bodies).
     for (const d of this.dynamicProps) {
       try { physics.world.removeRigidBody(d.body) } catch { /* already gone */ }
@@ -458,6 +468,13 @@ export class Scene {
     await mod.build(builder)
     builder.finish()
     this.setViewDistance(playAreaOf(id))
+    const map = getMapScene(id)
+    if (map?.realistic && map.bouncedLight !== false) {
+      // Its colour is most of what is thrown back.
+      await this.groundDrawn
+      const moving = new Set([...this.reactiveTargets].map(({ object }) => object))
+      this.bounced.setMap({ root: builder.root, playArea: playAreaOf(id), floor: 0, isMoving: (object) => moving.has(object) })
+    }
     if (!builder.didLoadAny() && !mod.canBeEmpty) {
       this.clearMap(physics)
       return false
