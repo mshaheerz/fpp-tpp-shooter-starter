@@ -10,6 +10,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDefinition } from './characterRegistry'
+import { lightPlayer } from '../light/playerLight'
 import { buildKnifeClips } from './knifeClips'
 import { findBoneByAnySuffix } from './rigHelpers'
 
@@ -157,6 +158,8 @@ async function loadFiles(definition: CharacterDefinition): Promise<CharacterAsse
       if ((m as SkinnedMesh).isSkinnedMesh) m.frustumCulled = false
     }
   })
+
+  lightPlayer(baseRoot)
 
   // Normalize differently-authored rigs to the same gameplay height.
   baseRoot.updateMatrixWorld(true)

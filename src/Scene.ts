@@ -30,6 +30,7 @@ import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
 import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
 import { BouncedLight } from './light/BouncedLight'
+import { playerLight } from './light/playerLight'
 import { CAMERA_FAR } from './Camera'
 import { settings, watchSettings } from './settings'
 import { Sky } from './Sky'
@@ -167,6 +168,7 @@ export class Scene {
     this.hemi.color.set(ambient.sky)
     this.hemi.groundColor.set(ambient.ground)
     this.hemi.intensity = ambient.intensity
+    playerLight.value = conditions.isDark ? 0 : 1
     this.setSunDirection(...toSun)
     this.sky.setConditions(conditions)
     this.three.fog!.color.set(haze)
