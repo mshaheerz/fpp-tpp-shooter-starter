@@ -155,6 +155,14 @@ export class EnemySquad {
     }
   }
 
+  remove(enemy: Enemy) {
+    const index = this.members.indexOf(enemy)
+    if (index < 0) return
+    this.members.splice(index, 1)
+    this.deps.damage.unregister(enemy)
+    enemy.dispose()
+  }
+
   interpolate(alpha: number) {
     for (const enemy of this.members) enemy.interpolate(alpha, this.viewer)
   }

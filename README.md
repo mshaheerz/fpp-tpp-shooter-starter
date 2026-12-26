@@ -32,7 +32,7 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
 | **Scopes and bag** | Fit a 2x, 3x, 4x or 8x sniper scope and look through it. Carry, swap and drop guns, scopes, ammunition and med kits. |
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
-| **Three modes** | Free roam, Team deathmatch, and Battleground with loot and a shrinking zone. |
+| **Four modes** | Free roam, Team deathmatch, Battleground with loot and a shrinking zone, and Training. |
 | **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
 | **Cars** | Drive them, crash them, run people over, or shoot them until they blow up. |
 | **Weather and time of day** | Clear day, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
@@ -62,11 +62,13 @@ The menu only shows the maps that suit the chosen mode.
 - **Free roam**: fight the guards placed on the map, and come back after dying.
 - **Team deathmatch**: you against a squad of bots, one life per round.
 - **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins.
+- **Training**: every gun and scope with endless rounds, targets up to 200 m away and dummies that come back. Nobody shoots at you.
 
 | Map | Modes | What it's like |
 |---|---|---|
 | Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
 | Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
+| Training Ground (draft) | Training | A firing range, and courses for sliding, leaning and climbing |
 | Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
@@ -80,6 +82,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Address | What it does |
 |---|---|
 | `/?map=pine-valley` | Free roam on a map, without the menu |
+| `/?map=training-ground` | Training |
 | `/?map=scrap-yard&tdm=6` | Team deathmatch against 6 bots (up to 12) |
 | `/?map=pine-valley&battleground=25` | Battleground with 25 opponents (up to 40) |
 | `&weather=night` | Also `sunset`, `rain`, `fog`, `rainyNight` or `random` |

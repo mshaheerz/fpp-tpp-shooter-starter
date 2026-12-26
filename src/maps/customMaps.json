@@ -17,7 +17,10 @@
       "kind": "props",
       "groundSize": 420,
       "groundColor": 7175266,
-      "realistic": { "surface": "grass", "tint": 10862192 },
+      "realistic": {
+        "surface": "grass",
+        "tint": 10862192
+      },
       "playArea": 190
     }
   },
@@ -29,8 +32,30 @@
       "kind": "props",
       "groundSize": 90,
       "groundColor": 11901546,
-      "realistic": { "surface": "dirt", "tint": 16777215 },
+      "realistic": {
+        "surface": "dirt",
+        "tint": 16777215
+      },
       "playArea": 36
+    }
+  },
+  {
+    "id": "training-ground",
+    "name": "Training Ground",
+    "description": "A firing range up to 200 m, and courses for sliding, leaning and climbing.",
+    "isDraft": true,
+    "modes": [
+      "training"
+    ],
+    "scene": {
+      "kind": "props",
+      "groundSize": 320,
+      "groundColor": 7175266,
+      "playArea": 118,
+      "realistic": {
+        "surface": "grass",
+        "tint": 11059320
+      }
     }
   }
 ]
