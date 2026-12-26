@@ -27,8 +27,6 @@ export interface WeaponMount {
 export interface WeaponStats {
   id: WeaponId
   name: string
-  /** The key that draws it. */
-  key: string
   /** Which movement and arm clips go with it. */
   stance: WeaponStance
   /** What it is loaded with, or null for a blade. */
@@ -68,7 +66,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   ak47: {
     id: 'ak47',
     name: 'AK-47',
-    key: '1',
     stance: 'rifle',
     ammo: 'rifle',
     sound: 'ak47',
@@ -95,7 +92,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   pistol: {
     id: 'pistol',
     name: 'Pistol',
-    key: '2',
     stance: 'pistol',
     ammo: 'pistol',
     sound: 'pistol',
@@ -122,7 +118,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   knife: {
     id: 'knife',
     name: 'Knife',
-    key: '3',
     stance: 'knife',
     ammo: null,
     sound: 'pistol',
@@ -150,7 +145,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   vx9: {
     id: 'vx9',
     name: 'VX-9',
-    key: '4',
     stance: 'rifle',
     ammo: 'rifle',
     sound: 'ak47',
@@ -178,14 +172,14 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   launcher: {
     id: 'launcher',
     name: 'M7 rocket',
-    key: '5',
     stance: 'rifle',
     ammo: 'rocket',
     sound: 'ak47',
     isLauncher: true,
     modelUrl: './assets/weapons/launcher.glb',
     magSize: 1,
-    reserve: 3,
+    // Two in all: with one life per round, more would decide it.
+    reserve: 1,
     rpm: 60,
     // Only for what it says on paper: the explosion does the harm.
     damage: 0,
@@ -208,7 +202,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   sniper: {
     id: 'sniper',
     name: 'Sniper',
-    key: '6',
     stance: 'rifle',
     ammo: 'rifle',
     sound: 'sniper',

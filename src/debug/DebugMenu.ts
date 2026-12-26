@@ -15,7 +15,7 @@ import PlayerDebugger from './PlayerDebugger'
 import { WeaponTransformDebugger } from './WeaponTransformDebugger'
 
 const KEY = 'KeyN'
-const OWN_MENUS = ['map-menu', 'pause-menu', 'bag-screen']
+const OWN_MENUS = ['map-menu', 'pause-menu', 'bag-screen', 'gun-screen']
 const READOUT_INTERVAL = 500
 /** The collision shapes are read again after this many times as long as reading them took. */
 const COLLIDER_REST = 20

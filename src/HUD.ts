@@ -59,6 +59,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
   banner?: { title: string; detail?: string; tone: 'neutral' | 'good' | 'bad' }
+  /** Remind the player that B lets them pick other guns. */
+  canPickGuns?: boolean
   /** Set while the player is dead. */
   death?: { cause: string; time: number; respawnIn?: number }
   /** Whom the player watches while out, in an online match. */
@@ -201,6 +203,11 @@ export class HUD {
       this.drawHands(frame)
       if (frame.driving) this.drawDashboard(frame.driving)
       else this.drawWeapons(frame)
+    }
+    if (frame.canPickGuns) {
+      // Above the list of guns, which the dead don't see.
+      const list = frame.death || frame.watching || frame.driving ? 0 : 110 + frame.weapons.length * 34
+      this.keyHint('B', 'Change guns', this.width - MARGIN - 82, this.height - MARGIN - 20 - list)
     }
     if (frame.banner) this.drawBanner(frame.banner)
     if (frame.fullMap) this.drawFullMap(frame)

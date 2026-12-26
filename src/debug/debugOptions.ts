@@ -9,6 +9,7 @@ import type { Scene } from '../Scene'
 import { RESOLUTIONS, savedSettings, settings, SHADOWS, trySettings, VIEW_DISTANCES, type Graphics } from '../settings'
 import { CONDITIONS, pickConditions, type ConditionsId } from '../weather/conditions'
 import type { Weather } from '../weather/Weather'
+import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 
 export type Value = number | boolean | string
 
@@ -51,6 +52,7 @@ export interface Drawn {
   scene: Scene
   cam: CameraRig
   weather: Weather
+  logic: WeaponLogicSystem
 }
 
 const TONES: Record<string, ToneMapping> = {
@@ -70,7 +72,7 @@ const _color = new Color()
 const _toSun = new Vector3()
 
 /** Everything about the picture that can be changed while playing. Later ones win over earlier ones. */
-export function createOptions({ renderer: { gl }, scene, cam, weather }: Drawn, state: DebugState): Option[] {
+export function createOptions({ renderer: { gl }, scene, cam, weather, logic }: Drawn, state: DebugState): Option[] {
   const { sun, hemi, three, sky, bounced } = scene
   const { camera: shadowCamera } = sun.shadow
   const fog = three.fog as Fog
@@ -197,6 +199,7 @@ export function createOptions({ renderer: { gl }, scene, cam, weather }: Drawn, 
 
   folder = 'Game'
   number('TIME', 'Speed (0 = frozen, offline)', [0, 2, 0.05], () => state.timeScale, (value) => { state.timeScale = value })
+  toggle('ALL_GUNS', 'All guns, in every mode', () => logic.allGuns, (value) => { logic.allGuns = value })
   toggle('NO_DAMAGE', 'You take no damage', () => state.noDamage, (value) => { state.noDamage = value })
 
   return options

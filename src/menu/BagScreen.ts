@@ -15,6 +15,8 @@ export interface BagScreenDeps {
   /** What can be found and dropped here; undefined where the player has everything. */
   getAccess: () => BagAccess | undefined
   useMedkit: () => void
+  /** The player picked the guns, and can pick others later. */
+  hasPickedGuns: () => boolean
   /** Close it and go on playing. */
   onClose: () => void
 }
@@ -36,6 +38,7 @@ export class BagScreen {
   private readonly bar = el('div', 'bag-bar', el('i'))
   private readonly groundColumn = el('section', 'bag-column is-ground', el('h3', '', 'On the ground'), this.ground)
   private readonly bagColumn = el('section', 'bag-column', el('h3', '', 'In the bag', this.space), this.bar, this.bag)
+  private readonly gunsHint = el('span', '', ' To pick other guns, press it after dying or between rounds.')
   /** What the screen shows, to draw it again only when that changes. */
   private shown = ''
   private load: Load | null = null
@@ -44,7 +47,7 @@ export class BagScreen {
     this.root.append(
       el('h2', 'screen-title', 'Bag'),
       el('div', 'bag-columns', this.groundColumn, this.bagColumn, el('section', 'bag-column is-guns', el('h3', '', 'Guns'), this.guns)),
-      el('p', 'bag-hint', el('kbd', '', 'B'), ' closes the bag. The game goes on meanwhile.'),
+      el('p', 'bag-hint', el('kbd', '', 'B'), ' closes the bag. The game goes on meanwhile.', this.gunsHint),
     )
     enableMenuKeys(this.root, deps.audio, () => deps.onClose())
     // Space jumps; it must not press the button that was used last as well.
@@ -66,6 +69,7 @@ export class BagScreen {
 
   open() {
     this.shown = ''
+    this.gunsHint.classList.toggle('hidden', !this.deps.hasPickedGuns())
     this.root.classList.remove('hidden')
     this.update()
   }
@@ -85,10 +89,10 @@ export class BagScreen {
     const access = getAccess()
     const items = listBag(logic, access?.medkits ?? 0)
     const nearby = access?.nearby ?? []
-    const guns = Object.values(WEAPONS).filter(({ id }) => logic.owned.has(id))
+    const guns = logic.carried
     const now = JSON.stringify([
       access !== undefined, items, nearby.map(({ id }) => id), logic.current,
-      guns.map(({ id, ammo }) => [id, logic.loaded[id], ammo && logic.reserve[ammo], logic.scopes.on(id)]),
+      guns.map(({ id, key }) => [id, key, logic.loaded[id], logic.scopes.on(id)]), logic.reserve,
     ])
     if (now === this.shown) return
     this.shown = now
@@ -99,7 +103,7 @@ export class BagScreen {
     if (nearby.length === 0) this.ground.append(el('p', 'bag-empty', 'Nothing within reach.'))
     this.bag.replaceChildren(...items.map(({ kind, count }) => this.bagRow(kind, count, access)))
     if (items.length === 0) this.bag.append(el('p', 'bag-empty', 'Empty.'))
-    this.guns.replaceChildren(...guns.map(({ id }) => this.gunCard(id, access)))
+    this.guns.replaceChildren(...guns.map(({ id, key }) => this.gunCard(id, key, access)))
     this.showSpace(access)
     if (focused) this.root.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus({ preventScroll: true })
   }
@@ -136,9 +140,9 @@ export class BagScreen {
     return el('div', 'bag-row', this.picture(picture), el('span', 'bag-name', name), el('strong', '', count), ...actions)
   }
 
-  private gunCard(id: WeaponId, access: BagAccess | undefined): HTMLElement {
+  private gunCard(id: WeaponId, key: string, access: BagAccess | undefined): HTMLElement {
     const { logic } = this.deps
-    const { name, key, ammo } = WEAPONS[id]
+    const { name, ammo } = WEAPONS[id]
     const isHeld = logic.current === id
     const scope = logic.scopes.on(id)
     const hold = el('button', 'gun-hold', this.picture(id), el('span', 'gun-name', el('kbd', '', key), name),

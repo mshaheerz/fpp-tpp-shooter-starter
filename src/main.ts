@@ -8,6 +8,7 @@ import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
 import { ScopeRaise } from './weapon/ScopeRaise'
+import { pickedGuns } from './weapon/loadout'
 import { WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
 import { Rockets } from './weapon/Rockets'
@@ -34,6 +35,7 @@ import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
 import { playAreaOf } from './maps/mapScenes'
 import { BagScreen } from './menu/BagScreen'
+import { GunScreen } from './menu/GunScreen'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
 import { createExplosions } from './setup/explosions'
@@ -284,7 +286,7 @@ async function main() {
   let debugMenu: DebugMenu | null = null
   if (import.meta.env.DEV && import.meta.env.VITE_DEBUG_MENU === 'true') {
     const { DebugMenu } = await import('./debug/DebugMenu')
-    debugMenu = new DebugMenu({ renderer, scene, cam, weather, physics, player, weapons, input, getNav: () => nav })
+    debugMenu = new DebugMenu({ renderer, scene, cam, weather, physics, player, weapons, logic, input, getNav: () => nav })
   }
   async function updateMinimap() {
     // Seen in daylight, whatever the weather was.
@@ -299,19 +301,47 @@ async function main() {
     audio, logic, pictures: await drawItemPictures(renderer.gl),
     getAccess: () => getMatch()?.bag,
     useMedkit: () => getMatch()?.useMedkit?.(),
+    hasPickedGuns,
+    onClose: () => closeBag(),
+  })
+  const gunScreen = new GunScreen({
+    audio,
+    // Until the round begins, they come right away.
+    onPick: () => { if (player.alive && isCountingDown()) logic.resupply(pickedGuns()) },
     onClose: () => closeBag(),
   })
 
-  function openBag() {
+  /** Whether the player brings the guns picked in the menu. Elsewhere the mode decides. */
+  function hasPickedGuns(): boolean {
+    const { mode } = sessionConfig
+    return mode === 'roam' || mode === 'tdm' || (mode === 'online' && connection.room?.settings.mode === 'tdm')
+  }
+
+  const tdmPhase = () => {
+    const state = getMatch()?.state
+    return state?.mode === 'tdm' ? state.phase : null
+  }
+  const isCountingDown = () => tdmPhase() === 'countdown'
+
+  /** After dying, and between the rounds. */
+  function canPickGuns(): boolean {
+    if (!hasPickedGuns()) return false
+    const phase = tdmPhase()
+    if (phase === null || phase === 'active') return !player.alive
+    return phase !== 'matchEnd'
+  }
+
+  function openBag(screen: BagScreen | GunScreen = bagScreen) {
     // Before the mouse is let go, so that this doesn't pause the game.
-    bagScreen.open()
+    screen.open()
     input.keepsKeys = true
     document.exitPointerLock()
   }
 
   function closeBag(goOn = true) {
-    if (!bagScreen.isOpen()) return
+    if (!bagScreen.isOpen() && !gunScreen.isOpen()) return
     bagScreen.close()
+    gunScreen.close()
     input.keepsKeys = false
     if (goOn) void input.capture()
   }
@@ -320,9 +350,13 @@ async function main() {
     const canUse = player.alive && !garage.driving
     if (input.wasPressed('KeyB')) {
       if (bagScreen.isOpen()) closeBag()
-      else if (canUse && input.engaged) openBag()
-    } else if (!canUse) {
-      closeBag()
+      else if (input.engaged && canPickGuns()) openBag(gunScreen)
+      else if (input.engaged && canUse) openBag()
+    }
+    if (bagScreen.isOpen() && !canUse) closeBag()
+    if (gunScreen.isOpen()) {
+      if (!canPickGuns()) closeBag()
+      gunScreen.explain(player.alive && isCountingDown() ? 'You get them right away.' : tdmPhase() ? 'You get them in the next round.' : 'You get them in your next life, which waits until you are done.')
     }
     bagScreen.update()
   }
@@ -420,7 +454,7 @@ async function main() {
   }
   player.onRespawn = () => {
     death = null
-    logic.resupply()
+    logic.resupply(hasPickedGuns() ? pickedGuns() : undefined)
     showPlayer(true)
     character.revive()
     cam.endDeathView()
@@ -540,7 +574,7 @@ async function main() {
       pauseMenu.close()
     }
     // The debug panels need the mouse while the game keeps running.
-    else if (!bagScreen.isOpen() && !mapMenu.isOpen() && !(import.meta.env.DEV && isDebug()) && !debugMenu?.isOpen()) pauseMenu.open(getOnline() !== null)
+    else if (!bagScreen.isOpen() && !gunScreen.isOpen() && !mapMenu.isOpen() && !(import.meta.env.DEV && isDebug()) && !debugMenu?.isOpen()) pauseMenu.open(getOnline() !== null)
   }
 
   function openMenu(screen?: 'online' | 'room') {
@@ -600,7 +634,7 @@ async function main() {
     updateBag()
     if (!garage.driving) {
       if (input.wasPressed('KeyV')) cam.toggleMode()
-      for (const { id, key } of Object.values(WEAPONS)) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
+      for (const { id, key } of logic.carried) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
     }
     if (input.wasPressed('KeyM')) document.exitPointerLock()
     const match = getMatch()
@@ -623,7 +657,7 @@ async function main() {
       // Enemies wait until the player has clicked into the game.
       if (input.engaged || getOnline()) {
         if (match) match.update(FIXED_DT)
-        else roam.update(FIXED_DT, nav)
+        else roam.update(FIXED_DT, nav, gunScreen.isOpen())
       }
       rockets.update(FIXED_DT)
       physics.step(FIXED_DT)
@@ -696,7 +730,7 @@ async function main() {
     const match = getMatch()?.state ?? null
     const online = getOnline()
     updateCountdownSound(input.engaged || online ? match : null)
-    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, online: online ?? undefined }, dt)
+    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, canPickGuns: canPickGuns(), online: online ?? undefined }, dt)
   }
 
   function frame(now: number) {
@@ -707,7 +741,7 @@ async function main() {
     const inMenu = mapMenu.isOpen()
     const isOnline = getOnline() !== null
     const paused = pauseMenu.isOpen()
-    input.muted = isOnline && paused
+    input.muted = (isOnline && paused) || gunScreen.isOpen()
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
     audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(player.position)), paused ? 0.4 : 1)
     const isWaiting = inMenu || (isPreparing && !isOnline)
@@ -731,7 +765,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 
