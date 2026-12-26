@@ -28,6 +28,7 @@ import { modelsOfMap } from './maps/modelsOfMap'
 import { layGround, realisticPart, realisticProp } from './maps/realistic'
 import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
+import { ContactShadows } from './character/ContactShadows'
 import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
 import { BouncedLight } from './light/BouncedLight'
 import { playerLight } from './light/playerLight'
@@ -91,6 +92,7 @@ export class Scene {
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private debris = new Debris()
+  private readonly contactShadows = new ContactShadows()
   private reactiveTargets = new Set<ReactiveTarget>()
   /** The props that broke since the map was loaded. */
   private readonly broken = new Map<string, ReactiveTarget>()
@@ -123,6 +125,7 @@ export class Scene {
     this.three.add(this.sun.target)
 
     this.three.add(this.hemi)
+    this.three.add(this.contactShadows.object)
     this.setConditions(DEFAULT_CONDITIONS)
     watchSettings(() => this.applyGraphics())
   }
@@ -156,6 +159,7 @@ export class Scene {
   /** Call before each picture of the game itself. */
   beforeDraw(camera: PerspectiveCamera) {
     this.bounced.begin()
+    this.contactShadows.update(this.three, camera.position)
     // With the short view distance, don't draw what the haze hides anyway.
     const far = settings.viewDistance === 'near' ? (this.three.fog as Fog).far + 5 : CAMERA_FAR
     if (camera.far === far) return

@@ -1,7 +1,9 @@
 import { Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
+import { trackContact, type BodyContact } from './ContactShadows'
 import { findBoneByAnySuffix } from './rigHelpers'
+import { furthest, solePoints } from './soles'
 
 /** How far (m) a foot reaches up onto a step or down to lower ground. */
 const MAX_REACH = 0.42
@@ -13,6 +15,10 @@ const MAX_TILT = 0.6
 const FOLLOW_RATE = 14
 /** Height (m) of the sole above the ground, in the clips, at which a foot no longer tilts. */
 const SWING_HEIGHT = 0.2
+/** A sole up to this high (m) above the ground, in the clips, is meant to stand on it; from the second height on it is lifted. */
+const STANDS_BELOW = [0.03, 0.08]
+/** A foot tilted less than this (radians) is meant to be flat; from the second angle on it rolls over its toes or heel. */
+const FLAT_BELOW = [0.14, 0.32]
 /** Unless told otherwise, the hips stay at least this far (m) above the soles. */
 const MIN_HIPS_HEIGHT = 0.34
 /** From the head bone to the top of the head (m), helmet included. */
@@ -21,6 +27,7 @@ const HEAD_TOP = 0.21
 const HEAD_MIDDLE = 0.1
 
 const UP = new Vector3(0, 1, 0)
+const DOWN = new Vector3(0, -1, 0)
 
 const _hip = new Vector3()
 const _knee = new Vector3()
@@ -33,6 +40,10 @@ const _turn = new Quaternion()
 const _parentQ = new Quaternion()
 const _footQ = new Quaternion()
 const _level = new Quaternion()
+const _ahead = new Vector3()
+const _heel = new Vector3()
+const _tip = new Vector3()
+const _axis = new Vector3()
 
 interface Leg {
   thigh: Object3D
@@ -43,6 +54,9 @@ interface Leg {
   offset: number
   /** Turns the foot from level ground to the surface under it. */
   tilt: Quaternion
+  /** Lays a foot flat that the clip holds slightly tilted. */
+  flat: Quaternion
+  readonly sole: ReturnType<typeof solePoints>
   /** Height of the ankle above the soles in the standing pose. */
   ankleHeight: number
   /** Where the clip put the ankle. */
@@ -90,6 +104,7 @@ export class LegIK {
   /** Animated pose from before `apply` changed it. */
   private readonly savedHips = new Vector3()
   private saved: Quaternion[] | null = null
+  private readonly contact: BodyContact
 
   constructor(private readonly root: Object3D) {
     this.hips = findBoneByAnySuffix(root, ['Hips'])
@@ -100,9 +115,16 @@ export class LegIK {
       const foot = findBoneByAnySuffix(root, [`${side}Foot`])
       const toes = findBoneByAnySuffix(root, [`${side}ToeBase`])
       if (thigh && shin && foot) {
-        this.legs.push({ thigh, shin, foot, toes, offset: 0, tilt: new Quaternion(), ankleHeight: 0.1, animated: new Vector3() })
+        this.legs.push({ thigh, shin, foot, toes, offset: 0, tilt: new Quaternion(), flat: new Quaternion(), sole: solePoints(root, [foot, toes]), ankleHeight: 0.1, animated: new Vector3() })
       }
     }
+    const chest = findBoneByAnySuffix(root, ['Spine2'])
+    this.contact = {
+      root,
+      feet: this.legs.map(({ foot, toes }) => ({ ankle: foot, toes, ground: null })),
+      trunk: [this.hips, chest].filter((bone) => bone !== null),
+    }
+    trackContact(this.contact)
   }
 
   /** Middle of the head as it is drawn, or null when the model has no head bone. */
@@ -115,6 +137,7 @@ export class LegIK {
 
   /** Undo last frame's changes; the mixer only writes bones whose animated value changed. */
   restore() {
+    for (const foot of this.contact.feet) foot.ground = null
     if (!this.saved || !this.hips) return
     this.hips.position.copy(this.savedHips)
     this.bones().forEach((bone, i) => bone.quaternion.copy(this.saved![i]))
@@ -129,9 +152,13 @@ export class LegIK {
     for (const leg of this.legs) leg.foot.getWorldPosition(leg.animated)
     placeFeet?.(this.legs.map((leg) => leg.animated))
     let lowest = 0
-    for (const leg of this.legs) {
+    for (const [i, leg] of this.legs.entries()) {
       const ground = planted ? footing(physics, leg.animated, soleY) : null
+      this.contact.feet[i].ground = ground && { y: ground.point.y, normal: new Vector3().copy(ground.normal as Vector3) }
       leg.offset += ((ground ? ground.point.y - soleY : 0) - leg.offset) * follow
+      leg.flat.identity()
+      // Sliding places the feet itself.
+      if (planted && !aim) setDown(leg, soleY)
       const swing = clamp((leg.animated.y - soleY - leg.ankleHeight) / SWING_HEIGHT, 0, 1)
       _level.identity()
       if (ground && swing < 1) {
@@ -154,7 +181,7 @@ export class LegIK {
     this.duck += (duck - this.duck) * follow
 
     const lowered = this.drop + Math.min(this.duck + sink, room)
-    const isLevel = this.legs.every(({ offset, tilt }) => Math.abs(offset) < 0.004 && Math.abs(tilt.w) > 0.99999)
+    const isLevel = this.legs.every(({ offset, tilt, flat }) => Math.abs(offset) < 0.004 && Math.abs(flat.w) > 0.99999 && Math.abs(tilt.w) > 0.99999)
     const moved = this.legs.some(({ foot, animated }) => foot.getWorldPosition(_to).distanceToSquared(animated) > 1e-6)
     const shifts = !!shift && Math.hypot(shift.x, shift.z) > 0.002
     if (isLevel && !moved && !shifts && lowered < 0.004) return
@@ -176,9 +203,9 @@ export class LegIK {
   }
 
   /** Bend one leg so its ankle ends up above the ground found for it. */
-  private place({ thigh, shin, foot, toes, animated, offset, tilt }: Leg, aim?: LegAim, share = 0) {
+  private place({ thigh, shin, foot, toes, animated, offset, tilt, flat }: Leg, aim?: LegAim, share = 0) {
     // The hips only moved, so the foot still has the clip's rotation.
-    foot.getWorldQuaternion(_footQ).premultiply(tilt)
+    foot.getWorldQuaternion(_footQ).premultiply(flat).premultiply(tilt)
     if (aim && toes) {
       _from.copy(toes.position).applyQuaternion(_footQ).normalize()
       _footQ.premultiply(_level.identity().slerp(_turn.setFromUnitVectors(_from, aim.toes), share))
@@ -218,6 +245,27 @@ export class LegIK {
     shin.updateMatrixWorld(true)
   }
 }
+
+/** Put a foot that the clip leaves a little above or in the ground right on it. */
+function setDown({ foot, toes, sole, animated, flat }: Leg, soleY: number) {
+  foot.getWorldPosition(_ankle)
+  if (toes) {
+    toes.getWorldPosition(_ahead).sub(_ankle).setY(0).normalize()
+    furthest(sole, _direction.copy(DOWN).sub(_ahead), _ankle, _heel)
+    furthest(sole, _direction.copy(DOWN).add(_ahead), _ankle, _tip)
+    _tip.sub(_heel)
+    const angle = Math.atan2(_tip.y, _tip.dot(_ahead))
+    flat.setFromAxisAngle(_axis.crossVectors(UP, _ahead), angle * fade(Math.abs(angle), FLAT_BELOW))
+  }
+  // Turning the foot by `flat` is the same as looking for its lowest point the other way around.
+  _direction.copy(DOWN).applyQuaternion(_turn.copy(flat).invert())
+  if (!furthest(sole, _direction, _ankle, _tip)) return
+  const height = animated.y + _tip.applyQuaternion(flat).y - soleY
+  animated.y -= height * fade(height, STANDS_BELOW)
+}
+
+/** 1 up to the first value, 0 from the second on. */
+const fade = (value: number, [from, to]: number[]) => 1 - clamp((value - from) / (to - from), 0, 1)
 
 /** Rotate a bone so that something it carries moves from world direction `from` to `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3) {
