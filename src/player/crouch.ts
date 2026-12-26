@@ -1,7 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat'
+import { lerp } from '../common/math'
 import type { InputManager } from '../InputManager'
 import type { PhysicsSystem } from '../PhysicsSystem'
-import { CROUCH_HALF_HEIGHT_SCALE, CROUCH_TRANSITION_SPEED } from './movementConstants'
+import { CROUCH_HALF_HEIGHT_SCALE, CROUCH_TRANSITION_SPEED, PRONE_HALF_HEIGHT } from './movementConstants'
 
 export interface PlayerCrouchCtx {
   body: RAPIER.RigidBody
@@ -9,9 +10,13 @@ export interface PlayerCrouchCtx {
   standingHalfHeight: number
   radius: number
   currentHalfHeight: number
+  readonly currentRadius: number
+  /** From the middle of the capsule to the ground. */
+  readonly capsuleBottomOffset: number
   crouching: boolean
   crouchT: number
   readonly slide: { active: boolean }
+  readonly prone: { active: boolean; share: number }
   applyCapsuleSize(): void
 }
 
@@ -26,13 +31,17 @@ export function hasHeadroom(ctx: PlayerCrouchCtx, t: { x: number; y: number; z: 
   )
 }
 
+/** Work out the height of the capsule. `feet` is how far the ground was below its middle, before this step changed the radius. */
 export function updateCrouch(
   ctx: PlayerCrouchCtx,
   input: InputManager,
   t: { x: number; y: number; z: number },
   dt: number,
+  feet: number,
 ) {
   const wantsCrouch = input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC') || ctx.slide.active
+    // Getting up goes through the crouch.
+    || ctx.prone.active || ctx.prone.share > 0.2
 
   if (wantsCrouch) {
     ctx.crouching = true
@@ -46,11 +55,12 @@ export function updateCrouch(
   if (Math.abs(ctx.crouchT - target) < 0.001) ctx.crouchT = target
 
   const crouchedHalf = ctx.standingHalfHeight * CROUCH_HALF_HEIGHT_SCALE
-  const newHalf = ctx.standingHalfHeight + (crouchedHalf - ctx.standingHalfHeight) * ctx.crouchT
+  const upright = ctx.standingHalfHeight + (crouchedHalf - ctx.standingHalfHeight) * ctx.crouchT
+  const newHalf = lerp(upright, PRONE_HALF_HEIGHT, ctx.prone.share)
 
-  if (Math.abs(newHalf - ctx.currentHalfHeight) > 1e-4 || prevT !== ctx.crouchT) {
-    const delta = ctx.currentHalfHeight - newHalf
+  if (Math.abs(newHalf + ctx.currentRadius - feet) > 1e-4 || prevT !== ctx.crouchT) {
     ctx.currentHalfHeight = newHalf
+    const delta = feet - ctx.capsuleBottomOffset
     ctx.applyCapsuleSize()
     if (delta !== 0) {
       const nt = ctx.body.translation()

@@ -276,11 +276,12 @@ export class OnlineMatch implements Match {
     const { player, cam, logic, garage } = this.deps
     const { mode } = player
     const flags = (player.grounded ? POSE_FLAGS.grounded : 0) | (player.jumping ? POSE_FLAGS.jumping : 0) | (player.crouching ? POSE_FLAGS.crouching : 0)
-      | (player.slide.active ? POSE_FLAGS.sliding : 0)
+      | (player.slide.active ? POSE_FLAGS.sliding : 0) | (logic.isAiming ? POSE_FLAGS.aiming : 0)
     return {
       p: pack(player.position), v: pack(player.velocity), yaw: brief(cam.yaw), pitch: brief(cam.pitch),
       f: flags, b: brief(player.capsuleBottomOffset), w: logic.current, s: logic.scopes.on(logic.current) ?? undefined, arms: logic.armPose,
       lean: brief(player.lean) || undefined,
+      lie: player.prone.active ? [brief(player.prone.yaw), brief(player.prone.slope)] : undefined,
       ledge: mode === 'hanging' || mode === 'climbing'
         ? { mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined,
       car: garage.driving ? [garage.driving.id, packAll(garage.driving.pose)] : undefined,

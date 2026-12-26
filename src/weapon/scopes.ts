@@ -110,6 +110,13 @@ export class ScopeKit {
     this.fitOwn('sniper')
   }
 
+  /** One of each kind that isn't there at all. */
+  addMissing() {
+    const used = [...this.fitted.values()]
+    for (const scope of ALL_SCOPES) if (!this.loose[scope] && !used.includes(scope)) this.add(scope)
+    this.fitOwn('sniper')
+  }
+
   clear() {
     const weapons = [...this.fitted.keys()]
     this.fitted.clear()

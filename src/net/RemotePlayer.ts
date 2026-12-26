@@ -9,7 +9,8 @@ import { lerp, wrapAngle } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { MAX_ARMOR, takenByVest } from '../Player'
 import { headShift } from '../player/lean'
-import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, EYE_HEIGHT_FRACTION, PLAYER_MAX_HP } from '../player/movementConstants'
+import { LyingBody, type Lying } from '../player/prone'
+import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, EYE_HEIGHT_FRACTION, PLAYER_MAX_HP, PRONE_HALF_HEIGHT } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import type { VehiclePose } from '../vehicle/Vehicle'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
@@ -58,6 +59,8 @@ export class RemotePlayer implements Combatant {
   readonly body: RAPIER.RigidBody
   private readonly collider: RAPIER.Collider
   private readonly head: RAPIER.Collider
+  private readonly lyingBody: LyingBody
+  private lying: Lying | null = null
   private readonly character: ThirdPersonCharacter
   private readonly weapons = new WeaponRenderer()
   private weapon: WeaponId | null = null
@@ -77,6 +80,7 @@ export class RemotePlayer implements Combatant {
     // A capsule, like all of a character. Only there while they lean out of the other one.
     this.head = physics.world.createCollider(RAPIER.ColliderDesc.capsule(0.03, HEAD_RADIUS).setSolverGroups(0), body)
     this.head.setEnabled(false)
+    this.lyingBody = new LyingBody(physics, body)
     this.body = body
     this.collider = collider
     this.position.copy(body.translation() as Vector3)
@@ -86,6 +90,7 @@ export class RemotePlayer implements Combatant {
     damage.register(this)
     damage.registerCollider(collider.handle, this)
     damage.registerCollider(this.head.handle, this)
+    damage.registerCollider(this.lyingBody.collider.handle, this)
   }
 
   async load() {
@@ -123,6 +128,7 @@ export class RemotePlayer implements Combatant {
     this.alive = false
     this.collider.setEnabled(false)
     this.head.setEnabled(false)
+    this.lyingBody.place(null, 0)
     this.character.die()
   }
 
@@ -142,6 +148,7 @@ export class RemotePlayer implements Combatant {
     this.position.copy(at)
     this.velocity.set(0, 0, 0)
     this.leanOut(0)
+    this.lie(null)
     this.body.setTranslation(at, true)
     this.collider.setEnabled(true)
     this.character.revive()
@@ -174,7 +181,7 @@ export class RemotePlayer implements Combatant {
     this.body.setNextKinematicTranslation(this.position)
     const speed = Math.hypot(this.velocity.x, this.velocity.z)
     const walks = this.alive && !this.car && !this.pose?.ledge && this.has(POSE_FLAGS.grounded) && !this.has(POSE_FLAGS.sliding)
-    if (this.steps.update(speed, walks, dt)) this.deps.onStep(this, speed * (this.has(POSE_FLAGS.crouching) ? 0.4 : 1))
+    if (this.steps.update(speed, walks && !this.lying, dt)) this.deps.onStep(this, speed * (this.has(POSE_FLAGS.crouching) ? 0.4 : 1))
   }
 
   private has(flag: number): boolean {
@@ -199,8 +206,20 @@ export class RemotePlayer implements Combatant {
     this.car = !car ? null : from.car && to.car && from.car[0] === to.car[0] ? [car[0], lerpVehicle(from.car[1], to.car[1], t)] : car
     if (Math.abs(this.bodyTop - b) > 0.005) {
       this.bodyTop = b
-      this.collider.setHalfHeight(Math.max(0.05, b - CAPSULE_RADIUS))
+      // Lying down, it gets thinner, too.
+      const radius = Math.min(CAPSULE_RADIUS, b - PRONE_HALF_HEIGHT)
+      this.collider.setRadius(radius)
+      this.collider.setHalfHeight(b - radius)
     }
+    const { lie } = this.pose
+    this.lie(!lie ? null : from.lie && to.lie
+      ? { yaw: from.lie[0] + wrapAngle(to.lie[0] - from.lie[0]) * t, slope: lerp(from.lie[1], to.lie[1], t) }
+      : { yaw: lie[0], slope: lie[1] })
+  }
+
+  private lie(lying: Lying | null) {
+    this.lying = lying
+    this.lyingBody.place(this.alive ? lying : null, this.bodyTop)
   }
 
   private leanOut(lean: number) {
@@ -229,7 +248,7 @@ export class RemotePlayer implements Combatant {
     weapons.update(dt)
     character.update(
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
-      pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding) },
+      pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding), lying: this.lying, aiming: this.has(POSE_FLAGS.aiming) },
     )
     if (!pose.ledge) character.applySpineAim(this.pitch)
   }

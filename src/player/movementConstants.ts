@@ -54,6 +54,28 @@ export const LEAN_RATE = 11
 /** Room (m) the head needs around it. */
 export const LEAN_HEAD_RADIUS = 0.16
 
+// ── Lying down ─────────────────────────────────────────────────────────────
+/** The capsule while lying: around the head and chest, half a metre high. */
+export const PRONE_RADIUS = 0.25
+export const PRONE_HALF_HEIGHT = 0.01
+/** Speeds (m/s) while crawling, and with the gun held still to aim or shoot. */
+export const PRONE_SPEED = 0.95
+export const PRONE_AIM_SPEED = 0.4
+/** Seconds to lie down and to get up to a crouch. */
+export const PRONE_DOWN_TIME = 0.55
+export const PRONE_UP_TIME = 0.5
+/** From the middle of the capsule to the toes (m). */
+export const PRONE_LEGS = 1.4
+/** Fastest the body turns on the ground, radians per second. */
+export const PRONE_TURN_RATE = 4
+/** Furthest (radians) the view turns away from the legs, where they can't follow. */
+export const PRONE_MAX_TWIST = 1
+/** How far (radians) below and above the slope of the ground a lying player can look. */
+export const PRONE_LOOK_DOWN = 0.4
+export const PRONE_LOOK_UP = 0.65
+/** Lying, the head leans out this much less. */
+export const PRONE_LEAN_SHARE = 0.65
+
 // ── Slopes and stairs ──────────────────────────────────────────────────────
 /** Tallest step (m) walked up or down; anything taller is a wall, ledge or drop. */
 export const STEP_MAX_HEIGHT = 0.4

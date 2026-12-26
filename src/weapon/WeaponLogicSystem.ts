@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { WEAPONS, type AmmoKind, type WeaponId, type WeaponStats } from './WeaponData'
+import { isMainGun, MAIN_GUNS, type MainGun } from './loadout'
 import { ScopeKit } from './scopes'
 import type { MeleeAttack } from './MeleeAttack'
 import type { WeaponShooter } from './WeaponShooter'
@@ -22,6 +23,8 @@ const RELOAD_SOUNDS: Record<WeaponId, Array<[number, SoundName]>> = {
   sniper: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
 }
 const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle', vx9: 'rifleBolt', launcher: 'rustle', sniper: 'rifleBolt' }
+/** Lying down steadies the gun: what is left of the recoil. */
+const PRONE_RECOIL = 0.6
 /** Seconds between clicks when holding the trigger on an empty gun. */
 const DRY_FIRE_INTERVAL = 0.35
 /** Knife attacks take turns. Their clips reach the target after `STRIKE_TIME` seconds. */
@@ -29,6 +32,12 @@ const KNIFE_ATTACKS = ['knife_slash', 'knife_thrust']
 const STRIKE_TIME = 0.13
 
 const ALL_WEAPONS = Object.keys(WEAPONS) as WeaponId[]
+/** What draws the main guns, in the order of their places. Only the debug menu fills more than two. */
+const MAIN_KEYS = ['1', '2', '5', '6']
+const PISTOL_KEY = '3'
+const KNIFE_KEY = '4'
+/** With every gun from the debug menu there are at least this many rounds. Little enough to leave room in the bag. */
+const DEBUG_RESERVE: Reserve = { rifle: 60, pistol: 30, rocket: 1 }
 
 type State = 'Idle' | 'Firing' | 'Reloading' | 'Switching'
 
@@ -39,9 +48,13 @@ type Reserve = Record<AmmoKind, number>
 
 const fullMags = () => Object.fromEntries(ALL_WEAPONS.map((id) => [id, WEAPONS[id].magSize])) as Loaded
 
-function fullReserve(): Reserve {
+/** What these weapons come with, together. */
+function fullReserve(weapons: Iterable<WeaponId> = ALL_WEAPONS): Reserve {
   const reserve: Reserve = { rifle: 0, pistol: 0, rocket: 0 }
-  for (const { ammo, reserve: rounds } of Object.values(WEAPONS)) if (ammo) reserve[ammo] += rounds
+  for (const id of weapons) {
+    const { ammo, reserve: rounds } = WEAPONS[id]
+    if (ammo) reserve[ammo] += rounds
+  }
   return reserve
 }
 
@@ -62,6 +75,10 @@ export class WeaponLogicSystem {
   readonly scopes = new ScopeKit()
   /** What the player carries. */
   owned = new Set<WeaponId>(ALL_WEAPONS)
+  /** Which main gun is in which place, so that it keeps its key when another is dropped. */
+  private places: Array<MainGun | null> = [...MAIN_GUNS]
+  /** Set from the debug menu. */
+  private hasAllGuns = false
   private timeSinceShot = 1e9
   private timer = 0
   private dryFireTimer = 0
@@ -79,6 +96,8 @@ export class WeaponLogicSystem {
   onAction?: (clip: string, speed: number) => void
   /** The bolt of the gun in the hands is worked, which takes this long (s). */
   onBolt?: (time: number) => void
+  /** The player is lying down. */
+  isProne = false
   /** The clip the arms hold, or null. */
   armPose: string | null = null
 
@@ -94,17 +113,55 @@ export class WeaponLogicSystem {
     this.scopes.fill()
   }
 
-  /** Full ammo and ready to fire, for a new life or round. */
-  resupply() {
+  /** These main guns, the pistol and the knife with full ammo, ready to fire, for a new life or round. */
+  resupply(guns: readonly MainGun[] = MAIN_GUNS) {
+    const before = this.places.join()
+    this.places = MAIN_KEYS.map(() => null)
+    this.owned = new Set<WeaponId>(['pistol', 'knife'])
+    for (const id of this.hasAllGuns ? new Set([...guns, ...MAIN_GUNS]) : guns) this.own(id)
     this.loaded = fullMags()
-    this.reserve = fullReserve()
+    this.reserve = fullReserve(this.owned)
     this.scopes.fill()
-    this.owned = new Set(ALL_WEAPONS)
     this.state = 'Idle'
     this.timer = 0
     this.strikeTimer = null
     this.boltTimer = null
     this.character.animator.releaseArms()
+    const best = this.best
+    if (best !== this.current && (!this.owned.has(this.current) || this.places.join() !== before)) this.draw(best)
+  }
+
+  /** Every gun, whatever the mode gives. Without it, the usual ones come with the next life. */
+  get allGuns(): boolean {
+    return this.hasAllGuns
+  }
+
+  set allGuns(on: boolean) {
+    this.hasAllGuns = on
+    if (on) this.takeAllGuns()
+  }
+
+  private takeAllGuns() {
+    for (const id of ALL_WEAPONS) {
+      if (this.owned.has(id)) continue
+      this.own(id)
+      this.loaded[id] = WEAPONS[id].magSize
+    }
+    for (const kind of Object.keys(DEBUG_RESERVE) as AmmoKind[]) this.reserve[kind] = Math.max(this.reserve[kind], DEBUG_RESERVE[kind])
+    this.scopes.addMissing()
+  }
+
+  private own(id: WeaponId) {
+    this.owned.add(id)
+    if (isMainGun(id) && !this.places.includes(id)) this.places[this.places.indexOf(null)] = id
+  }
+
+  /** What the player carries, in the order of the keys that draw it. */
+  get carried(): Array<{ id: WeaponId; key: string }> {
+    const list = this.places.flatMap((id, i) => (id ? [{ id: id as WeaponId, key: MAIN_KEYS[i] }] : []))
+    if (this.owned.has('pistol')) list.push({ id: 'pistol', key: PISTOL_KEY })
+    if (this.owned.has('knife')) list.push({ id: 'knife', key: KNIFE_KEY })
+    return list.sort((a, b) => Number(a.key) - Number(b.key))
   }
 
   /** Fill the bag with rounds; what is in the guns stays. */
@@ -114,18 +171,20 @@ export class WeaponLogicSystem {
 
   /** Take away everything but the knife and these guns with the rounds in them, and draw the best one. */
   setLoadout(guns: Partial<Loaded>, reserve: Partial<Reserve> = {}) {
+    this.places = MAIN_KEYS.map(() => null)
     this.owned = new Set<WeaponId>(['knife'])
     for (const id of ALL_WEAPONS) {
-      if (guns[id] !== undefined) this.owned.add(id)
+      if (guns[id] !== undefined) this.own(id)
       this.loaded[id] = guns[id] ?? 0
     }
     this.reserve = { rifle: 0, pistol: 0, rocket: 0, ...reserve }
     this.scopes.clear()
-    this.drawBest()
+    this.requestSwitch(this.best)
+    if (this.hasAllGuns) this.takeAllGuns()
   }
 
-  private drawBest() {
-    this.requestSwitch(ALL_WEAPONS.find((id) => this.owned.has(id))!)
+  private get best(): WeaponId {
+    return this.carried[0].id
   }
 
   /** Pick up a gun with `rounds` in it, or only those if there already is one. */
@@ -135,7 +194,7 @@ export class WeaponLogicSystem {
       if (ammo) this.reserve[ammo] += rounds
       return
     }
-    this.owned.add(id)
+    this.own(id)
     this.loaded[id] = rounds
     this.requestSwitch(id)
   }
@@ -145,7 +204,8 @@ export class WeaponLogicSystem {
     if (id === 'knife' || !this.owned.has(id)) return null
     this.scopes.unfit(id)
     this.owned.delete(id)
-    if (this.current === id) this.drawBest()
+    this.places = this.places.map((other) => (other === id ? null : other))
+    if (this.current === id) this.requestSwitch(this.best)
     const rounds = this.loaded[id]
     this.loaded[id] = 0
     return rounds
@@ -154,6 +214,11 @@ export class WeaponLogicSystem {
   /** Rounds in the bag for the weapon in the hands. */
   get spareRounds(): number {
     return this.stats.ammo ? this.reserve[this.stats.ammo] : 0
+  }
+
+  /** The gun is pointed at something, so the hands can't let go of it. */
+  get isAiming(): boolean {
+    return this.camera.ads || this.camera.nearsEye || this.hasJustFired || this.input.lmb || this.state === 'Reloading'
   }
 
   /** True for a moment after a shot or a stab. */
@@ -173,6 +238,10 @@ export class WeaponLogicSystem {
   requestSwitch(id: WeaponId) {
     if (id === this.current || !this.owned.has(id)) return
     this.onSound?.(DRAW_SOUNDS[id])
+    this.draw(id)
+  }
+
+  private draw(id: WeaponId) {
     // Switching also abandons a reload, so its animation must not keep playing.
     this.character.animator.cancelArmAction()
     this.strikeTimer = null
@@ -315,6 +384,7 @@ export class WeaponLogicSystem {
     const shooting = this.timeSinceShot < FIRE_POSE_TIME
 
     if (this.current === 'knife') return 'knife_hold'
+    if (this.isProne && !shooting) return this.current === 'pistol' ? 'pistol_idle' : 'aim_idle'
     if (this.current === 'pistol') {
       // The pistol movement clips already aim, except the crouched ones, which
       // are made for a rifle. Shooting needs the steadier standing hold.
@@ -340,11 +410,11 @@ export class WeaponLogicSystem {
 
     // Recoil + shake reduced while aiming (cleaner tracking).
     const adsFactor = this.camera.adsFactor
-    const recoilMul = 1 - adsFactor * 0.6
+    const recoilMul = (1 - adsFactor * 0.6) * (this.isProne ? PRONE_RECOIL : 1)
     const shakeMul = 1 - adsFactor * 0.5
 
     // Visuals + sounds.
-    this.shooter.fire(this.camera, s, this.playerBody, (amount) => this.camera.shake(amount * shakeMul))
+    this.shooter.fire(this.camera, s, this.playerBody, this.isProne, (amount) => this.camera.shake(amount * shakeMul))
 
     // Recoil pitch/yaw kicks (small, additive; reduced while aiming).
     this.camera.pitch += s.recoil.pitch * recoilMul

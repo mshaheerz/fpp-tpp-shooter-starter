@@ -5,6 +5,7 @@ import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
 import { CharacterPreview } from './menu/CharacterPreview'
 import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
+import { createGunPicker, createGunsRow } from './menu/GunPicker'
 import { OnlineLobby } from './menu/OnlineLobby'
 import type { RoomClient } from './net/RoomClient'
 import { createControlsList, createGraphicsPanel, createSettingsPanel } from './menu/panels'
@@ -24,7 +25,7 @@ export interface MenuSelection {
   session: SessionConfig
 }
 
-type Screen = 'home' | 'play' | 'online' | 'room' | 'soldiers' | 'settings'
+type Screen = 'home' | 'play' | 'online' | 'room' | 'guns' | 'soldiers' | 'settings'
 
 const MODES: Array<{ id: GameMode; name: string; summary: string }> = [
   { id: 'roam', name: 'Free roam', summary: 'Fight the map\'s guards. You come back after dying.' },
@@ -53,6 +54,8 @@ export class MapMenu {
   private resolver: ((selection: MenuSelection) => void) | null = null
 
   private screen: Screen = 'home'
+  /** Where the guns page was opened, to go back there. */
+  private gunsFrom: Screen = 'home'
   private characters = loadStoredCharacterSelection()
   private mode: GameMode = 'roam'
   private map: MapMeta = PLAYABLE_MAPS[0]
@@ -76,7 +79,12 @@ export class MapMenu {
     this.lobby = new OnlineLobby(connection, {
       conditions: CONDITIONS_CHOICES,
       getSoldier: () => this.characters.playerId,
-      open: (screen) => { if (this.isOpen()) this.goTo(screen) },
+      open: (screen) => {
+        // News from the room must not close the guns page.
+        const isPicking = screen === 'room' && this.screen === 'guns' && this.gunsFrom === 'room'
+        if (this.isOpen() && !isPicking) this.goTo(screen)
+      },
+      gunsRow: createGunsRow(() => this.goTo('guns')),
       back: () => this.goTo('home'),
       showMap: (id) => { if (this.isOpen()) this.showBackdrop(id) },
       onStart: ({ settings }) => this.close({ mapId: settings.mapId, characters: this.characters, session: { mode: 'online' } }),
@@ -86,6 +94,7 @@ export class MapMenu {
       play: this.buildPlay(),
       online: this.lobby.joinScreen,
       room: this.lobby.roomScreen,
+      guns: this.subScreen('Your guns', createGunPicker()),
       soldiers: this.buildSoldiers(),
       settings: this.buildSettings(),
     }
@@ -100,7 +109,7 @@ export class MapMenu {
       ),
     )
     // A room is only left on purpose.
-    enableMenuKeys(this.root, audio, () => { if (this.screen !== 'room') this.goTo('home') })
+    enableMenuKeys(this.root, audio, () => { if (this.screen !== 'room') this.goBack() })
     this.selectMap(this.map)
   }
 
@@ -125,16 +134,21 @@ export class MapMenu {
 
   private goTo(screen: Screen) {
     const previous = this.screen
+    if (screen === 'guns') this.gunsFrom = previous
     this.screen = screen
     this.root.dataset.screen = screen
-    if (screen !== 'room') this.showBackdrop(this.map.id)
+    if (screen !== 'room' && screen !== 'guns') this.showBackdrop(this.map.id)
     for (const [name, element] of Object.entries(this.screens)) {
       element.classList.toggle('hidden', name !== screen)
     }
     // Going back returns to the entry that was opened.
-    const opened = screen === 'home' ? this.screens.home.querySelector<HTMLElement>(`[data-opens="${previous}"]`) : null
+    const opened = this.screens[screen].querySelector<HTMLElement>(`[data-opens="${previous}"]`)
     const target = opened ?? this.screens[screen].querySelector<HTMLElement>('[data-nav]')
     target?.focus({ preventScroll: true })
+  }
+
+  private goBack() {
+    this.goTo(this.screen === 'guns' ? this.gunsFrom : 'home')
   }
 
   private buildHome(): HTMLElement {
@@ -147,17 +161,19 @@ export class MapMenu {
       'section',
       'menu-screen',
       el('h1', 'game-title', 'FPP TPP'),
-      el('nav', 'menu-list', open('Play', 'play'), open('Play online', 'online'), open('Soldiers', 'soldiers'), open('Settings', 'settings')),
+      el('nav', 'menu-list', open('Play', 'play'), open('Play online', 'online'), open('Guns', 'guns'), open('Soldiers', 'soldiers'), open('Settings', 'settings')),
     )
   }
 
   private buildPlay(): HTMLElement {
+    const guns = createGunsRow(() => this.goTo('guns'))
     const options: Record<GameMode, HTMLElement[]> = {
-      roam: [],
+      roam: [guns],
       training: [],
       tdm: [
         this.countStepper('Enemies', MAX_BOTS, () => this.bots, (count) => { this.bots = count }),
         this.countStepper('Rounds to win', MAX_ROUNDS, () => this.rounds, (count) => { this.rounds = count }),
+        guns,
       ],
       battleground: [
         stepper('Opponents', {
@@ -253,7 +269,7 @@ export class MapMenu {
   private subScreen(title: string, ...content: HTMLElement[]): HTMLElement {
     const back = menuItem('Back', () => {
       this.preview.setCharacter(this.characters.playerId)
-      this.goTo('home')
+      this.goBack()
     })
     back.classList.add('is-small')
     return el('section', 'menu-screen', el('h2', 'screen-title', title), ...content, back)

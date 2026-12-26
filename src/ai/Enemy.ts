@@ -31,6 +31,8 @@ import {
   CORPSE_TIME,
   COVER_RETRY_TIME,
   DODGE_ACCURACY,
+  PRONE_ACCURACY,
+  PRONE_VISIBILITY,
   ENEMY_DAMAGE,
   ENEMY_FULL_HALF,
   ENEMY_HALF_HEIGHT,
@@ -133,6 +135,8 @@ const ARRIVE_DISTANCE = 0.35
 /** Aim points above the target's centre, as a share of its `bodyTop`. */
 const CHEST = 0.27
 const HEAD = 0.71
+/** Lower than this (m), from the middle to the top, a person is lying down. */
+const PRONE_TOP = 0.35
 /** Seconds the gun stays raised after a shot, so bursts don't lower it. */
 const FIRE_POSE_TIME = FIRE_INTERVAL + 0.15
 const FLINCH_TIME = 0.35
@@ -495,6 +499,7 @@ export class Enemy implements Combatant {
     const { position: target } = foe
     _toTarget.subVectors(target, this.position)
     const distance = Math.hypot(_toTarget.x, _toTarget.z)
+    if (isLying(foe) && this.aiState !== 'combat' && distance > VISION_RANGE * sight * PRONE_VISIBILITY) return false
     if (distance > CLOSE_SENSE_RANGE && this.aiState !== 'combat') {
       const offCentre = wrapAngle(Math.atan2(_toTarget.x, _toTarget.z) - this.yaw - this.lookYaw)
       if (Math.abs(offCentre) > VISION_HALF_ANGLE) return false
@@ -1000,7 +1005,9 @@ export class Enemy implements Combatant {
       : lerp(0.3, 0.1, Math.min(1, (distance - GOOD_AIM_RANGE) / (ATTACK_RANGE - GOOD_AIM_RANGE)))
     const targetSpeed = Math.hypot(target.velocity.x, target.velocity.z)
     const dodge = lerp(1, DODGE_ACCURACY, clamp(targetSpeed / RUN_SPEED, 0, 1))
-    const hitChance = atRange * exposed * (0.6 + 0.4 * settle) * (running ? RUN_ACCURACY : 1) * dodge
+    // Up close it makes no difference that they lie down.
+    const flat = isLying(target) ? lerp(1, PRONE_ACCURACY, clamp(distance / GOOD_AIM_RANGE, 0, 1)) : 1
+    const hitChance = atRange * exposed * (0.6 + 0.4 * settle) * (running ? RUN_ACCURACY : 1) * dodge * flat
     const hit = Math.random() < hitChance
 
     this.burstShotsLeft--
@@ -1160,6 +1167,9 @@ export class Enemy implements Combatant {
 }
 
 const aimHeight = ({ position, bodyTop }: Combatant, share: number) => position.y + share * bodyTop
+
+/** Whether `target` lies on the ground, which is lower than any crouch. */
+const isLying = ({ bodyTop, isHuman }: Combatant) => isHuman === true && bodyTop < PRONE_TOP
 
 /** The chest or the head of `target`. The head of someone who leans is out to the side. */
 function aimPoint(out: Vector3, target: Combatant, share: number): Vector3 {

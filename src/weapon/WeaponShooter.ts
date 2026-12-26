@@ -21,6 +21,9 @@ const _dirOut = new Vector3()
 const _muzzleOut = new Vector3()
 const _shotDirOut = new Vector3()
 
+/** Lying down steadies the gun: what is left of its spread. */
+const PRONE_SPREAD = 0.6
+
 /**
  * Performs the raycast for a shot. The ray origin/direction is whatever the
  * CameraRig considers "crosshair-forward" — gameplay-identical in FPP and TPP.
@@ -42,14 +45,14 @@ export class WeaponShooter {
     private onRocket?: (from: Vector3, direction: Vector3, muzzle: Vector3, stats: WeaponStats) => void,
   ) {}
 
-  fire(camera: CameraRig, stats: WeaponStats, playerBody: RAPIER.RigidBody, onCameraShake: (amount: number) => void) {
+  fire(camera: CameraRig, stats: WeaponStats, playerBody: RAPIER.RigidBody, isProne: boolean, onCameraShake: (amount: number) => void) {
     const ray = camera.getCrosshairRay()
     _origin.copy(ray.origin)
     _dir.copy(ray.dir)
 
     // Apply spread (reduced ×0.2 while ADS — much tighter cone).
     const adsFactor = camera.adsFactor
-    const spreadMul = (1 - adsFactor * 0.8) * (camera.scoped ? SCOPES[camera.scoped].spread : 1)
+    const spreadMul = (1 - adsFactor * 0.8) * (camera.scoped ? SCOPES[camera.scoped].spread : 1) * (isProne ? PRONE_SPREAD : 1)
     if (stats.spread > 0) {
       const effective = camera.scoped && stats.scopedSpread !== undefined ? stats.scopedSpread : stats.spread * spreadMul
       const ang = Math.random() * Math.PI * 2
