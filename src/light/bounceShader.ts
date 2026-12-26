@@ -1,4 +1,5 @@
 import { Data3DTexture, HalfFloatType, MeshStandardMaterial, Vector3, type Material } from 'three'
+import { withShadowContact } from './shadowContact'
 
 const nothing = () => {
   const texture = new Data3DTexture(new Uint16Array(4), 1, 1, 1)
@@ -68,10 +69,11 @@ let isUsed = false
 const seen = new WeakSet<Material>()
 const compiled: WeakRef<Material>[] = []
 
-/** Light a material with the bounced light; for those that change their shader themselves. */
+/** Light a material with the bounced light and keep its shadows in place; for those that change their shader themselves. */
 export const withBounce: Material['onBeforeCompile'] = (shader) => {
   // Always: three keeps the uniforms of the last shader it made, also when it goes back to an earlier one.
   Object.assign(shader.uniforms, bounceUniforms)
+  withShadowContact(shader)
   if (!isUsed) return
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>${DECLARED}`)
