@@ -34,6 +34,8 @@ export interface SessionInfo {
   fullMap: boolean
   /** Seconds until the player is back, in free roam. */
   respawnIn: number
+  /** B lets the player pick other guns now. */
+  canPickGuns: boolean
   /** Set in an online match. */
   online?: {
     mates: Mate[]
@@ -59,8 +61,6 @@ function scopeLabel({ scopes }: WeaponLogicSystem, id: WeaponId): string | undef
   const scope = scopes.on(id)
   return scope ? SCOPES[scope].label : undefined
 }
-
-const WEAPON_SLOTS = Object.values(WEAPONS)
 
 function pickBanner(match: Match['state'], kills: number): HUDFrame['banner'] {
   if (match.notice !== undefined) return match.notice ?? undefined
@@ -126,7 +126,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: Hud
   hud.draw(
     {
       mode: cam.mode,
-      weapons: WEAPON_SLOTS.filter(({ id }) => logic.owned.has(id)).map(({ id, key, name }) => ({ id, key, name, scope: scopeLabel(logic, id) })),
+      weapons: logic.carried.map(({ id, key }) => ({ id, key, name: WEAPONS[id].name, scope: scopeLabel(logic, id) })),
       current: logic.current,
       ammoMag: logic.loaded[logic.current],
       ammoReserve: logic.spareRounds,
@@ -155,6 +155,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: Hud
       tags: online && placeTags(online.mates, cam),
       roster: online?.roster,
       watching: watched ? { name: watched.name, health: watched.health, canSwitch, respawnIn } : undefined,
+      canPickGuns: session.canPickGuns,
       driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / VEHICLE_HEALTH } : undefined,
       medkits: battleground?.medkits,
       healing: battleground?.healing ?? undefined,

@@ -28,6 +28,8 @@ export interface OnlineLobbyOptions {
   back: () => void
   showMap: (mapId: string) => void
   onStart: (room: RoomState) => void
+  /** Shows the player's guns and opens the page to change them. */
+  gunsRow: HTMLElement
 }
 
 const loadName = () => {
@@ -92,7 +94,7 @@ export class OnlineLobby {
       el(
         'div', 'room-columns',
         this.players,
-        el('div', 'options', ...this.settings.map(({ row }) => row)),
+        el('div', 'options', ...this.settings.map(({ row }) => row), options.gunsRow),
       ),
       this.roomNotice,
       el('nav', 'menu-list', this.start, this.waiting, small('Leave room', () => this.leave())),
@@ -179,6 +181,8 @@ export class OnlineLobby {
       row.inert = !isHost
       row.dispatchEvent(new Event('refresh'))
     }
+    // In a battleground they are found.
+    options.gunsRow.classList.toggle('hidden', room.settings.mode !== 'tdm')
     this.start.classList.toggle('hidden', !isHost)
     this.waiting.classList.toggle('hidden', isHost)
     this.waiting.textContent = `Waiting for ${room.players.find(({ id }) => id === room.hostId)?.name ?? 'the host'} to start`

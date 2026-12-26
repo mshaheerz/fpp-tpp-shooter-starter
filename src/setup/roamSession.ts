@@ -43,8 +43,9 @@ export function createRoamSession(deps: RoamSessionDeps) {
     for (const enemy of enemies) squad.add(enemy)
   }
 
-  function update(dt: number, nav: NavGrid) {
-    if (!player.alive) {
+  /** `isPicking`: the player is choosing guns, so the next life waits. */
+  function update(dt: number, nav: NavGrid, isPicking: boolean) {
+    if (!player.alive && !isPicking) {
       respawnTimer -= dt
       if (respawnTimer <= 0) {
         respawnTimer = RESPAWN_DELAY

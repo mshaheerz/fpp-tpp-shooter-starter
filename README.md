@@ -59,6 +59,8 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 
 The menu only shows the maps that suit the chosen mode.
 
+Before free roam and team deathmatch, offline or online, you pick two main guns from the AK-47, VX-9, sniper rifle and rocket launcher. The pistol and the knife always come along.
+
 - **Free roam**: fight the guards placed on the map, and come back after dying.
 - **Team deathmatch**: you against a squad of bots, one life per round.
 - **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins. Once you are out, you can watch the others until the end.
@@ -101,8 +103,9 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Z | Lie down and crawl, or get up |
 | Q / E (hold) | Lean left / right, also through a scope |
 | Space | Jump (hold for full height) |
-| 1 / 2 / 3 / 4 / 5 / 6 | AK-47, pistol, knife, VX-9, rocket launcher, sniper rifle |
-| B | Bag: fit scopes, change guns, drop things |
+| 1 / 2 | Your two main guns |
+| 3 / 4 | Pistol, knife |
+| B | Bag: fit scopes, change guns, drop things. After dying or between rounds: pick other guns |
 | R | Reload |
 | F | Pick up (Battleground), get into or out of a car |
 | H | Use a med kit (Battleground) |
