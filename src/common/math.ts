@@ -2,9 +2,9 @@
 
 /** Normalize an angle (radians) into the range (-π, π]. */
 export function wrapAngle(a: number): number {
-  while (a > Math.PI) a -= Math.PI * 2
-  while (a < -Math.PI) a += Math.PI * 2
-  return a
+  if (a > -Math.PI && a <= Math.PI) return a
+  // Not a loop, which would never end for a huge number.
+  return a - Math.PI * 2 * Math.ceil((a - Math.PI) / (Math.PI * 2))
 }
 
 /** Clamp `v` into the inclusive range [lo, hi]. */

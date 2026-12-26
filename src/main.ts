@@ -34,6 +34,7 @@ import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
 import { playAreaOf } from './maps/mapScenes'
+import { clamp } from './common/math'
 import { Spectator } from './modes/Spectator'
 import { BagScreen } from './menu/BagScreen'
 import { GunScreen } from './menu/GunScreen'
@@ -640,11 +641,12 @@ async function main() {
 
   const playerSounds = createPlayerSounds(audio, player, scene)
   const updateCountdownSound = createCountdownSound(audio)
+  // A frame can carry an older time than the one before it when the computer is busy. Never step back.
   let last = performance.now()
   /** Online matches go on while this page can't be seen. */
   createBackgroundTimer((now) => {
     if (!getOnline() || mapMenu.isOpen()) return
-    const elapsed = Math.min(0.1, (now - last) / 1000)
+    const elapsed = clamp((now - last) / 1000, 0, 0.1)
     last = now
     stepFixedUpdate(elapsed)
     getOnline()?.animate(elapsed)
@@ -757,7 +759,7 @@ async function main() {
   }
 
   function frame(now: number) {
-    const elapsed = Math.min(0.1, (now - last) / 1000)
+    const elapsed = clamp((now - last) / 1000, 0, 0.1)
     last = now
     requestAnimationFrame(frame)
 
