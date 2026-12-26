@@ -38,6 +38,7 @@ interface Leg {
   thigh: Object3D
   shin: Object3D
   foot: Object3D
+  toes: Object3D | null
   /** Ground height under the foot, relative to where the clip expects it. */
   offset: number
   /** Turns the foot from level ground to the surface under it. */
@@ -46,6 +47,12 @@ interface Leg {
   ankleHeight: number
   /** Where the clip put the ankle. */
   readonly animated: Vector3
+}
+
+/** Where the knee and the toes of a leg point, as world directions of length 1. */
+export interface LegAim {
+  knee: Vector3
+  toes: Vector3
 }
 
 export interface LegPose {
@@ -64,6 +71,8 @@ export interface LegPose {
   shift?: { x: number; z: number }
   /** Moves the ankles (world positions) from where the clip has them. */
   placeFeet?: (ankles: Vector3[]) => void
+  /** Turns the left and the right leg away from how the clip holds them, by `share` (0 to 1). */
+  aim?: { legs: LegAim[]; share: number }
 }
 
 /**
@@ -89,8 +98,9 @@ export class LegIK {
       const thigh = findBoneByAnySuffix(root, [`${side}UpLeg`])
       const shin = findBoneByAnySuffix(root, [`${side}Leg`])
       const foot = findBoneByAnySuffix(root, [`${side}Foot`])
+      const toes = findBoneByAnySuffix(root, [`${side}ToeBase`])
       if (thigh && shin && foot) {
-        this.legs.push({ thigh, shin, foot, offset: 0, tilt: new Quaternion(), ankleHeight: 0.1, animated: new Vector3() })
+        this.legs.push({ thigh, shin, foot, toes, offset: 0, tilt: new Quaternion(), ankleHeight: 0.1, animated: new Vector3() })
       }
     }
   }
@@ -111,7 +121,7 @@ export class LegIK {
     this.saved = null
   }
 
-  apply({ physics, soleY, planted, maxHeight, sink = 0, minHips = MIN_HIPS_HEIGHT, shift, placeFeet }: LegPose, dt: number) {
+  apply({ physics, soleY, planted, maxHeight, sink = 0, minHips = MIN_HIPS_HEIGHT, shift, placeFeet, aim }: LegPose, dt: number) {
     if (!this.hips?.parent || this.legs.length < 2) return
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt)
     this.root.updateMatrixWorld(true)
@@ -158,7 +168,7 @@ export class LegIK {
     }
     this.hips.position.copy(this.hips.parent.worldToLocal(_hip))
     this.hips.updateMatrixWorld(true)
-    for (const leg of this.legs) this.place(leg)
+    this.legs.forEach((leg, i) => this.place(leg, aim?.legs[i], aim?.share))
   }
 
   private bones() {
@@ -166,9 +176,13 @@ export class LegIK {
   }
 
   /** Bend one leg so its ankle ends up above the ground found for it. */
-  private place({ thigh, shin, foot, animated, offset, tilt }: Leg) {
+  private place({ thigh, shin, foot, toes, animated, offset, tilt }: Leg, aim?: LegAim, share = 0) {
     // The hips only moved, so the foot still has the clip's rotation.
     foot.getWorldQuaternion(_footQ).premultiply(tilt)
+    if (aim && toes) {
+      _from.copy(toes.position).applyQuaternion(_footQ).normalize()
+      _footQ.premultiply(_level.identity().slerp(_turn.setFromUnitVectors(_from, aim.toes), share))
+    }
     thigh.getWorldPosition(_hip)
     shin.getWorldPosition(_knee)
     foot.getWorldPosition(_ankle)
@@ -184,6 +198,7 @@ export class LegIK {
     _from.copy(_knee).sub(_hip)
     _pole.multiplyScalar(-_from.dot(_pole)).add(_from)
     if (_pole.lengthSq() < 1e-4) _pole.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_turn))
+    if (aim) _pole.normalize().lerp(aim.knee, share)
     _pole.addScaledVector(_direction, -_pole.dot(_direction)).normalize()
 
     const along = (upper * upper + reach * reach - lower * lower) / (2 * reach)

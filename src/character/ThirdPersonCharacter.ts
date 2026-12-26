@@ -264,6 +264,7 @@ export class ThirdPersonCharacter {
       sink: this.weight.sink + this.slide.sink,
       minHips: this.slide.isShown ? SLIDE_HIPS : undefined,
       shift: { x: -Math.cos(this.yaw) * hipShift, z: Math.sin(this.yaw) * hipShift },
+      aim: this.slide.isShown && !this.jump ? this.slide.aim : undefined,
       placeFeet: this.jump ? undefined
         : this.slide.isShown ? (ankles) => this.slide.placeFeet(ankles, soleY)
         : this.weight.placeFeet,
