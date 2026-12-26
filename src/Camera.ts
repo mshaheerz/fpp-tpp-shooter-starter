@@ -1,8 +1,8 @@
 import { PerspectiveCamera, Vector3, MathUtils, Euler } from 'three'
 import type { InputManager } from './InputManager'
-import { wrapAngle } from './common/math'
+import { smooth, wrapAngle } from './common/math'
 import { settings } from './settings'
-import { SCOPES, type ScopeId } from './weapon/scopes'
+import { SCOPES, type ScopeId, type ScopeView } from './weapon/scopes'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 
@@ -19,11 +19,20 @@ const FOV_HIP = 75
 const FOV_ADS = 55
 const ADS_LERP = 10 // 1/s — how fast FOV reaches the target (higher = snappier)
 const ADS_SENS_MULTIPLIER = 0.5
-/** From this `adsFactor` on the eye is at the scope. */
-const SCOPE_AT_EYE = 0.6
+/** Seconds to bring a scope up to the eye, and to take it down again. */
+const SCOPE_RAISE = 0.28
+const SCOPE_LOWER = 0.2
+/** Seconds the view takes from behind the shoulder to the eye. */
+const GLIDE = 0.32
+/** By this share of that time it has gone forward past the shoulder. The rest is sideways to the eye, while the gun comes up. */
+const AT_HEAD = 0.6
+/** Things closer (m) than this in front of the eye don't turn the view on the way. */
+const MIN_AIM_DISTANCE = 3
 /** Mouse speed through a scope, compared with one that moves the picture as fast as without. */
 const SCOPE_SENS = 0.75
-const magnifiedFov = (zoom: number) => MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(FOV_HIP) / 2) / zoom))
+const magnifiedFov = (fov: number, zoom: number) => MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(fov) / 2) / zoom))
+/** `value` after moving toward 1 or 0, which takes `up` or `down` seconds from end to end. */
+const approach = (value: number, on: boolean, up: number, down: number, dt: number) => MathUtils.clamp(value + (on ? dt / up : -dt / down), 0, 1)
 
 /** The view after dying: pulls out behind the body, then slowly circles it. */
 const DEATH_VIEW_DISTANCE = 3.4
@@ -56,22 +65,30 @@ export class CameraRig {
   readonly shoulderOffset = new Vector3(0.45, 0.15, 0)
   /** Distance behind the shoulder in TPP. */
   tppDistance = 2.6
+  /** The same while aiming over it. */
+  tppAimDistance = 1.5
   /** Sphere radius used by the camera back-off shapecast. */
   private tppShapecastRadius = 0.18
 
   private shakeAmount = 0
   private shakeDecay = 6
 
-  /** True while RMB is held — drives FOV zoom, sensitivity, spread, movement, anim. */
+  /** True while aiming — drives FOV zoom, sensitivity, spread, movement, anim. */
   ads = false
   /** Smoothly-interpolated 0..1 ADS factor (matches actual FOV). 1 = fully zoomed. */
   adsFactor = 0
   /** The scope on the weapon in the hands. */
   scope: ScopeId | null = null
-  /** The scope the player looks through right now. In third person the view is then at the eye, too. */
+  /** In third person, aiming is over the shoulder until the player opens the scope. */
+  scopeOpen = false
+  /** The scope the player looks through right now, with the eye at the glass. */
   scoped: ScopeId | null = null
-  /** How far looking through the scope turned the view, to turn it back after. */
-  private scopeTurn = { yaw: 0, pitch: 0 }
+  /** The way to the glass and back, or null with the gun at rest. */
+  scopeView: ScopeView | null = null
+  /** 0 behind the shoulder, 1 at the eye, which is where scopes are used in third person, too. */
+  private glide = 0
+  /** Like `adsFactor`, for aiming without a scope. */
+  private ironSight = 0
 
   /** Seconds since death, or null while alive. */
   private deathTime: number | null = null
@@ -92,13 +109,14 @@ export class CameraRig {
 
   toggleMode() {
     this.mode = this.mode === 'FPP' ? 'TPP' : 'FPP'
+    this.scopeOpen = false
     this.onModeChange?.(this.mode)
   }
 
   /** Watch a car from behind; `followChase` keeps the view on it. */
   startChase(yaw: number, body: RAPIER.RigidBody) {
     this.chase = { body, idle: 0 }
-    this.ads = false
+    this.dropScope()
     this.yaw = yaw
     this.pitch = -0.15
   }
@@ -117,13 +135,36 @@ export class CameraRig {
   startDeathView() {
     this.watchedYaw = null
     this.deathTime = 0
-    this.ads = false
+    this.dropScope()
   }
 
   endDeathView() {
     this.deathTime = null
     this.watchedYaw = null
     this.pitch = 0
+  }
+
+  stopAiming() {
+    this.ads = false
+    this.scopeOpen = false
+  }
+
+  /** Away from the scope at once. */
+  private dropScope() {
+    this.stopAiming()
+    this.scoped = null
+    this.scopeView = null
+    this.glide = 0
+  }
+
+  /** The view is at the eye because of a scope, or on its way. */
+  get nearsEye(): boolean {
+    return this.glide > 0
+  }
+
+  /** The view is too close to the player's head to show it. */
+  get isAtHead(): boolean {
+    return this.mode === 'FPP' || this.glide > AT_HEAD
   }
 
   shake(amount: number) {
@@ -148,12 +189,14 @@ export class CameraRig {
     // Ease ADS factor toward target each frame, then derive FOV + sensitivity.
     const adsTarget = this.ads ? 1 : 0
     this.adsFactor += (adsTarget - this.adsFactor) * Math.min(1, ADS_LERP * dt)
-    const wasScoped = this.scoped !== null
-    this.scoped = this.ads && this.adsFactor > SCOPE_AT_EYE ? this.scope : null
-    const zoom = this.scoped ? SCOPES[this.scoped].zoom : 1
-    this.three.fov = this.scoped ? magnifiedFov(zoom) : MathUtils.lerp(FOV_HIP, FOV_ADS, this.adsFactor)
+    const glideBefore = this.glide
+    const progress = this.moveScope(dt)
+    const zoom = this.scopeView ? SCOPES[this.scopeView.id].zoom ** smooth(progress, 0.15, 1) : 1
+    const usesScope = this.glide > 0 || this.wantsScope
+    this.ironSight += ((usesScope ? 0 : adsTarget) - this.ironSight) * Math.min(1, ADS_LERP * dt)
+    this.three.fov = magnifiedFov(MathUtils.lerp(FOV_HIP, FOV_ADS, this.ironSight), zoom)
     this.three.updateProjectionMatrix()
-    const sensMul = settings.sensitivity * (this.scoped ? SCOPE_SENS / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.adsFactor))
+    const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.ironSight))
 
     const md = input.readMouseDelta()
     if (this.deathTime !== null) {
@@ -193,61 +236,70 @@ export class CameraRig {
     if (eyeAnchor) eye.copy(eyeAnchor)
     else eye.copy(playerPos).add(this.eyeOffset)
 
-    if (this.mode === 'TPP' && wasScoped !== (this.scoped !== null)) this.keepAim(eye, physics, playerBody)
-    if (this.mode === 'FPP' || this.scoped) {
-      this.three.position.copy(eye)
-      this.three.rotation.order = 'YXZ'
-      this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0)
-      return
-    }
-    // For TPP keep the eye derived from capsule + offset (shoulder anchor reads
-    // a stable position, not a head bone that's bobbing with the walk anim).
-    eye.copy(playerPos).add(this.eyeOffset)
-
-    // TPP: anchor at shoulder, push camera back along -forward, shapecast to avoid walls.
-    const forward = _forward.set(0, 0, -1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
-    const right = _right.copy(forward).cross(_up.set(0, 1, 0)).normalize()
-    const anchor = _anchor.copy(eye)
-      .addScaledVector(right, this.shoulderOffset.x)
-      .addScaledVector(_up.set(0, 1, 0), this.shoulderOffset.y)
-
-    // Cast from anchor backwards.
-    const backDir = _back.copy(forward).multiplyScalar(-1)
-    const toi = physics.spherecast(
-      anchor,
-      backDir,
-      this.tppShapecastRadius,
-      this.tppDistance,
-      playerBody,
-    )
-    const dist = Math.max(0.4, toi - 0.05)
-
-    this.three.position.copy(anchor).addScaledVector(backDir, dist)
     this.three.rotation.order = 'YXZ'
+    if (this.mode === 'FPP') {
+      this.three.position.copy(eye)
+    } else {
+      if (glideBefore !== this.glide) this.keepAim(glideBefore, eye, playerPos, physics, playerBody)
+      this.placeBetween(this.three.position, this.glide, eye, playerPos, physics, playerBody)
+    }
     this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0)
   }
 
-  /**
-   * The view is about to jump between the shoulder and the eye. Turn it so that
-   * what was in the middle of the screen stays there.
-   */
-  private keepAim(eye: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {
-    if (!this.scoped) {
-      this.yaw -= this.scopeTurn.yaw
-      this.pitch -= this.scopeTurn.pitch
-      return
+  private get wantsScope(): boolean {
+    return this.ads && this.scope !== null && (this.mode === 'FPP' || this.scopeOpen)
+  }
+
+  /** Go on toward the scope or back, and return how far along the raising of the gun is. */
+  private moveScope(dt: number): number {
+    const wants = this.wantsScope
+    const before = this.scopeView?.progress ?? 0
+    if (this.mode === 'FPP') this.glide = wants || before > 0 ? 1 : 0
+    else {
+      this.glide = approach(this.glide, wants, GLIDE, GLIDE, dt)
+      // The view stays beside the head until the gun is down.
+      if (before > 0) this.glide = Math.max(this.glide, AT_HEAD + 0.001)
     }
-    // The camera is still where it was in the last picture.
+    const progress = approach(before, wants && this.isAtHead, SCOPE_RAISE, SCOPE_LOWER, dt)
+    const id = wants ? this.scope : this.scopeView?.id
+    this.scopeView = id && progress > 0 ? { id, progress } : null
+    this.scoped = wants && progress === 1 && this.glide === 1 ? this.scope : null
+    return progress
+  }
+
+  /** Where the camera is in third person: over the shoulder, or `glide` of the way from there to the eye. */
+  private placeBetween(out: Vector3, glide: number, eye: Vector3, playerPos: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody): Vector3 {
+    if (glide === 1) return out.copy(eye)
+    // The shoulder follows the capsule: the head bone bobs with the walk.
+    const forward = _forward.set(0, 0, -1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
+    const right = _right.copy(forward).cross(_up.set(0, 1, 0)).normalize()
+    const anchor = _anchor.copy(playerPos).add(this.eyeOffset)
+      .addScaledVector(right, this.shoulderOffset.x)
+      .addScaledVector(_up.set(0, 1, 0), this.shoulderOffset.y)
+
+    // Push the camera back from there, but not into walls.
+    const backDir = _back.copy(forward).multiplyScalar(-1)
+    const reach = MathUtils.lerp(this.tppDistance, this.tppAimDistance, this.ironSight)
+    const toi = physics.spherecast(anchor, backDir, this.tppShapecastRadius, reach, playerBody)
+    out.copy(anchor).addScaledVector(backDir, Math.max(0.4, toi - 0.05) * (1 - smooth(glide, 0, AT_HEAD)))
+    return out.lerp(eye, smooth(glide, AT_HEAD - 0.1, 1))
+  }
+
+  /**
+   * The view goes on between the shoulder and the eye. Turn it so that what is
+   * in the middle of the screen stays there.
+   */
+  private keepAim(glideBefore: number, eye: Vector3, playerPos: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {
+    const from = this.placeBetween(_from, glideBefore, eye, playerPos, physics, playerBody)
     const direction = this.getForward(_forward)
-    const distance = physics.raycast(this.three.position, direction, FAR, playerBody)?.toi ?? FAR
-    const to = _anchor.copy(this.three.position).addScaledVector(direction, distance).sub(eye)
-    // Something right next to the player would turn the view too far.
-    const isClose = to.length() < 3
-    const yaw = isClose ? 0 : wrapAngle(Math.atan2(-to.x, -to.z) - this.yaw)
-    const pitch = isClose ? 0 : Math.atan2(to.y, Math.hypot(to.x, to.z)) - this.pitch
-    this.scopeTurn = { yaw, pitch }
-    this.yaw += yaw
-    this.pitch += pitch
+    const seen = physics.raycast(from, direction, FAR, playerBody)?.toi ?? FAR
+    const aim = _aim.copy(from).addScaledVector(direction, Math.max(seen, from.distanceTo(eye) + MIN_AIM_DISTANCE))
+    // Turning also moves the camera around the shoulder, so get closer in a few steps.
+    for (let i = 0; i < 3; i++) {
+      const to = this.placeBetween(_to, this.glide, eye, playerPos, physics, playerBody).sub(aim).negate()
+      this.yaw += wrapAngle(Math.atan2(-to.x, -to.z) - this.yaw)
+      this.pitch = MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), -PITCH_LIMIT, PITCH_LIMIT)
+    }
   }
 
   /** Look over the shoulder of someone still playing. */
@@ -294,4 +346,7 @@ const _right = new Vector3()
 const _up = new Vector3()
 const _anchor = new Vector3()
 const _back = new Vector3()
+const _from = new Vector3()
+const _to = new Vector3()
+const _aim = new Vector3()
 const _e = new Euler(0, 0, 0, 'YXZ')

@@ -47,6 +47,8 @@ const RECORDED = {
   ak47Far: { files: files('weapons/rifle-far', 3), level: 0.85, jitter: 0.05, reach: 40, maxDistance: 400 },
   pistol: { files: files('weapons/pistol', 4), level: 0.75, jitter: 0.04, reach: 12, maxDistance: 300, far: 'pistolFar' },
   pistolFar: { files: files('weapons/pistol-far', 3), level: 0.7, jitter: 0.05, reach: 35, maxDistance: 300 },
+  sniper: { files: files('weapons/sniper', 3), level: 1, jitter: 0.03, reach: 18, maxDistance: 500, far: 'sniperFar' },
+  sniperFar: { files: files('weapons/sniper-far', 3), level: 1, jitter: 0.04, reach: 50, maxDistance: 500 },
   bulletPass: { files: files('weapons/bullet-pass', 3), level: 0.5, jitter: 0.15 },
   rifleMagOut: { files: ['weapons/rifle-mag-out'], level: 0.4, jitter: 0.04 },
   rifleMagIn: { files: ['weapons/rifle-mag-in'], level: 0.45, jitter: 0.04 },

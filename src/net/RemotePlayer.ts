@@ -150,6 +150,12 @@ export class RemotePlayer implements Combatant {
     return this.weapons.getMuzzleWorld(out)
   }
 
+  /** They fired what they hold. */
+  fired() {
+    const bolt = this.weapon && WEAPONS[this.weapon].bolt
+    if (bolt) this.weapons.workBolt(bolt.time, bolt.delay)
+  }
+
   /** Go where they are now; call every physics step. */
   step(dt: number) {
     this.advance()
@@ -199,6 +205,7 @@ export class RemotePlayer implements Combatant {
     weapons.setScope(pose.w, pose.s ?? null)
     character.animator.setArmPose(pose.ledge ? null : pose.arms)
     weapons.setVisible(!pose.ledge)
+    weapons.update(dt)
     character.update(
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
       pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching),

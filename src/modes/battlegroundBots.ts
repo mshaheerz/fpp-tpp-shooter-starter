@@ -100,7 +100,8 @@ export function leaveStarterItems(loot: Loot, nav: NavGrid, start: Vector3) {
 /** What someone who died leaves for others to find. */
 export function leaveBelongings(loot: Loot, nav: NavGrid, position: Vector3) {
   const drop = (kind: ItemKind) => loot.dropNear(nav, position, 1.5, kind)
-  drop(Math.random() < 0.5 ? 'rifle' : 'rifleAmmo')
+  if (Math.random() < 0.06) loot.leaveNear(nav, position, 1.5, 'sniper')
+  else drop(Math.random() < 0.5 ? 'rifle' : 'rifleAmmo')
   if (Math.random() < 0.3) drop(pickScope())
   if (Math.random() < 0.4) drop(Math.random() < 0.6 ? 'medkit' : 'vest')
 }

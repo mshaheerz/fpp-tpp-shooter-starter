@@ -29,7 +29,7 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Movement** | Sprint, crouch, jump, climb ledges, walk up stairs and stand still on slopes. |
 | **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
 | **Weight** | Characters lean into turns, catch a sudden stop with their feet and bend their knees when they land. |
-| **Combat** | Two rifles, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
+| **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
 | **Scopes and bag** | Fit a 2x, 3x, 4x or 8x sniper scope and look through it. Carry, swap and drop guns, scopes, ammunition and med kits. |
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
 | **Three modes** | Free roam, Team deathmatch, and Battleground with loot and a shrinking zone. |
@@ -89,12 +89,12 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 |---|---|
 | W A S D | Move |
 | Mouse, left button | Look, fire |
-| Right button | Aim, through the scope if the gun has one |
+| Right button | Hold to aim, in first person through the scope if the gun has one. In third person a quick click opens the scope and another closes it |
 | **V** | **Switch between first and third person** |
 | Shift | Sprint |
 | Ctrl / C | Crouch |
 | Space | Jump (hold for full height) |
-| 1 / 2 / 3 / 4 / 5 | AK-47, pistol, knife, VX-9, rocket launcher |
+| 1 / 2 / 3 / 4 / 5 / 6 | AK-47, pistol, knife, VX-9, rocket launcher, sniper rifle |
 | B | Bag: fit scopes, change guns, drop things |
 | R | Reload |
 | F | Pick up (Battleground), get into or out of a car |

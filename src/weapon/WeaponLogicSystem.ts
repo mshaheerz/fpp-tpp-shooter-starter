@@ -19,8 +19,9 @@ const RELOAD_SOUNDS: Record<WeaponId, Array<[number, SoundName]>> = {
   knife: [],
   vx9: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
   launcher: [[0.3, 'rifleMagIn'], [0.85, 'rifleBolt']],
+  sniper: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
 }
-const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle', vx9: 'rifleBolt', launcher: 'rustle' }
+const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle', vx9: 'rifleBolt', launcher: 'rustle', sniper: 'rifleBolt' }
 /** Seconds between clicks when holding the trigger on an empty gun. */
 const DRY_FIRE_INTERVAL = 0.35
 /** Knife attacks take turns. Their clips reach the target after `STRIKE_TIME` seconds. */
@@ -50,6 +51,9 @@ function fullReserve(): Reserve {
  * for the raycast and plays the matching clip on the character, which is what
  * both the first and third person views show.
  */
+/** Presses of the aim button shorter than this (s) open or close the scope in third person. */
+const QUICK_PRESS = 0.25
+
 export class WeaponLogicSystem {
   state: State = 'Idle'
   current: WeaponId = 'ak47'
@@ -64,10 +68,17 @@ export class WeaponLogicSystem {
   /** Seconds until the knife lands, or null when it isn't on its way. */
   private strikeTimer: number | null = null
   private knifeAttacks = 0
+  /** Seconds until the bolt is worked after a shot, or null when it isn't due. */
+  private boltTimer: number | null = null
+  private wasAimPressed = false
+  /** The press of the aim button that is going on, for telling a quick one in third person. */
+  private aimPress: { time: number; closes: boolean } | null = null
 
   onSound?: (name: SoundName) => void
   /** A reload or knife attack began: the arm clip and its speed. */
   onAction?: (clip: string, speed: number) => void
+  /** The bolt of the gun in the hands is worked, which takes this long (s). */
+  onBolt?: (time: number) => void
   /** The clip the arms hold, or null. */
   armPose: string | null = null
 
@@ -92,6 +103,7 @@ export class WeaponLogicSystem {
     this.state = 'Idle'
     this.timer = 0
     this.strikeTimer = null
+    this.boltTimer = null
     this.character.animator.releaseArms()
   }
 
@@ -159,6 +171,7 @@ export class WeaponLogicSystem {
     // Switching also abandons a reload, so its animation must not keep playing.
     this.character.animator.cancelArmAction()
     this.strikeTimer = null
+    this.boltTimer = null
     this.current = id
     this.state = 'Switching'
     this.timer = this.stats.switchTime
@@ -201,8 +214,8 @@ export class WeaponLogicSystem {
     if (this.input.wasPressed('KeyR')) this.requestReload()
 
     const isMelee = this.current === 'knife'
-    // ADS state mirrors RMB — disabled for melee (the knife has nothing to aim).
-    const wantAds = !isMelee && this.input.rmb && this.state !== 'Reloading' && this.state !== 'Switching'
+    // The knife has nothing to aim.
+    const wantAds = this.readAimButton(dt) && !isMelee && this.state !== 'Reloading' && this.state !== 'Switching'
     this.camera.ads = wantAds
     this.camera.scope = this.scopes.on(this.current)
 
@@ -212,6 +225,16 @@ export class WeaponLogicSystem {
         this.strikeTimer = null
         this.melee.strike(this.camera, this.stats, this.playerBody)
         this.camera.shake(this.stats.cameraShake)
+      }
+    }
+
+    if (this.boltTimer !== null) {
+      this.boltTimer -= dt
+      if (this.boltTimer <= 0) {
+        this.boltTimer = null
+        this.shooter.ejectShell(this.camera)
+        this.onSound?.('rifleBolt')
+        this.onBolt?.(this.stats.bolt!.time)
       }
     }
 
@@ -238,8 +261,40 @@ export class WeaponLogicSystem {
       }
     }
 
-    this.armPose = this.pickArmPose(wantAds)
+    this.armPose = this.pickArmPose(wantAds || this.camera.nearsEye)
     this.character.animator.setArmPose(this.armPose)
+  }
+
+  /**
+   * Whether to aim. In first person that is while the button is held. In third
+   * person holding it aims over the shoulder, and a quick press opens the scope
+   * until the next press.
+   */
+  private readAimButton(dt: number): boolean {
+    const { camera } = this
+    const { rmb } = this.input
+    const pressed = rmb && !this.wasAimPressed
+    const released = !rmb && this.wasAimPressed
+    this.wasAimPressed = rmb
+
+    if (camera.mode === 'FPP' || !this.scopes.on(this.current) || this.state === 'Switching') {
+      camera.scopeOpen = false
+      this.aimPress = null
+      return rmb
+    }
+    if (pressed) {
+      this.aimPress = { time: 0, closes: camera.scopeOpen }
+      camera.scopeOpen = false
+    } else if (this.aimPress) {
+      this.aimPress.time += dt
+      if (released) {
+        if (this.aimPress.time < QUICK_PRESS && !this.aimPress.closes) camera.scopeOpen = true
+        this.aimPress = null
+      }
+    }
+    if (camera.scopeOpen) return true
+    // A press that closes the scope doesn't aim unless it is held on.
+    return rmb && !(this.aimPress?.closes && this.aimPress.time < QUICK_PRESS)
   }
 
   private act(clip: string, speed: number) {
@@ -263,6 +318,9 @@ export class WeaponLogicSystem {
     }
 
     if (shooting) return 'firing_rifle'
+    // The gun stays up until the next round is in.
+    const { bolt } = this.stats
+    if (bolt && this.timeSinceShot < bolt.delay + bolt.time) return 'aim_idle'
     // The walk clip carries the rifle in one hand, and in first person the
     // relaxed poses hold it below the view.
     const walking = moving && speed < RUN_SPEED_THRESHOLD
@@ -272,6 +330,8 @@ export class WeaponLogicSystem {
   private fireOnce() {
     const s = this.stats
     if (s.magSize > 0) this.loaded[this.current]--
+
+    this.boltTimer = s.bolt?.delay ?? null
 
     // Recoil + shake reduced while aiming (cleaner tracking).
     const adsFactor = this.camera.adsFactor

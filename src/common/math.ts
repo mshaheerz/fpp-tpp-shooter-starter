@@ -16,3 +16,9 @@ export function clamp(v: number, lo: number, hi: number): number {
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
 }
+
+/** 0 before `from`, 1 after `to`, and easing in and out between them. */
+export function smooth(x: number, from: number, to: number): number {
+  const t = clamp((x - from) / (to - from), 0, 1)
+  return t * t * (3 - 2 * t)
+}
