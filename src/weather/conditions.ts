@@ -29,7 +29,7 @@ const DAY: Conditions = {
   name: 'Clear day',
   toSun: [40, 60, 25],
   sun: { color: 0xfff2d6, intensity: 2.2 },
-  ambient: { sky: 0xbfd7ff, ground: 0x6b5f50, intensity: 1.1 },
+  ambient: { sky: 0xbfd7ff, ground: 0x6b5f50, intensity: 1.8 },
   sky: { zenith: 0x366eba, middle: 0x6ba3e0, glow: 0xffedc7, cloudLight: 0xfffcf7, cloudShade: 0xb8c7db, cover: 0, stars: 0 },
   haze: 0xb4cde6,
   rain: 0,

@@ -22,12 +22,13 @@ export interface RoamSessionDeps {
   damage: DamageSystem
   params: URLSearchParams
   enemyEvents: EnemyEvents
+  getViewpoint: () => Vector3
 }
 
 /** Free roam: the player plus the enemies placed in the map's layout. */
 export function createRoamSession(deps: RoamSessionDeps) {
   const { physics, scene, player, enemyPool, damage, params } = deps
-  const squad = new EnemySquad({ player, damage, events: deps.enemyEvents })
+  const squad = new EnemySquad({ player, damage, events: deps.enemyEvents, getViewpoint: deps.getViewpoint })
   let playerSpawn = new Vector3()
   let respawnTimer = 0
 

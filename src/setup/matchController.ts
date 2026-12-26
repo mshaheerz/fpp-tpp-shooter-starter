@@ -10,6 +10,7 @@ import type { MapLayout } from '../maps/layoutTypes'
 import { BattlegroundMatch } from '../modes/BattlegroundMatch'
 import type { Match, SessionConfig } from '../modes/session'
 import { TdmMatch } from '../modes/TdmMatch'
+import { Training } from '../modes/Training'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 
 export interface MatchControllerDeps {
@@ -24,6 +25,7 @@ export interface MatchControllerDeps {
   getPlayArea: () => number
   getPlayerSpawn: () => Vector3
   enemyEvents: EnemyEvents
+  getViewpoint: () => Vector3
   /** A round or match began, or was won or lost. */
   onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
   onPickUp: () => void
@@ -36,7 +38,16 @@ export function createMatchController(deps: MatchControllerDeps) {
 
   function startMatch(config: Exclude<SessionConfig, { mode: 'roam' | 'online' }>) {
     endMatch()
-    match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
+    if (config.mode === 'training') match = createTraining()
+    else match = config.mode === 'tdm' ? createTdm(config) : createBattleground(config)
+  }
+
+  function createTraining() {
+    const { physics, scene, player, damage, logic, enemyEvents } = deps
+    return new Training({
+      physics, scene, player, damage, logic, enemyEvents, pool: deps.enemyPool, layout: deps.getLayout(), getPlayerSpawn: deps.getPlayerSpawn,
+      getViewpoint: deps.getViewpoint,
+    })
   }
 
   function finish() {
@@ -49,6 +60,7 @@ export function createMatchController(deps: MatchControllerDeps) {
     const battleground = new BattlegroundMatch({
       physics, scene, player, damage, logic, enemyEvents,
       pool: deps.enemyPool, nav: deps.getNav(), layout: deps.getLayout(), playArea: deps.getPlayArea(),
+      getViewpoint: deps.getViewpoint,
     }, config)
     battleground.onPhaseChange = (phase, playerWon) => deps.onPhaseChange(phase === 'active', playerWon)
     battleground.onMatchOver = finish
@@ -67,6 +79,7 @@ export function createMatchController(deps: MatchControllerDeps) {
         getNav: deps.getNav,
         getPlayerSpawn: deps.getPlayerSpawn,
         enemyEvents: deps.enemyEvents,
+        getViewpoint: deps.getViewpoint,
       },
       config,
     )

@@ -45,6 +45,8 @@ export interface TdmDeps {
   getNav: () => NavGrid
   getPlayerSpawn: () => Vector3
   enemyEvents: EnemyEvents
+  /** Where the player looks from, which is someone else's place while watching them. */
+  getViewpoint: () => Vector3
 }
 
 const COUNTDOWN_TIME = 3
@@ -80,7 +82,7 @@ export class TdmMatch implements Match {
   constructor(private deps: TdmDeps, cfg: TdmConfig) {
     this.cfg = cfg
     this.damage = deps.damage
-    this.squad = new EnemySquad({ player: deps.player, damage: deps.damage, events: deps.enemyEvents })
+    this.squad = new EnemySquad({ player: deps.player, damage: deps.damage, events: deps.enemyEvents, getViewpoint: deps.getViewpoint })
     // Player is already registered by main; ensure team is correct.
     deps.player.team = 'blue'
     this.startRound()

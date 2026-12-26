@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
+import type { TrainingState } from './modes/Training'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
 import { ALL_SCOPES, type ScopeView } from './weapon/scopes'
@@ -55,6 +56,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   healing?: number
   /** Kills this session. */
   kills?: number
+  /** How well the shooting goes, on the training ground. */
+  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit'>
   /** Team deathmatch score. */
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
@@ -62,9 +65,9 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** Remind the player that B lets them pick other guns. */
   canPickGuns?: boolean
   /** Set while the player is dead. */
-  death?: { cause: string; time: number; respawnIn?: number }
-  /** Whom the player watches while out, in an online match. */
-  watching?: string
+  death?: { cause: string; time: number; respawnIn?: number; canWatch: boolean }
+  /** Whom the player watches while out, and how much health (0..1) they have. */
+  watching?: { name: string; health: number; canSwitch: boolean; respawnIn?: number }
   /** Labels above the heads of teammates: 0..1 across and down the screen. */
   tags?: Array<{ name: string; x: number; y: number; isHuman: boolean }>
   /** Shown next to the whole map, in an online match. */
@@ -101,6 +104,8 @@ const DAMAGE_ARROW_TIME = 2
 const DAMAGE_ARROW_RADIUS = 150
 const DAMAGE_FLASH_TIME = 0.35
 const FEED_TIME = 5
+/** Seconds the last hit on the training ground is shown. */
+const HIT_NOTE_TIME = 2.5
 const FEED_LENGTH = 4
 const MARGIN = 36
 const MINIMAP_RADIUS = 98
@@ -187,10 +192,11 @@ export class HUD {
     this.drawFeed()
     if (frame.score) this.drawScore(frame.score)
     else if (frame.kills !== undefined) this.drawKills(frame.kills, frame.alive)
+    if (frame.training) this.drawTraining(frame.training)
     if (frame.zone) this.drawZone(frame.zone, frame.yaw)
     this.drawMinimap(frame)
 
-    if (frame.watching !== undefined) {
+    if (frame.watching) {
       this.drawWatching(frame.watching)
     } else if (frame.death) {
       this.drawDeath(frame.death)
@@ -483,6 +489,27 @@ export class HUD {
     this.text(String(kills), cx + 52, MARGIN + 13, 30, WHITE, 'right')
   }
 
+  /** Shots and hits so far, and what the last hit did. */
+  private drawTraining({ shots, hits, lastHit }: NonNullable<HUDFrame['training']>) {
+    const { ctx } = this
+    const cx = this.width / 2
+    const share = shots > 0 ? `${Math.round((hits / shots) * 100)}%` : '-'
+    for (const [i, [label, value]] of [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]].entries()) {
+      const x = cx + (i - 1) * 176 - 82
+      this.panel(x, MARGIN - 8, 164, 42, PANEL)
+      this.text(label, x + 22, MARGIN + 14, 19, MUTED)
+      this.text(value, x + 150, MARGIN + 13, 27, WHITE, 'right')
+    }
+    if (!lastHit || lastHit.age > HIT_NOTE_TIME) return
+    ctx.globalAlpha = clamp((HIT_NOTE_TIME - lastHit.age) / 0.4, 0, 1)
+    const parts = [lastHit.what, `${Math.round(lastHit.damage)} damage`, `${Math.round(lastHit.distance)} m`]
+    const y = this.height * 0.58
+    const width = 3 * 132
+    this.panel(cx - width / 2 - 12, y - 18, width + 18, 36, PANEL)
+    parts.forEach((part, i) => this.text(part, cx + (i - 1) * 132, y + 1, 21, i === 0 && lastHit.isBest ? YELLOW : WHITE, 'center'))
+    ctx.globalAlpha = 1
+  }
+
   /** When the zone shrinks, and which way to go while outside the next circle. */
   private drawZone({ shrinking, closed, timer, outside, distance, angle }: NonNullable<HUDFrame['zone']>, yaw: number) {
     const cx = this.width / 2
@@ -534,24 +561,21 @@ export class HUD {
       const bottom = y * this.height
       this.arrow(cx, bottom - 6, 6, Math.PI, GREEN)
       const size = isHuman ? 20 : 16
-      // A dark edge keeps it readable against the sky.
-      this.setFont(size)
-      this.ctx.textAlign = 'center'
-      this.ctx.textBaseline = 'middle'
-      this.ctx.lineWidth = 4
-      this.ctx.strokeStyle = 'rgba(22, 32, 47, 0.75)'
-      this.ctx.strokeText(name, cx, bottom - 24)
-      this.text(name, cx, bottom - 24, size, isHuman ? WHITE : GREEN, 'center')
+      this.edgedText(name, cx, bottom - 24, size, isHuman ? WHITE : GREEN)
     }
   }
 
-  private drawWatching(name: string) {
+  private drawWatching({ name, health, canSwitch, respawnIn }: NonNullable<HUDFrame['watching']>) {
     const cx = this.width / 2
-    const y = this.height - MARGIN - 48
-    const width = this.measure(name, 30) + 150
+    const y = this.height - MARGIN - 92
+    const width = Math.max(260, this.measure(name, 30) + 150)
     this.panel(cx - width / 2, y, width, 48, PANEL)
     this.text('Watching', cx - width / 2 + 24, y + 25, 21, MUTED)
     this.text(name, cx + width / 2 - 20, y + 24, 30, WHITE, 'right')
+    this.panel(cx - width / 2, y + 50, width, 7, PANEL)
+    this.panel(cx - width / 2, y + 50, width * health, 7, health > 0.35 ? GREEN : RED)
+    const hints = [...(canSwitch ? ['Click: next', 'Right click: previous'] : []), respawnIn === undefined ? 'Esc: leave' : `Back in ${Math.max(1, Math.ceil(respawnIn))}`]
+    this.edgedText(hints.join('     '), cx, y + 80, 21, WHITE)
   }
 
   // ── Messages ──────────────────────────────────────────────────────────────
@@ -569,7 +593,7 @@ export class HUD {
     this.text(detail, cx - 14, y + 109, 25, WHITE, 'center')
   }
 
-  private drawDeath({ cause, time, respawnIn }: NonNullable<HUDFrame['death']>) {
+  private drawDeath({ cause, time, respawnIn, canWatch }: NonNullable<HUDFrame['death']>) {
     const { ctx } = this
     const shown = clamp(time / 0.8, 0, 1)
     const cx = this.width / 2
@@ -583,9 +607,11 @@ export class HUD {
     ctx.globalAlpha = shown
     this.text('You died', cx, y, 104, RED, 'center')
     this.text(cause, cx, y + 72, 30, WHITE, 'center')
-    if (respawnIn !== undefined) {
-      this.text(`Back in ${Math.max(1, Math.ceil(respawnIn))}`, cx, y + 122, 25, MUTED, 'center')
-    }
+    const hints = [
+      ...(respawnIn === undefined ? [] : [`Back in ${Math.max(1, Math.ceil(respawnIn))}`]),
+      ...(canWatch ? ['Click to watch the others'] : []),
+    ]
+    this.text(hints.join('     '), cx, y + 122, 25, MUTED, 'center')
     ctx.globalAlpha = 1
   }
 
@@ -627,6 +653,18 @@ export class HUD {
   private measure(text: string, size: number): number {
     this.setFont(size)
     return this.ctx.measureText(text).width
+  }
+
+  /** Centred, with a dark edge that keeps it readable against the sky. */
+  private edgedText(text: string, x: number, y: number, size: number, color: string) {
+    const { ctx } = this
+    this.setFont(size)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = 'rgba(22, 32, 47, 0.75)'
+    ctx.strokeText(text, x, y)
+    this.text(text, x, y, size, color, 'center')
   }
 
   private text(text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left') {

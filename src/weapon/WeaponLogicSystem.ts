@@ -160,6 +160,11 @@ export class WeaponLogicSystem {
     return list.sort((a, b) => Number(a.key) - Number(b.key))
   }
 
+  /** Fill the bag with rounds; what is in the guns stays. */
+  restock() {
+    this.reserve = fullReserve()
+  }
+
   /** Take away everything but the knife and these guns with the rounds in them, and draw the best one. */
   setLoadout(guns: Partial<Loaded>, reserve: Partial<Reserve> = {}) {
     this.places = MAIN_KEYS.map(() => null)

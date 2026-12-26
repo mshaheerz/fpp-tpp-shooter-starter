@@ -9,6 +9,8 @@ export interface EnemySquadDeps {
   player: Player
   damage: DamageSystem
   events: EnemyEvents
+  /** Whose view decides how much detail is worth it: the player's, or that of whom they watch. */
+  getViewpoint: () => Vector3
 }
 
 /** How many of those who hear a shot go and look; the others get ready behind cover. */
@@ -35,8 +37,6 @@ export class EnemySquad {
       guide?: SquadGuide
       /** Everyone they fight besides each other; only the player if left out. */
       foes?: () => readonly Combatant[]
-      /** Whose view decides how much detail is worth it. */
-      viewer?: () => Vector3
     } = {},
   ) {}
 
@@ -51,7 +51,7 @@ export class EnemySquad {
 
   /** Step every enemy. While `active` is false they stand still. */
   update(dt: number, nav: NavGrid, active: boolean) {
-    const { viewer } = this
+    const viewer = this.deps.getViewpoint()
     const context = this.makeContext(nav)
     for (const enemy of this.members) {
       if (!active) {
@@ -64,13 +64,9 @@ export class EnemySquad {
     }
   }
 
-  private get viewer(): Vector3 {
-    return this.options.viewer?.() ?? this.deps.player.position
-  }
-
   /** Step those that `follow` an enemy on another computer. */
   updateFollowers(dt: number) {
-    const { viewer } = this
+    const viewer = this.deps.getViewpoint()
     for (const enemy of this.members) {
       enemy.update(dt, viewer)
       if (enemy.takesStep(dt)) this.deps.events.onStep(enemy.position, Math.hypot(enemy.velocity.x, enemy.velocity.z))
@@ -155,8 +151,17 @@ export class EnemySquad {
     }
   }
 
+  remove(enemy: Enemy) {
+    const index = this.members.indexOf(enemy)
+    if (index < 0) return
+    this.members.splice(index, 1)
+    this.deps.damage.unregister(enemy)
+    enemy.dispose()
+  }
+
   interpolate(alpha: number) {
-    for (const enemy of this.members) enemy.interpolate(alpha, this.viewer)
+    const viewer = this.deps.getViewpoint()
+    for (const enemy of this.members) enemy.interpolate(alpha, viewer)
   }
 
   clear() {
