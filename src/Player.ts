@@ -4,9 +4,11 @@ import type { PhysicsSystem } from './PhysicsSystem'
 import type { InputManager } from './InputManager'
 import type { CameraRig } from './Camera'
 import { ZONE_TEAM, type Combatant, type Team } from './ai/DamageSystem'
+import { lerp } from './common/math'
 import { dlog } from './debug/log'
 import { hasHeadroom, updateCrouch } from './player/crouch'
 import { headShift, stepLean, wantedLean } from './player/lean'
+import { LyingBody, Prone } from './player/prone'
 import { Slide } from './player/slide'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
 import { findGroundGap, followGround } from './player/ground'
@@ -26,6 +28,10 @@ import {
   MAX_FALL_SPEED,
   PLAYER_GRAVITY_SCALE,
   PLAYER_MAX_HP,
+  PRONE_AIM_SPEED,
+  PRONE_LEAN_SHARE,
+  PRONE_RADIUS,
+  PRONE_SPEED,
   RUN_SPEED,
   STEP_MAX_HEIGHT,
   STEP_SMOOTH_MIN_SPEED,
@@ -99,6 +105,11 @@ export class Player implements Combatant {
     return this.collider.handle
   }
 
+  /** The same for the back and legs while lying down. */
+  get lyingHandle(): number {
+    return this.lyingBody.collider.handle
+  }
+
   // ── Live-tunable capsule dimensions ────────────────────────────────────────
   // `standingHalfHeight`/`radius` are the player's configured standing size.
   // `currentHalfHeight` is what the collider is actually set to right now (it
@@ -114,6 +125,8 @@ export class Player implements Combatant {
   /** 0 = fully standing, 1 = fully crouched. Eased for smooth camera/visual. */
   crouchT = 0
   readonly slide = new Slide()
+  readonly prone = new Prone()
+  private readonly lyingBody: LyingBody
 
   // ── Lean ────────────────────────────────────────────────────────────────────
   /** How far the player leans out: 1 is all the way to the right, -1 to the left. */
@@ -151,6 +164,7 @@ export class Player implements Combatant {
     )
     this.body = body
     this.collider = collider
+    this.lyingBody = new LyingBody(physics, body)
     this.position.copy(spawn)
     body.setGravityScale(PLAYER_GRAVITY_SCALE, true)
 
@@ -170,11 +184,12 @@ export class Player implements Combatant {
 
   /** Current full height in metres (shrinks while crouching). */
   get currentHeight(): number {
-    return (this.currentHalfHeight + this.radius) * 2
+    return (this.currentHalfHeight + this.currentRadius) * 2
   }
 
-  get capsuleRadius(): number {
-    return this.radius
+  /** The radius now: smaller while lying down. */
+  get currentRadius(): number {
+    return lerp(this.radius, PRONE_RADIUS, this.prone.share)
   }
 
   /**
@@ -194,9 +209,6 @@ export class Player implements Combatant {
   /** Set the capsule radius in metres (clamped to a sane minimum). */
   setRadius(radius: number) {
     this.radius = Math.max(0.1, radius)
-    try {
-      this.collider.setRadius(this.radius)
-    } catch {}
     this.applyCapsuleSize()
   }
 
@@ -207,9 +219,10 @@ export class Player implements Combatant {
   applyCapsuleSize() {
     try {
       this.collider.setHalfHeight(this.currentHalfHeight)
+      this.collider.setRadius(this.currentRadius)
     } catch {}
     // Rebuild the placeholder geometry to match (cheap; only on size change).
-    const geom = new CapsuleGeometry(this.radius, this.currentHalfHeight * 2, 6, 12)
+    const geom = new CapsuleGeometry(this.currentRadius, this.currentHalfHeight * 2, 6, 12)
     this.debugMesh.geometry.dispose()
     this.debugMesh.geometry = geom
   }
@@ -231,6 +244,8 @@ export class Player implements Combatant {
     if (updateClimbing(this, dt) || updateHanging(this, input, dt)) {
       this.jumping = false
       this.slide.stop()
+      this.prone.reset()
+      this.lyingBody.place(null, 0)
       this.standStraight()
       return
     }
@@ -243,9 +258,13 @@ export class Player implements Combatant {
     this.velocity.set(v.x, v.y, v.z)
 
     this.slide.update(input, this.velocity, this.grounded, this.coyoteTimer, dt)
+    const feet = this.capsuleBottomOffset
+    this.prone.update(this, input, camera.yaw, this.coyoteTimer, dt)
+    if (this.prone.active) camera.yaw = this.prone.limitYaw(camera.yaw)
     // Crouch: hold Ctrl/C to lower the capsule. Standing back up requires
     // headroom — if something is directly above, stay crouched until it clears.
-    updateCrouch(this, input, t, dt)
+    updateCrouch(this, input, t, dt, feet)
+    this.lyingBody.place(this.prone.share > 0.6 ? this.prone : null, this.capsuleBottomOffset)
 
     // 2) Ground check.
     const wasGrounded = this.grounded
@@ -299,10 +318,11 @@ export class Player implements Combatant {
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight')
     // Crouching disables sprint too — you can't run while ducked.
     let wishSpeed = (sprinting && !this.crouching ? RUN_SPEED : WALK_SPEED) * (wLen > 0 ? 1 : 0)
-    if (this.crouching) wishSpeed *= CROUCH_SPEED_SCALE
+    if (this.prone.active) wishSpeed = wLen > 0 ? (this.holdsAim(input, camera) ? PRONE_AIM_SPEED : PRONE_SPEED) : 0
+    else if (this.crouching) wishSpeed *= CROUCH_SPEED_SCALE
 
     const canLean = this.grounded && !this.slide.active && wishSpeed < RUN_SPEED
-    this.lean = stepLean(this.lean, canLean ? wantedLean(input) : 0, this.eyePosition, camera.yaw, this.physics, this.body, dt)
+    this.lean = stepLean(this.lean, canLean ? wantedLean(input) * (this.prone.active ? PRONE_LEAN_SHARE : 1) : 0, this.eyePosition, camera.yaw, this.physics, this.body, dt)
     headShift(this.headShift, camera.yaw, this.lean)
 
     _hVel.set(this.velocity.x, 0, this.velocity.z)
@@ -318,6 +338,7 @@ export class Player implements Combatant {
         _hVel.multiplyScalar(newSpeed / speed)
       }
       this.accelerate(_hVel, _wishDir, wishSpeed, GROUND_ACCEL, dt)
+      this.prone.pushForward(_hVel)
     } else {
       // Air control: weaker accel, no friction.
       this.accelerate(_hVel, _wishDir, wishSpeed, AIR_ACCEL, dt)
@@ -382,12 +403,18 @@ export class Player implements Combatant {
     // after releasing a ledge (so dropping off doesn't immediately re-grab).
     if (
       !this.grounded &&
+      !this.prone.active &&
       this.velocity.y <= 1.5 &&
       this.regrabCooldown <= 0 &&
       !input.isDown('KeyS')
     ) {
       tryGrabLedge(this, t, _wishDir)
     }
+  }
+
+  /** Whether the gun is kept on a target, which leaves only the legs to crawl with. */
+  private holdsAim(input: InputManager, camera: CameraRig) {
+    return camera.ads || input.lmb
   }
 
   /** Let the reported height trail behind on steps, but not on even slopes. */
@@ -406,6 +433,7 @@ export class Player implements Combatant {
   /** Use instead of `update()` while dead: the body only falls to the ground. */
   updateDead(dt: number) {
     this.slide.stop()
+    this.lyingBody.place(null, 0)
     this.standStraight()
     this.previousPosition.copy(this.position)
     const gap = findGroundGap(this)
@@ -434,13 +462,13 @@ export class Player implements Combatant {
    * crouching). Used as the FPP camera fallback when there's no head bone.
    */
   get eyePosition(): Vector3 {
-    const fullHalf = this.currentHalfHeight + this.radius
+    const fullHalf = this.capsuleBottomOffset
     return _temp.copy(this.position).setY(this.position.y + fullHalf * this.eyeHeightFraction)
   }
 
   /** Eye offset above the capsule center, in metres (tracks crouch). */
   get eyeOffsetY(): number {
-    return (this.currentHalfHeight + this.radius) * this.eyeHeightFraction
+    return this.capsuleBottomOffset * this.eyeHeightFraction
   }
 
   get bodyTop(): number {
@@ -450,7 +478,7 @@ export class Player implements Combatant {
   /** Distance from capsule center down to the feet, in metres (tracks crouch).
    *  Used by the TPP character to keep its feet planted while ducking. */
   get capsuleBottomOffset(): number {
-    return this.currentHalfHeight + this.radius
+    return this.currentHalfHeight + this.currentRadius
   }
 
   // ── Debug / external control helpers ────────────────────────────────────────
@@ -530,6 +558,20 @@ export class Player implements Combatant {
     this.headShift.set(0, 0, 0)
   }
 
+  /** Up from lying at once, with room for it or not. */
+  private standUp() {
+    const feet = this.capsuleBottomOffset
+    if (this.prone.share > 0) {
+      this.prone.reset()
+      this.crouchT = 0
+      this.currentHalfHeight = this.standingHalfHeight
+      this.applyCapsuleSize()
+      const { x, y, z } = this.body.translation()
+      this.body.setTranslation({ x, y: y + this.capsuleBottomOffset - feet, z }, true)
+    }
+    this.lyingBody.place(null, 0)
+  }
+
   /** Get into a car: from now on `ride` says where the player is. */
   board() {
     releaseLedge(this)
@@ -537,6 +579,7 @@ export class Player implements Combatant {
     this.jumping = false
     this.crouching = false
     this.slide.stop()
+    this.standUp()
     this.standStraight()
     this.stepSmoothOffset = 0
     this.body.setEnabled(false)
@@ -561,6 +604,7 @@ export class Player implements Combatant {
   placeAt(pos: Vector3) {
     this.jumping = false
     this.slide.stop()
+    this.standUp()
     this.standStraight()
     this.stepSmoothOffset = 0
     releaseLedge(this)

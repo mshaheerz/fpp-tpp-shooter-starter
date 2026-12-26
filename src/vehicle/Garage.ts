@@ -241,7 +241,7 @@ export class Garage {
     const sides: Array<[number, number, number]> = [[w + 0.7, feet, 0], [-w - 0.7, feet, 0], [0, feet, -l - 0.7], [0, feet, l + 0.7]]
     const free = sides.find(([x, y, z]) => {
       vehicle.placeBeside(x, y, z, _place)
-      return !physics.overlapCapsule(_place, player.currentHalfHeight, player.radius, player.body)
+      return !physics.overlapCapsule(_place, player.currentHalfHeight, player.currentRadius, player.body)
     })
     // With no side free, onto the roof.
     if (!free) _place.copy(vehicle.position).addScaledVector(UP, h + player.capsuleBottomOffset + 0.2)

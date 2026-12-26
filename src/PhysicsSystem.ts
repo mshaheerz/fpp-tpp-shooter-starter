@@ -133,6 +133,11 @@ export class PhysicsSystem {
     }
   }
 
+  /** Whether a collider is part of a character, which are the only capsules. */
+  isCharacter(colliderHandle: number): boolean {
+    return this.world.getCollider(colliderHandle)?.shapeType() === RAPIER.ShapeType.Capsule
+  }
+
   /** Like `raycast`, but passes through characters, which are the only capsules. */
   raycastMap(
     origin: { x: number; y: number; z: number },

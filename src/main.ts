@@ -141,6 +141,7 @@ async function main() {
   const damage = new DamageSystem()
   damage.register(player)
   damage.registerCollider(player.colliderHandle, player)
+  damage.registerCollider(player.lyingHandle, player)
 
   if (import.meta.env.DEV && isDebug()) new PlayerDebugger(player)
 
@@ -650,6 +651,7 @@ async function main() {
     }
 
     if (garage.driving) return
+    logic.isProne = player.prone.active
     if (player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
     const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
       ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
@@ -661,13 +663,15 @@ async function main() {
     character.object.visible = !cam.scoped
     character.weight.enabled = !cam.isAtHead
     character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching,
-      { lean: player.renderLean, sliding: player.slide.active })
+      { lean: player.renderLean, sliding: player.slide.active, lying: player.prone.active ? player.prone : null, aiming: logic.isAiming })
     if (!ledgeInfo) character.applySpineAim(cam.pitch)
   }
 
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
     cam.lean = player.renderLean
+    cam.prone = player.prone.share
+    cam.pitchRange = player.prone.active ? player.prone.pitchRange : null
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const watched = getOnline()?.watched

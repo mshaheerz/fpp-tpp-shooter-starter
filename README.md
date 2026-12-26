@@ -95,6 +95,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | **V** | **Switch between first and third person** |
 | Shift | Sprint |
 | Ctrl / C | Crouch, or slide while sprinting (can be turned off in the settings) |
+| Z | Lie down and crawl, or get up |
 | Q / E (hold) | Lean left / right, also through a scope |
 | Space | Jump (hold for full height) |
 | 1 / 2 / 3 / 4 / 5 / 6 | AK-47, pistol, knife, VX-9, rocket launcher, sniper rifle |

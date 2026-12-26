@@ -113,7 +113,9 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
   const { driving, reachable } = garage
+  const lacksRoom = !driving && player.prone.noRoom > 0
   const prompt = driving ? undefined
+    : lacksRoom ? (player.prone.active ? 'No room to get up here' : 'No room to lie down here')
     : battleground?.prompt ? `${battleground.isBagFull ? 'Bag is full:' : 'Pick up'} ${battleground.prompt}`
     : reachable ? `Drive ${reachable.kind.name}` : undefined
   hud.draw(
@@ -140,6 +142,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       alive: battleground?.alive,
       zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, player) : undefined,
       prompt,
+      promptKey: lacksRoom ? 'Z' : undefined,
       isBagFull: !driving && battleground?.isBagFull,
       vehicles: garage.places,
       mates: online?.mates.map(({ position }) => position),

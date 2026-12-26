@@ -82,6 +82,7 @@ const CONTROLS: Array<[action: string, ...keys: string[]]> = [
   ['Sprint', 'Shift'],
   ['Jump, climb', 'Space'],
   ['Crouch', 'C'],
+  ['Lie down and crawl, get up', 'Z'],
   ['Slide', 'C while sprinting'],
   ['Lean (hold)', 'Q', 'E'],
   ['Shoot', 'Left mouse'],

@@ -13,8 +13,8 @@ const clearance = (contact: Point) => (SLACK + GROUND_SKIN) / Math.max(contact.y
 const DOWN = { x: 0, y: -1, z: 0 }
 
 /** Sweep the player's shape from `from`; `direction` must have length 1. */
-function sweep({ physics, body, radius, currentHalfHeight }: Player, from: Point, direction: Point, distance: number) {
-  return physics.sweepCapsule(from, direction, currentHalfHeight, radius - SLACK, distance, body)
+function sweep({ physics, body, currentRadius, currentHalfHeight }: Player, from: Point, direction: Point, distance: number) {
+  return physics.sweepCapsule(from, direction, currentHalfHeight, currentRadius - SLACK, distance, body)
 }
 
 /**
@@ -24,7 +24,7 @@ function sweep({ physics, body, radius, currentHalfHeight }: Player, from: Point
  */
 function isWalkable(player: Player, center: Point, contact: Point): boolean {
   if (contact.y >= GROUND_NORMAL_Y_MIN) return true
-  const radius = player.radius - SLACK
+  const radius = player.currentRadius - SLACK
   const flat = Math.hypot(contact.x, contact.z)
   const out = flat * radius + 0.02
   const from = {
@@ -44,7 +44,7 @@ export function findGroundGap(player: Player, reach = GROUND_CHECK_DIST): number
   const landed = { x: center.x, y: center.y - hit.toi, z: center.z }
   if (isWalkable(player, landed, hit.normal)) return hit.toi - clearance(hit.normal)
   // Leaning on something steep while the middle is over good ground.
-  const feet = { x: center.x, y: center.y - player.currentHalfHeight - player.radius + 0.1, z: center.z }
+  const feet = { x: center.x, y: center.y - player.currentHalfHeight - player.currentRadius + 0.1, z: center.z }
   const below = player.physics.raycast(feet, DOWN, 0.1 + reach, player.body)
   return below && below.toi > 0 && below.normal.y >= GROUND_NORMAL_Y_MIN ? Math.max(0, below.toi - 0.1) : null
 }

@@ -9,6 +9,8 @@ import type { Match } from '../modes/session'
 /** Health at which the heartbeat starts. */
 const LOW_HEALTH = 30
 const HEARTBEAT_INTERVAL = 0.95
+/** Metres between the sounds of crawling. */
+const CRAWL_SOUND_EVERY = 0.55
 /** Landing slower than this (m/s) is silent, e.g. stepping off a kerb. */
 const QUIET_LANDING_SPEED = 2
 const LOUD_LANDING_SPEED = 9
@@ -19,6 +21,9 @@ export function createPlayerSounds(audio: AudioManager, player: Player, scene: S
   let wasGrounded = true
   let wasJumping = false
   let wasSliding = false
+  let wasProne = false
+  /** Metres crawled since the last sound of it. */
+  let crawled = 0
   let previousMode = player.mode
   let fallSpeed = 0
   let heartbeatTimer = 0
@@ -28,9 +33,20 @@ export function createPlayerSounds(audio: AudioManager, player: Player, scene: S
     if (!player.alive) return
 
     const speed = Math.hypot(player.velocity.x, player.velocity.z)
-    const walking = player.grounded && player.mode === 'normal' && !player.slide.active
+    const walking = player.grounded && player.mode === 'normal' && !player.slide.active && !player.prone.active
     if (steps.update(speed, walking, dt)) {
       audio.play(stepSound(scene.surfaceBelow(player.position)), { volume: stepVolume(speed) * (player.crouching ? 0.35 : 0.8) })
+    }
+
+    // Down on the ground, over it, and up again.
+    const isProne = player.prone.active
+    if (isProne !== wasProne) audio.play('rustle', { volume: 1.5 })
+    if (isProne && !wasProne) audio.play('landing', { volume: 0.25 })
+    wasProne = isProne
+    crawled = isProne && player.grounded ? crawled + speed * dt : 0
+    if (crawled > CRAWL_SOUND_EVERY) {
+      crawled = 0
+      audio.play('rustle', { volume: 0.6 })
     }
 
     // Cloth and boots over the ground.

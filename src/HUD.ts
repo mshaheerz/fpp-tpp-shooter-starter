@@ -47,6 +47,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   driving?: { speed: number; health: number }
   /** What F does here. */
   prompt?: string
+  /** The key it is for, when that isn't the usual one. */
+  promptKey?: string
   /** There is no room for what F would pick up. */
   isBagFull?: boolean
   /** Med kits carried, in a battleground. */
@@ -378,9 +380,9 @@ export class HUD {
   }
 
   /** Picking up and healing. */
-  private drawHands({ prompt, isBagFull, medkits = 0, healing }: HUDFrame) {
+  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing }: HUDFrame) {
     const cx = this.width / 2
-    if (prompt) this.keyHint(isBagFull ? 'B' : 'F', prompt, cx, this.height * 0.64)
+    if (prompt) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
     if (healing !== undefined) {
       const y = this.height * 0.72
       this.text('Using med kit', cx, y, 21, WHITE, 'center')

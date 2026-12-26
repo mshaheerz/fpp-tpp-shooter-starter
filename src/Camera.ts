@@ -39,6 +39,9 @@ const magnifiedFov = (fov: number, zoom: number) => MathUtils.radToDeg(2 * Math.
 /** `value` after moving toward 1 or 0, which takes `up` or `down` seconds from end to end. */
 const approach = (value: number, on: boolean, up: number, down: number, dt: number) => MathUtils.clamp(value + (on ? dt / up : -dt / down), 0, 1)
 
+/** Behind someone lying down, the camera is this much (m) higher, to see over the body. */
+const PRONE_RISE = 0.32
+
 /** The view after dying: pulls out behind the body, then slowly circles it. */
 const DEATH_VIEW_DISTANCE = 3.4
 const DEATH_VIEW_PITCH = -0.5
@@ -70,6 +73,10 @@ export class CameraRig {
   readonly shoulderOffset = new Vector3(0.45, 0.15, 0)
   /** How far the player leans out: 1 is all the way to the right, -1 to the left. */
   lean = 0
+  /** Share of lying down, 0 to 1. */
+  prone = 0
+  /** Lowest and highest pitch the body allows, or null for any. */
+  pitchRange: [min: number, max: number] | null = null
   /** Distance behind the shoulder in TPP. */
   tppDistance = 2.6
   /** The same while aiming over it. */
@@ -222,6 +229,7 @@ export class CameraRig {
     this.yaw -= md.x * MOUSE_SENSITIVITY * sensMul
     this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul
     this.pitch = MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT)
+    if (this.pitchRange) this.pitch += (MathUtils.clamp(this.pitch, ...this.pitchRange) - this.pitch) * (1 - Math.exp(-14 * dt))
 
     // Shake decays exponentially.
     this.shakeAmount = Math.max(0, this.shakeAmount - this.shakeDecay * this.shakeAmount * dt)
@@ -286,6 +294,7 @@ export class CameraRig {
     const forward = _forward.set(0, 0, -1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
     const right = _right.copy(forward).cross(_up.set(0, 1, 0)).normalize()
     const anchor = _anchor.copy(playerPos).add(this.eyeOffset)
+    if (this.prone > 0) anchor.y += physics.spherecast(anchor, _up.set(0, 1, 0), this.tppShapecastRadius, PRONE_RISE * this.prone, playerBody)
     anchor.addScaledVector(right, this.shoulderSide(anchor, right, physics, playerBody))
       .addScaledVector(_up.set(0, 1, 0), this.shoulderOffset.y)
 

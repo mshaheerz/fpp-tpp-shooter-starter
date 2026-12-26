@@ -37,13 +37,15 @@ export interface PersonPose {
   s?: ScopeId
   /** How far they lean out: 1 is all the way to the right, -1 to the left. */
   lean?: number
+  /** Lying down: where the head points, and the slope of the ground. */
+  lie?: [yaw: number, slope: number]
   /** The clip the arms hold. */
   arms: string | null
   ledge?: LedgePose
   /** The car they drive. */
   car?: [id: number, pose: VehiclePose]
 }
-export const POSE_FLAGS = { grounded: 1, jumping: 2, crouching: 4, sliding: 8 }
+export const POSE_FLAGS = { grounded: 1, jumping: 2, crouching: 4, sliding: 8, aiming: 16 }
 
 export interface TdmScore {
   mode: 'tdm'

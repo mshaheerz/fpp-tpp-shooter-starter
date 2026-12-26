@@ -17,6 +17,8 @@ export const ALERT_VISION_RANGE = 48 // the same once they are in a fight
 /** How much of that is left in the dark, rain or fog. */
 export let sight = 1
 export const setSight = (share: number) => { sight = share }
+/** Someone lying down is only noticed within this share of it, until a fight begins. */
+export const PRONE_VISIBILITY = 0.6
 export const VISION_HALF_ANGLE = 1.2 // radians to each side of where they look
 export const CLOSE_SENSE_RANGE = 2.5 // notices the player here from any side
 export const LOOK_INTERVAL = 0.12    // seconds between line-of-sight checks
@@ -39,6 +41,7 @@ export const AIM_ERROR_SETTLED = 0.04
 export const AIM_SETTLE_TIME = 0.8   // seconds to settle aim
 export const RUN_ACCURACY = 0.6      // hit chance multiplier while running
 export const DODGE_ACCURACY = 0.55   // hit chance multiplier on a sprinting player
+export const PRONE_ACCURACY = 0.6     // hit chance multiplier on someone lying far away
 export const ENEMY_DAMAGE = 9        // per hit
 export const MAG_SIZE = 30
 export const RELOAD_TIME = 2.4       // seconds

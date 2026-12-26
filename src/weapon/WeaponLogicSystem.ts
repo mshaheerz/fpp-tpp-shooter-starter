@@ -22,6 +22,8 @@ const RELOAD_SOUNDS: Record<WeaponId, Array<[number, SoundName]>> = {
   sniper: [[0.18, 'rifleMagOut'], [0.55, 'rifleMagIn'], [0.82, 'rifleBolt']],
 }
 const DRAW_SOUNDS: Record<WeaponId, SoundName> = { ak47: 'rifleBolt', pistol: 'pistolSlide', knife: 'rustle', vx9: 'rifleBolt', launcher: 'rustle', sniper: 'rifleBolt' }
+/** Lying down steadies the gun: what is left of the recoil. */
+const PRONE_RECOIL = 0.6
 /** Seconds between clicks when holding the trigger on an empty gun. */
 const DRY_FIRE_INTERVAL = 0.35
 /** Knife attacks take turns. Their clips reach the target after `STRIKE_TIME` seconds. */
@@ -79,6 +81,8 @@ export class WeaponLogicSystem {
   onAction?: (clip: string, speed: number) => void
   /** The bolt of the gun in the hands is worked, which takes this long (s). */
   onBolt?: (time: number) => void
+  /** The player is lying down. */
+  isProne = false
   /** The clip the arms hold, or null. */
   armPose: string | null = null
 
@@ -149,6 +153,11 @@ export class WeaponLogicSystem {
   /** Rounds in the bag for the weapon in the hands. */
   get spareRounds(): number {
     return this.stats.ammo ? this.reserve[this.stats.ammo] : 0
+  }
+
+  /** The gun is pointed at something, so the hands can't let go of it. */
+  get isAiming(): boolean {
+    return this.camera.ads || this.camera.nearsEye || this.hasJustFired || this.input.lmb || this.state === 'Reloading'
   }
 
   /** True for a moment after a shot or a stab. */
@@ -310,6 +319,7 @@ export class WeaponLogicSystem {
     const shooting = this.timeSinceShot < FIRE_POSE_TIME
 
     if (this.current === 'knife') return 'knife_hold'
+    if (this.isProne && !shooting) return this.current === 'pistol' ? 'pistol_idle' : 'aim_idle'
     if (this.current === 'pistol') {
       // The pistol movement clips already aim, except the crouched ones, which
       // are made for a rifle. Shooting needs the steadier standing hold.
@@ -335,11 +345,11 @@ export class WeaponLogicSystem {
 
     // Recoil + shake reduced while aiming (cleaner tracking).
     const adsFactor = this.camera.adsFactor
-    const recoilMul = 1 - adsFactor * 0.6
+    const recoilMul = (1 - adsFactor * 0.6) * (this.isProne ? PRONE_RECOIL : 1)
     const shakeMul = 1 - adsFactor * 0.5
 
     // Visuals + sounds.
-    this.shooter.fire(this.camera, s, this.playerBody, (amount) => this.camera.shake(amount * shakeMul))
+    this.shooter.fire(this.camera, s, this.playerBody, this.isProne, (amount) => this.camera.shake(amount * shakeMul))
 
     // Recoil pitch/yaw kicks (small, additive; reduced while aiming).
     this.camera.pitch += s.recoil.pitch * recoilMul

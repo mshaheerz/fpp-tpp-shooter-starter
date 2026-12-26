@@ -20,7 +20,9 @@ import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
 import { LegIK } from './LegIK'
 import { SLIDE_HIPS, SlidePose } from './SlidePose'
+import { PronePose } from './PronePose'
 import { BodyWeight } from './BodyWeight'
+import type { Lying } from '../player/prone'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { clamp, wrapAngle } from '../common/math'
 import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
@@ -40,6 +42,10 @@ export interface BodyAction {
   /** 1 leans all the way out to the right, -1 to the left. */
   lean: number
   sliding: boolean
+  /** How they lie on the ground, or null. */
+  lying?: Lying | null
+  /** Lying down, the hands hold the gun still instead of helping to crawl. */
+  aiming?: boolean
 }
 const NO_ACTION: BodyAction = { lean: 0, sliding: false }
 
@@ -89,6 +95,9 @@ export class ThirdPersonCharacter {
   /** Leaning, braking steps and landings on top of the clips. */
   readonly weight = new BodyWeight()
   private readonly slide = new SlidePose()
+  private prone: PronePose
+  private soleY = 0
+  private aimYaw = 0
   /** Share of leaning out of cover; see `BodyAction`. */
   private leanOut = 0
   /** The lean shown now (radians). */
@@ -112,6 +121,7 @@ export class ThirdPersonCharacter {
     this.rightHand = ph.rightHand
     this.spineAim = new SpineAim([ph.spine ?? null])
     this.legIK = new LegIK(ph.root)
+    this.prone = new PronePose(ph.root)
     this.animator = new CharacterAnimator(ph.root)
   }
 
@@ -131,6 +141,7 @@ export class ThirdPersonCharacter {
     if (hand) this.rightHand = hand
     this.spineAim = new SpineAim(findSpine(baseRoot))
     this.legIK = new LegIK(baseRoot)
+    this.prone = new PronePose(baseRoot)
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
     // Fresh animator bound to the new skinned mesh root; load the shared clips.
@@ -157,17 +168,19 @@ export class ThirdPersonCharacter {
     ledge?: LedgePose,
     capsuleBottom = 0.9,
     crouching = false,
-    { lean, sliding }: BodyAction = NO_ACTION,
+    { lean, sliding, lying = null, aiming = false }: BodyAction = NO_ACTION,
   ) {
     // LEDGE OVERRIDE: when hanging or climbing, the standard yaw-from-velocity
     // and locomotion-from-velocity logic doesn't apply — we want the character
     // to face the wall and play a dedicated state. We still pin the mesh to
     // the capsule transform so the rest of the camera/anchor code keeps working.
+    this.prone.restore()
     this.spineAim.restore()
     this.legIK.restore()
     if (ledge) {
       this.weight.reset()
       this.slide.reset()
+      this.prone.reset()
       this.leanOut = 0
       this.lean = { forward: 0, right: 0 }
       this.object.rotation.z = 0
@@ -233,7 +246,9 @@ export class ThirdPersonCharacter {
     this.yaw += delta * (1 - Math.exp(-YAW_LERP_RATE * dt))
 
     let move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
-    if (sliding) move = slideMove(velocity, this.yaw)
+    // The legs crawl on their own.
+    if (lying) move = { state: 'crouchIdle', speed: 0, legYaw: 0 }
+    else if (sliding) move = slideMove(velocity, this.yaw)
     else if (grounded && this.weight.braking) move = { state: 'idle', speed: 0, legYaw: 0 }
     this.updateJump(playerPos, capsuleBottom, velocity, grounded, jumping, move, dt)
     this.lastMove = move
@@ -255,6 +270,9 @@ export class ThirdPersonCharacter {
     else this.animator.setLocomotion(move.state, move.speed)
     this.animator.update(dt)
     const soleY = playerPos.y - capsuleBottom
+    this.prone.update(lying, playerPos, velocity, aiming, dt)
+    this.soleY = soleY
+    this.aimYaw = cameraYaw
     const hipShift = LEAN_HIPS * lean
     this.legIK.apply({
       physics: this.physics,
@@ -318,6 +336,7 @@ export class ThirdPersonCharacter {
   applySpineAim(pitch: number) {
     const { forward, right } = this.lean
     this.spineAim.apply(this.object.rotation.y, pitch + forward * CHEST_LEVELLING, -this.legYaw, right * CHEST_LEVELLING, this.leanOut * LEAN_BEND)
+    this.prone.apply(this.object, { soleY: this.soleY, aimYaw: this.aimYaw, lean: this.leanOut })
   }
 
   /** Fall over and stay down until `revive()`. */
@@ -333,18 +352,24 @@ export class ThirdPersonCharacter {
     this.legYaw = 0
     this.weight.reset()
     this.slide.reset()
+    this.prone.reset()
     this.leanOut = 0
     this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
   }
 
   /** Use instead of `update()` while dead: lie where the body is, facing the same way. */
   updateDead(playerPos: Vector3, capsuleBottom: number, dt: number) {
+    this.prone.restore()
     this.spineAim.restore()
     this.legIK.restore()
     this.object.position.set(playerPos.x, playerPos.y - capsuleBottom + this.feetOffset, playerPos.z)
     this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
     this.object.rotation.z *= Math.exp(-YAW_LERP_RATE * dt)
     this.animator.update(dt)
+    if (!this.prone.isShown) return
+    // Someone who already lies there doesn't fall over.
+    this.prone.updateDead(playerPos, dt)
+    this.prone.apply(this.object, { soleY: playerPos.y - capsuleBottom, aimYaw: this.aimYaw, lean: 0 })
   }
 
   /**
