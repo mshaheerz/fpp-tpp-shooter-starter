@@ -77,6 +77,9 @@ export class CameraRig {
   /** Sphere radius used by the camera back-off shapecast. */
   private tppShapecastRadius = 0.18
 
+  /** Vertical field of view (degrees) without aiming. */
+  hipFov = FOV_HIP
+
   private shakeAmount = 0
   private shakeDecay = 6
 
@@ -201,7 +204,7 @@ export class CameraRig {
     const zoom = this.scopeView ? SCOPES[this.scopeView.id].zoom ** smooth(progress, 0.15, 1) : 1
     const usesScope = this.glide > 0 || this.wantsScope
     this.ironSight += ((usesScope ? 0 : adsTarget) - this.ironSight) * Math.min(1, ADS_LERP * dt)
-    this.three.fov = magnifiedFov(MathUtils.lerp(FOV_HIP, FOV_ADS, this.ironSight), zoom)
+    this.three.fov = magnifiedFov(MathUtils.lerp(this.hipFov, FOV_ADS, this.ironSight), zoom)
     this.three.updateProjectionMatrix()
     const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.ironSight))
 

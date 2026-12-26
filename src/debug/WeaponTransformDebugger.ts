@@ -20,7 +20,8 @@ export class WeaponTransformDebugger {
     this.root.style.cssText = [
       'position:fixed',
       'top:12px',
-      'right:12px',
+      // Beside the debug menu.
+      'right:354px',
       'width:320px',
       'max-height:75vh',
       'overflow:auto',

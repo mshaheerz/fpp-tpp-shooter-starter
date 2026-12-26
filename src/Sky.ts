@@ -92,6 +92,11 @@ export class Sky {
   readonly object: Mesh
   private readonly material: ShaderMaterial
 
+  /** What the picture is made of; the debug menu changes it, too. */
+  get uniforms(): ShaderMaterial['uniforms'] {
+    return this.material.uniforms
+  }
+
   constructor() {
     this.material = new ShaderMaterial({
       vertexShader: VERT,

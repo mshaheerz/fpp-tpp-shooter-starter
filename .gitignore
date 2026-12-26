@@ -7,3 +7,7 @@ dist
 # stale TS incremental build cache
 *.tsbuildinfo
 /reference
+
+# your own settings; .env.example shows what they can be
+.env*
+!.env.example

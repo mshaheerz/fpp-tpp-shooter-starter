@@ -68,7 +68,7 @@ export class Scene {
   readonly three = new ThreeScene()
   readonly sun = new DirectionalLight()
   readonly hemi = new HemisphereLight()
-  private readonly sky = new Sky()
+  readonly sky = new Sky()
   private conditions = DEFAULT_CONDITIONS
   readonly bounced = new BouncedLight(this.three)
   /** Settles once the sky of the current weather can be drawn. */
@@ -122,19 +122,30 @@ export class Scene {
     watchSettings(() => this.applyGraphics())
   }
 
-  private applyGraphics() {
+  applyGraphics() {
     const { shadows, bouncedLight } = settings
     this.bounced.setEnabled(bouncedLight)
     this.sun.castShadow = shadows !== 'off'
-    const { shadow } = this.sun
-    const size = SHADOW_MAP_SIZE[shadows === 'off' ? 'low' : shadows]
-    if (shadow.mapSize.x !== size) {
-      shadow.mapSize.set(size, size)
-      // Made again in the new size.
-      shadow.map?.dispose()
-      shadow.map = null
-    }
+    this.setShadowSize(SHADOW_MAP_SIZE[shadows === 'off' ? 'low' : shadows])
     this.placeHaze()
+  }
+
+  /** `size` is the number of pixels along each side of the shadow picture. */
+  setShadowSize(size: number) {
+    const { shadow } = this.sun
+    if (shadow.mapSize.x === size) return
+    shadow.mapSize.set(size, size)
+    // Made again in the new size.
+    shadow.map?.dispose()
+    shadow.map = null
+  }
+
+  /** Move the sun or moon, with its shadows and its place in the sky. */
+  setSunDirection(x: number, y: number, z: number) {
+    this.sunOffset.set(x, y, z).setLength(SUN_DISTANCE)
+    this.sunSpace.lookAt(this.sunOffset, _focus.set(0, 0, 0), _up)
+    this.sunSpaceInverse.copy(this.sunSpace).invert()
+    this.sky.uniforms.uSun.value.copy(this.sunOffset).normalize()
   }
 
   /** Call before each picture of the game itself. */
@@ -156,9 +167,7 @@ export class Scene {
     this.hemi.color.set(ambient.sky)
     this.hemi.groundColor.set(ambient.ground)
     this.hemi.intensity = ambient.intensity
-    this.sunOffset.set(...toSun).setLength(SUN_DISTANCE)
-    this.sunSpace.lookAt(this.sunOffset, _focus.set(0, 0, 0), _up)
-    this.sunSpaceInverse.copy(this.sunSpace).invert()
+    this.setSunDirection(...toSun)
     this.sky.setConditions(conditions)
     this.three.fog!.color.set(haze)
     this.skyReady = this.showSky(conditions)
@@ -517,7 +526,8 @@ export class Scene {
     this.placeHaze()
   }
 
-  private placeHaze() {
+  /** Put the haze where the map, the weather and the settings want it. */
+  placeHaze() {
     const fog = this.three.fog as Fog
     fog.far = Math.min(MAX_FOG_FAR, FOG.far * this.viewScale, this.conditions.view ?? Infinity)
     if (settings.viewDistance === 'near') fog.far *= NEAR_VIEW
@@ -698,7 +708,8 @@ export class Scene {
 
   /** Follow `focus` in whole shadow-map texels; smaller moves make edges shimmer. */
   private moveShadows(focus: Vector3) {
-    const texel = (SHADOW_HALF_SIZE * 2) / this.sun.shadow.mapSize.x
+    const { camera, mapSize } = this.sun.shadow
+    const texel = (camera.right * 2) / mapSize.x
     _focus.copy(focus).applyMatrix4(this.sunSpaceInverse)
     _focus.x = Math.round(_focus.x / texel) * texel
     _focus.y = Math.round(_focus.y / texel) * texel

@@ -47,7 +47,7 @@ import { drawItemPictures } from './setup/itemPictures'
 import { drawMapPicture } from './setup/mapPicture'
 import { preloadDuringMenu } from './setup/preload'
 import { prepareShaders, uploadTextures } from './setup/prepareShaders'
-import { LightingDebugger } from './debug/LightingDebugger'
+import type { DebugMenu } from './debug/DebugMenu'
 import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
@@ -142,7 +142,7 @@ async function main() {
   damage.register(player)
   damage.registerCollider(player.colliderHandle, player)
 
-  if (isDebug()) new PlayerDebugger(player)
+  if (import.meta.env.DEV && isDebug()) new PlayerDebugger(player)
 
   const character = new ThirdPersonCharacter(physics)
   scene.add(character.object)
@@ -213,25 +213,9 @@ async function main() {
   }
   await prepareMap()
 
-  // Lighting debugger — toggled from mod menu (N key)
-  let lightingDbg: LightingDebugger | null = null
-
-  // Register mod menu callbacks (called by index.html onclick handlers)
-  ;(window as any)._modCallbacks = {
-    light: () => {
-      if (lightingDbg) {
-        lightingDbg.destroy()
-        lightingDbg = null
-      } else {
-        lightingDbg = new LightingDebugger(scene)
-      }
-      return !!lightingDbg
-    },
-  }
-
   const weapons = new WeaponRenderer()
   await weapons.preload()
-  if (isDebug()) new WeaponTransformDebugger(weapons)
+  if (import.meta.env.DEV && isDebug()) new WeaponTransformDebugger(weapons)
 
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
@@ -296,6 +280,12 @@ async function main() {
   logic.onBolt = (time) => weapons.workBolt(time)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
+  // The build leaves this out, whatever the .env file says.
+  let debugMenu: DebugMenu | null = null
+  if (import.meta.env.DEV && import.meta.env.VITE_DEBUG_MENU === 'true') {
+    const { DebugMenu } = await import('./debug/DebugMenu')
+    debugMenu = new DebugMenu({ renderer, scene, cam, weather, physics, player, weapons, input, getNav: () => nav })
+  }
   async function updateMinimap() {
     // Seen in daylight, whatever the weather was.
     weather.set(DEFAULT_CONDITIONS)
@@ -513,6 +503,7 @@ async function main() {
       return
     }
     weather.set(pickConditions(config.conditions))
+    debugMenu?.begin()
     if (config.mode !== 'roam') startMatch(config)
     else roam.start(nav, layout, getPlayerSpawn())
     garage.fill(nav, layout, playAreaOf(currentMapId), player.position)
@@ -549,7 +540,7 @@ async function main() {
       pauseMenu.close()
     }
     // The debug panels need the mouse while the game keeps running.
-    else if (!bagScreen.isOpen() && !mapMenu.isOpen() && !isDebug()) pauseMenu.open(getOnline() !== null)
+    else if (!bagScreen.isOpen() && !mapMenu.isOpen() && !(import.meta.env.DEV && isDebug()) && !debugMenu?.isOpen()) pauseMenu.open(getOnline() !== null)
   }
 
   function openMenu(screen?: 'online' | 'room') {
@@ -691,7 +682,9 @@ async function main() {
     if (isPreparing) return
     if (cam.nearsEye && cam.isAtHead && !cam.scoped) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
     scene.beforeDraw(cam.three)
+    debugMenu?.beforeDraw()
     renderer.render(scene.three, cam.three)
+    debugMenu?.afterDraw()
     scopeRaise.lower()
   }
 
@@ -725,7 +718,8 @@ async function main() {
     }
     if (isWaiting) return
 
-    const dt = paused && !isOnline ? 0 : elapsed
+    const speed = isOnline ? 1 : paused ? 0 : debugMenu?.timeScale ?? 1
+    const dt = elapsed * speed
     handleFrameInput()
     stepFixedUpdate(dt)
     updateAnimationAndFx(dt)
@@ -737,7 +731,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 

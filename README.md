@@ -402,7 +402,7 @@ src/
 ├── studio/        Map Studio
 ├── menu/, ui/     Menus, online lobby, minimap, styles
 ├── setup/         Joins the systems for main.ts
-└── debug/         Tools shown with ?debug
+└── debug/         Debug menu and other tools for development
 server/            Serves the built game and its online rooms
 scripts/           Map command, model tools, dev server plugins
 public/assets/     Models, animations, sounds and map layouts
@@ -419,7 +419,9 @@ public/assets/     Models, animations, sounds and map layouts
 | `npm run slim-animations` | Removes the unused body copies from animation files |
 | `npm run inspect-glb <file>` | Lists the animations and bones in a model |
 
-**Debugging:** `?debug` shows the tools (F7 for player physics), `?nav` draws where bots can walk, and N opens the lighting panel.
+**Debug menu:** copy `.env.example` to `.env`, run `npm run dev` and press N in the game. It changes light, shadows, sky, haze, camera and more while you play, and shows how much work each picture is. Each option can also start with a value from `.env`, and **Copy changes for .env** writes those lines for you. It works in development only: a build leaves the menu out, whatever `.env` says.
+
+`?debug` shows the older tools (F7 for player physics, F8 for the weapon in the hand), also in development only, and `?nav` draws where bots can walk.
 
 **Size:** the code is about 1 MB compressed on the first load, of which Rapier is 770 KB and Three.js 160 KB. Models and sounds come on top, and each map loads when it is chosen.
 

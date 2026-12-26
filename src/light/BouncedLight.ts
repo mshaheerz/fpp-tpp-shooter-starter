@@ -47,6 +47,8 @@ type Surfaces = Pick<BakeJob, 'corners' | 'colors' | 'twoSided'>
 export class BouncedLight {
   /** How long the last calculation took (ms). */
   duration = 0
+  /** 1 is the full effect, 0 none. */
+  strength = 1
   private isEnabled = true
   private map: LitMap | null = null
   private weather: Weather | null = null
@@ -61,7 +63,7 @@ export class BouncedLight {
   constructor(scene: Scene) {
     // Other scenes, such as the menu's character, are drawn with the same shaders.
     scene.onBeforeRender = () => {
-      bounceUniforms.bounceAmount.value = this.since === null ? 0 : Math.min(1, (performance.now() - this.since) / FADE)
+      bounceUniforms.bounceAmount.value = this.since === null ? 0 : this.strength * Math.min(1, (performance.now() - this.since) / FADE)
     }
     scene.onAfterRender = () => { bounceUniforms.bounceAmount.value = 0 }
   }

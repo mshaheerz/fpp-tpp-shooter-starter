@@ -31,30 +31,6 @@
     <div id="bag-screen" class="hidden" role="dialog" aria-label="Bag"></div>
     <div id="start-prompt" class="hidden"><p>Click to start</p></div>
 
-    <!-- Debug tools, toggled with N -->
-    <div id="mod-menu">
-      <h3>Debug tools</h3>
-      <div class="mod-toggle" onclick="window.modToggle('light')">
-        <span class="mod-indicator" id="mod-light"></span> Lighting
-      </div>
-      <div class="mod-help">Press N to close. Press Esc to free the mouse.</div>
-    </div>
-
     <script type="module" src="/src/main.ts"></script>
-    <script>
-      document.addEventListener('keydown', (e) => {
-        if (e.code === 'KeyN' && !(e.target instanceof HTMLInputElement)) {
-          const menu = document.getElementById('mod-menu');
-          menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
-        }
-      });
-      window.modToggle = (key) => {
-        if (window._modCallbacks && window._modCallbacks[key]) {
-          const active = window._modCallbacks[key]();
-          const el = document.getElementById('mod-' + key);
-          if (el) el.classList.toggle('active', active);
-        }
-      };
-    </script>
   </body>
 </html>

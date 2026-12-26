@@ -66,18 +66,30 @@ function load(): Settings {
   }
 }
 
+/** What the player chose. */
+const saved = load()
+
 /** The current values. Change them with `updateSettings`. */
-export const settings: Readonly<Settings> = load()
+export const settings: Readonly<Settings> = { ...saved }
 
 export function updateSettings(change: Partial<Settings>) {
-  Object.assign(settings, change)
+  Object.assign(saved, change)
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
   } catch {
     // Private browsing: the change still applies until the page closes.
   }
+  trySettings(change)
+}
+
+/** Use other values without remembering them, for the debug menu. */
+export function trySettings(change: Partial<Settings>) {
+  Object.assign(settings, change)
   for (const listener of listeners) listener(settings)
 }
+
+/** What the player chose, also while something else is tried out. */
+export const savedSettings: Readonly<Settings> = saved
 
 /** The level that the current graphics are, or null for a mix of the player's own. */
 export function graphicsLevel(): GraphicsLevel | null {

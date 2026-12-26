@@ -270,26 +270,6 @@ kbd + kbd { margin-left: 4px; }
 #start-prompt { display: grid; place-content: end center; padding-bottom: 20vh; box-sizing: border-box; pointer-events: none; }
 #start-prompt p { margin: 0; padding: 8px 40px; background: var(--yellow); color: var(--navy); font-size: 40px; font-weight: 700; transform: skewX(var(--slant)); }
 
-/* ── Debug tools (N key) ─────────────────────────────────────────────────── */
-
-#mod-menu {
-  display: none;
-  position: fixed;
-  top: 60px;
-  right: 24px;
-  z-index: 99999;
-  width: 240px;
-  padding: 16px 18px;
-  background: var(--navy);
-  color: var(--white);
-  font: 14px/1.5 Bahnschrift, system-ui, sans-serif;
-}
-#mod-menu h3 { margin: 0 0 10px; font-size: 18px; }
-.mod-toggle { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; }
-.mod-indicator { width: 12px; height: 12px; background: #56657c; }
-.mod-indicator.active { background: var(--yellow); }
-.mod-help { color: var(--muted); font-size: 13px; }
-
 .menu-screen, #pause-menu { scrollbar-width: thin; scrollbar-color: rgba(130, 145, 165, 0.6) transparent; }
 
 @media (max-height: 1080px) {
