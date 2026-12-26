@@ -5,6 +5,7 @@ import {
 } from 'three'
 import type { CameraRig } from '../Camera'
 import type { Renderer } from '../Renderer'
+import { playerLight } from '../light/playerLight'
 import type { Scene } from '../Scene'
 import { RESOLUTIONS, savedSettings, settings, SHADOWS, trySettings, VIEW_DISTANCES, type Graphics } from '../settings'
 import { CONDITIONS, pickConditions, type ConditionsId } from '../weather/conditions'
@@ -144,6 +145,8 @@ export function createOptions({ renderer: { gl }, scene, cam, weather }: Drawn, 
   color('SHADE_GROUND', 'From below', () => hex(hemi.groundColor), (value) => hemi.groundColor.set(value), () => hemi.groundColor.set(weather.current.ambient.ground))
   number('PHOTO_LIGHT', 'Light of the photo sky', [0, 4, 0.05], () => three.environmentIntensity, (value) => { three.environmentIntensity = value })
   number('BOUNCE_STRENGTH', 'Bounced light', [0, 1, 0.01], () => bounced.strength, (value) => { bounced.strength = value })
+
+  number('PLAYER_LIGHT', 'Extra light on players', [0, 3, 0.05], () => playerLight.value, (value) => { playerLight.value = value }, { restore: () => { playerLight.value = weather.current.isDark ? 0 : 1 } })
 
   folder = 'Shadow details'
   number('SHADOW_STRENGTH', 'Darkness', [0, 1, 0.01], () => sun.shadow.intensity, (value) => { sun.shadow.intensity = value })
