@@ -17,7 +17,8 @@
     "allowSyntheticDefaultImports": true,
     "useDefineForClassFields": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "@dimforge/rapier3d-compat": ["./src/physics/jolt/index.ts"] }
   },
   "include": ["src", "scripts", "server"]
 }
