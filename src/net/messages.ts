@@ -35,13 +35,15 @@ export interface PersonPose {
   w: WeaponId
   /** The scope on it. */
   s?: ScopeId
+  /** How far they lean out: 1 is all the way to the right, -1 to the left. */
+  lean?: number
   /** The clip the arms hold. */
   arms: string | null
   ledge?: LedgePose
   /** The car they drive. */
   car?: [id: number, pose: VehiclePose]
 }
-export const POSE_FLAGS = { grounded: 1, jumping: 2, crouching: 4 }
+export const POSE_FLAGS = { grounded: 1, jumping: 2, crouching: 4, sliding: 8 }
 
 export interface TdmScore {
   mode: 'tdm'

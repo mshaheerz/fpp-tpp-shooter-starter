@@ -8,7 +8,8 @@ import { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
 import { lerp, wrapAngle } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { MAX_ARMOR, takenByVest } from '../Player'
-import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, PLAYER_MAX_HP } from '../player/movementConstants'
+import { headShift } from '../player/lean'
+import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, EYE_HEIGHT_FRACTION, PLAYER_MAX_HP } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import type { VehiclePose } from '../vehicle/Vehicle'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
@@ -23,6 +24,8 @@ const DELAY = 0.11
 const JUMP = 8
 /** Without news for this long (s) they stop. */
 const STALE = 0.4
+/** What bullets hit of a head that leans out from behind something (m). */
+const HEAD_RADIUS = 0.17
 
 export interface RemotePlayerDeps {
   physics: PhysicsSystem
@@ -46,12 +49,15 @@ export class RemotePlayer implements Combatant {
   readonly position = new Vector3()
   readonly velocity = new Vector3()
   yaw = 0
+  private lean = 0
+  readonly headShift = new Vector3()
   bodyTop = CAPSULE_HALF_HEIGHT + CAPSULE_RADIUS
   /** The car they drive, where it is now. */
   car: [id: number, pose: VehiclePose] | null = null
 
   readonly body: RAPIER.RigidBody
   private readonly collider: RAPIER.Collider
+  private readonly head: RAPIER.Collider
   private readonly character: ThirdPersonCharacter
   private readonly weapons = new WeaponRenderer()
   private weapon: WeaponId | null = null
@@ -68,6 +74,9 @@ export class RemotePlayer implements Combatant {
     // Bullets hit it, but nothing bumps into it: it can't be pushed out of the way.
     collider.setSolverGroups(0)
     collider.setEnabled(false)
+    // A capsule, like all of a character. Only there while they lean out of the other one.
+    this.head = physics.world.createCollider(RAPIER.ColliderDesc.capsule(0.03, HEAD_RADIUS).setSolverGroups(0), body)
+    this.head.setEnabled(false)
     this.body = body
     this.collider = collider
     this.position.copy(body.translation() as Vector3)
@@ -76,6 +85,7 @@ export class RemotePlayer implements Combatant {
     scene.add(this.character.object)
     damage.register(this)
     damage.registerCollider(collider.handle, this)
+    damage.registerCollider(this.head.handle, this)
   }
 
   async load() {
@@ -112,6 +122,7 @@ export class RemotePlayer implements Combatant {
     if (hp > 0 || !this.alive) return
     this.alive = false
     this.collider.setEnabled(false)
+    this.head.setEnabled(false)
     this.character.die()
   }
 
@@ -130,6 +141,7 @@ export class RemotePlayer implements Combatant {
     this.yaw = yaw
     this.position.copy(at)
     this.velocity.set(0, 0, 0)
+    this.leanOut(0)
     this.body.setTranslation(at, true)
     this.collider.setEnabled(true)
     this.character.revive()
@@ -161,7 +173,7 @@ export class RemotePlayer implements Combatant {
     this.advance()
     this.body.setNextKinematicTranslation(this.position)
     const speed = Math.hypot(this.velocity.x, this.velocity.z)
-    const walks = this.alive && !this.car && !this.pose?.ledge && this.has(POSE_FLAGS.grounded)
+    const walks = this.alive && !this.car && !this.pose?.ledge && this.has(POSE_FLAGS.grounded) && !this.has(POSE_FLAGS.sliding)
     if (this.steps.update(speed, walks, dt)) this.deps.onStep(this, speed * (this.has(POSE_FLAGS.crouching) ? 0.4 : 1))
   }
 
@@ -182,12 +194,21 @@ export class RemotePlayer implements Combatant {
     if (overdue > STALE) this.velocity.set(0, 0, 0)
     this.yaw = from.yaw + wrapAngle(to.yaw - from.yaw) * t
     this.pitch = lerp(from.pitch, to.pitch, t)
+    this.leanOut(lerp(from.lean ?? 0, to.lean ?? 0, t))
     const { car, b } = this.pose
     this.car = !car ? null : from.car && to.car && from.car[0] === to.car[0] ? [car[0], lerpVehicle(from.car[1], to.car[1], t)] : car
     if (Math.abs(this.bodyTop - b) > 0.005) {
       this.bodyTop = b
       this.collider.setHalfHeight(Math.max(0.05, b - CAPSULE_RADIUS))
     }
+  }
+
+  private leanOut(lean: number) {
+    this.lean = lean
+    headShift(this.headShift, this.yaw, lean)
+    const out = this.alive && Math.abs(lean) > 0.1
+    if (out !== this.head.isEnabled()) this.head.setEnabled(out)
+    if (out) this.head.setTranslationWrtParent({ x: this.headShift.x, y: this.bodyTop * EYE_HEIGHT_FRACTION, z: this.headShift.z })
   }
 
   /** Move the soldier; call every frame. */
@@ -208,7 +229,7 @@ export class RemotePlayer implements Combatant {
     weapons.update(dt)
     character.update(
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
-      pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching),
+      pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding) },
     )
     if (!pose.ledge) character.applySpineAim(this.pitch)
   }

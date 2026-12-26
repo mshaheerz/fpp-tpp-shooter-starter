@@ -669,12 +669,14 @@ async function main() {
     // Looking through a scope, the eye would be inside the head.
     character.object.visible = !cam.scoped
     character.weight.enabled = !cam.isAtHead
-    character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching)
+    character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching,
+      { lean: player.renderLean, sliding: player.slide.active })
     if (!ledgeInfo) character.applySpineAim(cam.pitch)
   }
 
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
+    cam.lean = player.renderLean
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const watched = getOnline()?.watched

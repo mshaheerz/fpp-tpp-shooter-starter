@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3, MathUtils, Euler } from 'three'
 import type { InputManager } from './InputManager'
 import { smooth, wrapAngle } from './common/math'
+import { LEAN_REACH } from './player/movementConstants'
 import { settings } from './settings'
 import { SCOPES, type ScopeId, type ScopeView } from './weapon/scopes'
 import type RAPIER from '@dimforge/rapier3d-compat'
@@ -30,6 +31,10 @@ const AT_HEAD = 0.6
 const MIN_AIM_DISTANCE = 3
 /** Mouse speed through a scope, compared with one that moves the picture as fast as without. */
 const SCOPE_SENS = 0.75
+/** How far (radians) the view tilts when the player leans out. */
+const LEAN_TILT = 0.12
+/** Leaning in third person, the camera is this much (m) farther out than the head, on the side of the lean. */
+const LEAN_CAMERA = 0.4
 const magnifiedFov = (fov: number, zoom: number) => MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(fov) / 2) / zoom))
 /** `value` after moving toward 1 or 0, which takes `up` or `down` seconds from end to end. */
 const approach = (value: number, on: boolean, up: number, down: number, dt: number) => MathUtils.clamp(value + (on ? dt / up : -dt / down), 0, 1)
@@ -63,6 +68,8 @@ export class CameraRig {
   readonly eyeOffset = new Vector3(0, 0.65, 0)
   /** Shoulder offset added to the eye in TPP (right + slightly up). */
   readonly shoulderOffset = new Vector3(0.45, 0.15, 0)
+  /** How far the player leans out: 1 is all the way to the right, -1 to the left. */
+  lean = 0
   /** Distance behind the shoulder in TPP. */
   tppDistance = 2.6
   /** The same while aiming over it. */
@@ -243,7 +250,9 @@ export class CameraRig {
       if (glideBefore !== this.glide) this.keepAim(glideBefore, eye, playerPos, physics, playerBody)
       this.placeBetween(this.three.position, this.glide, eye, playerPos, physics, playerBody)
     }
-    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0)
+    // Over the shoulder the picture stays level.
+    const tilt = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
+    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, -LEAN_TILT * this.lean * tilt)
   }
 
   private get wantsScope(): boolean {
@@ -274,7 +283,7 @@ export class CameraRig {
     const forward = _forward.set(0, 0, -1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
     const right = _right.copy(forward).cross(_up.set(0, 1, 0)).normalize()
     const anchor = _anchor.copy(playerPos).add(this.eyeOffset)
-      .addScaledVector(right, this.shoulderOffset.x)
+    anchor.addScaledVector(right, this.shoulderSide(anchor, right, physics, playerBody))
       .addScaledVector(_up.set(0, 1, 0), this.shoulderOffset.y)
 
     // Push the camera back from there, but not into walls.
@@ -283,6 +292,19 @@ export class CameraRig {
     const toi = physics.spherecast(anchor, backDir, this.tppShapecastRadius, reach, playerBody)
     out.copy(anchor).addScaledVector(backDir, Math.max(0.4, toi - 0.05) * (1 - smooth(glide, 0, AT_HEAD)))
     return out.lerp(eye, smooth(glide, AT_HEAD - 0.1, 1))
+  }
+
+  /** How far to the right of the head the shoulder view is. Leaning takes it out to that side, but not into a wall. */
+  private shoulderSide(head: Vector3, right: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody): number {
+    const usual = this.shoulderOffset.x
+    if (this.lean === 0) return usual
+    const side = Math.sign(this.lean)
+    const wanted = MathUtils.lerp(usual, side * (LEAN_REACH + LEAN_CAMERA), Math.abs(this.lean))
+    // Still on the way across from the right shoulder.
+    if (wanted * side <= 0) return wanted
+    const free = physics.spherecast(head, _side.copy(right).multiplyScalar(side), this.tppShapecastRadius, wanted * side, playerBody)
+    // Upright, the right shoulder isn't checked for walls, so come to that bit by bit.
+    return side > 0 ? MathUtils.lerp(Math.max(free, usual), free, this.lean) : -free
   }
 
   /**
@@ -343,6 +365,7 @@ export class CameraRig {
 const _v = new Vector3()
 const _forward = new Vector3()
 const _right = new Vector3()
+const _side = new Vector3()
 const _up = new Vector3()
 const _anchor = new Vector3()
 const _back = new Vector3()

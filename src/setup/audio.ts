@@ -18,6 +18,7 @@ export function createPlayerSounds(audio: AudioManager, player: Player, scene: S
   const steps = new StepTracker()
   let wasGrounded = true
   let wasJumping = false
+  let wasSliding = false
   let previousMode = player.mode
   let fallSpeed = 0
   let heartbeatTimer = 0
@@ -27,11 +28,18 @@ export function createPlayerSounds(audio: AudioManager, player: Player, scene: S
     if (!player.alive) return
 
     const speed = Math.hypot(player.velocity.x, player.velocity.z)
-    const walking = player.grounded && player.mode === 'normal'
+    const walking = player.grounded && player.mode === 'normal' && !player.slide.active
     if (steps.update(speed, walking, dt)) {
       audio.play(stepSound(scene.surfaceBelow(player.position)), { volume: stepVolume(speed) * (player.crouching ? 0.35 : 0.8) })
     }
 
+    // Cloth and boots over the ground.
+    if (player.slide.active && !wasSliding) {
+      audio.play('rustle', { volume: 2 })
+      audio.play('landing', { volume: 0.5 })
+      audio.play('slide')
+    }
+    wasSliding = player.slide.active
     if (player.jumping && !wasJumping) audio.play('rustle')
     if (player.grounded && !wasGrounded && fallSpeed > QUIET_LANDING_SPEED) {
       const volume = Math.min(1, fallSpeed / LOUD_LANDING_SPEED)

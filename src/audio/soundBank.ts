@@ -24,6 +24,7 @@ interface RecordedSound extends SoundSettings {
 
 /** Interface cues, the player's own heartbeat and explosions, made in code. */
 const GENERATED = {
+  slide: { make: synth.slide, level: 0.3, jitter: 0.08 },
   playerDeath: { make: synth.playerDeath, level: 0.8 },
   heartbeat: { make: synth.heartbeat, level: 0.55 },
   hitMarker: { make: synth.hitMarker, level: 0.35 },

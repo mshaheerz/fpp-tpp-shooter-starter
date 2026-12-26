@@ -36,10 +36,17 @@ export class SpineAim {
    * @param pitch radians to aim up (positive) or down
    * @param twist radians to turn the chest about the vertical axis
    * @param roll radians to tilt the chest to its left
+   * @param lean radians to bend out to the right, without turning the gun off its target
    */
-  apply(facing: number, pitch: number, twist: number, roll = 0) {
+  apply(facing: number, pitch: number, twist: number, roll = 0, lean = 0) {
     this.unaimed = this.bones.map((bone) => bone.quaternion.clone())
     const share = 1 / this.bones.length
+
+    // First, so that the pitch and the twist carry the leaned body along.
+    if (lean !== 0) {
+      _axis.set(Math.sin(facing), 0, Math.cos(facing))
+      for (const bone of this.bones) this.turn(bone, _axis, lean * share)
+    }
 
     // Both turns use fixed world axes, because each clip leans and turns the
     // bones differently. Sharing them between the bones avoids a sharp kink.

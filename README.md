@@ -26,7 +26,7 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | | |
 |---|---|
 | **Two views** | Switch between first and third person at any time. Both show the same body and weapon, and bullets go to the crosshair in both. |
-| **Movement** | Sprint, crouch, jump, climb ledges, walk up stairs and stand still on slopes. |
+| **Movement** | Sprint, slide, crouch, lean out of cover, jump, climb ledges, walk up stairs and stand still on slopes. |
 | **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
 | **Weight** | Characters lean into turns, catch a sudden stop with their feet and bend their knees when they land. |
 | **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
@@ -92,7 +92,8 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Right button | Hold to aim, in first person through the scope if the gun has one. In third person a quick click opens the scope and another closes it |
 | **V** | **Switch between first and third person** |
 | Shift | Sprint |
-| Ctrl / C | Crouch |
+| Ctrl / C | Crouch, or slide while sprinting (can be turned off in the settings) |
+| Q / E (hold) | Lean left / right, also through a scope |
 | Space | Jump (hold for full height) |
 | 1 / 2 / 3 / 4 / 5 / 6 | AK-47, pistol, knife, VX-9, rocket launcher, sniper rifle |
 | B | Bag: fit scopes, change guns, drop things |
@@ -375,7 +376,7 @@ src/
 ├── Player.ts      Movement of the player's capsule (more in player/)
 ├── Camera.ts      First-person, third-person, driving and death views
 ├── Scene.ts       Loads maps, light and props
-├── player/        Ground, stairs, crouching, ledges
+├── player/        Ground, stairs, crouching, sliding, leaning, ledges
 ├── character/     Models, animation, foot IK, aiming
 ├── weapon/        Weapon data, shooting, reloading, knife
 ├── ai/            Bots: senses, cover, squads, pathfinding, damage

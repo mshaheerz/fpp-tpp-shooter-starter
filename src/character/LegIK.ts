@@ -13,7 +13,7 @@ const MAX_TILT = 0.6
 const FOLLOW_RATE = 14
 /** Height (m) of the sole above the ground, in the clips, at which a foot no longer tilts. */
 const SWING_HEIGHT = 0.2
-/** The hips stay at least this far (m) above the soles. */
+/** Unless told otherwise, the hips stay at least this far (m) above the soles. */
 const MIN_HIPS_HEIGHT = 0.34
 /** From the head bone to the top of the head (m), helmet included. */
 const HEAD_TOP = 0.21
@@ -58,6 +58,10 @@ export interface LegPose {
   maxHeight?: number
   /** Lower the hips by this much (m), bending the knees. */
   sink?: number
+  /** The hips stay at least this far (m) above the soles. */
+  minHips?: number
+  /** Move the hips by this much (m) along world X and Z; the feet stay. */
+  shift?: { x: number; z: number }
   /** Moves the ankles (world positions) from where the clip has them. */
   placeFeet?: (ankles: Vector3[]) => void
 }
@@ -107,7 +111,7 @@ export class LegIK {
     this.saved = null
   }
 
-  apply({ physics, soleY, planted, maxHeight, sink = 0, placeFeet }: LegPose, dt: number) {
+  apply({ physics, soleY, planted, maxHeight, sink = 0, minHips = MIN_HIPS_HEIGHT, shift, placeFeet }: LegPose, dt: number) {
     if (!this.hips?.parent || this.legs.length < 2) return
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt)
     this.root.updateMatrixWorld(true)
@@ -131,7 +135,7 @@ export class LegIK {
 
     this.hips.getWorldPosition(_hip)
     // Crouching and landing together must not push the body into the ground.
-    const room = Math.max(0, _hip.y - soleY - MIN_HIPS_HEIGHT)
+    const room = Math.max(0, _hip.y - soleY - minHips)
     let duck = 0
     if (maxHeight !== undefined && this.head) {
       const top = this.head.getWorldPosition(_to).y - soleY + HEAD_TOP
@@ -142,11 +146,16 @@ export class LegIK {
     const lowered = this.drop + Math.min(this.duck + sink, room)
     const isLevel = this.legs.every(({ offset, tilt }) => Math.abs(offset) < 0.004 && Math.abs(tilt.w) > 0.99999)
     const moved = this.legs.some(({ foot, animated }) => foot.getWorldPosition(_to).distanceToSquared(animated) > 1e-6)
-    if (isLevel && !moved && lowered < 0.004) return
+    const shifts = !!shift && Math.hypot(shift.x, shift.z) > 0.002
+    if (isLevel && !moved && !shifts && lowered < 0.004) return
 
     this.savedHips.copy(this.hips.position)
     this.saved = this.bones().map((bone) => bone.quaternion.clone())
     _hip.y -= lowered
+    if (shifts) {
+      _hip.x += shift.x
+      _hip.z += shift.z
+    }
     this.hips.position.copy(this.hips.parent.worldToLocal(_hip))
     this.hips.updateMatrixWorld(true)
     for (const leg of this.legs) this.place(leg)

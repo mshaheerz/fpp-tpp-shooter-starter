@@ -11,6 +11,7 @@ import {
   JUMP_LAND_TIME,
   JUMP_POSE_RATE,
   LEG_YAW_LERP_RATE,
+  MAX_LEG_YAW,
   REACH_TIME,
   YAW_LERP_RATE,
 } from './locomotionConstants'
@@ -18,6 +19,7 @@ import { bindStance, type WeaponStance } from './locomotionBindings'
 import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
 import { LegIK } from './LegIK'
+import { SLIDE_HIPS, SlidePose } from './SlidePose'
 import { BodyWeight } from './BodyWeight'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { clamp, wrapAngle } from '../common/math'
@@ -29,6 +31,17 @@ import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movem
 
 /** How much of the body's lean the chest makes up for, to keep the gun on target. */
 const CHEST_LEVELLING = 0.7
+/** Leaning out: how far (m) the hips go to the side, and how far (radians) the back bends. */
+const LEAN_HIPS = 0.18
+const LEAN_BEND = 0.4
+
+/** What the body does on top of moving. */
+export interface BodyAction {
+  /** 1 leans all the way out to the right, -1 to the left. */
+  lean: number
+  sliding: boolean
+}
+const NO_ACTION: BodyAction = { lean: 0, sliding: false }
 
 export interface LedgePose {
   mode: 'hanging' | 'climbing'
@@ -75,6 +88,9 @@ export class ThirdPersonCharacter {
   private legIK: LegIK
   /** Leaning, braking steps and landings on top of the clips. */
   readonly weight = new BodyWeight()
+  private readonly slide = new SlidePose()
+  /** Share of leaning out of cover; see `BodyAction`. */
+  private leanOut = 0
   /** The lean shown now (radians). */
   private lean = { forward: 0, right: 0 }
 
@@ -141,6 +157,7 @@ export class ThirdPersonCharacter {
     ledge?: LedgePose,
     capsuleBottom = 0.9,
     crouching = false,
+    { lean, sliding }: BodyAction = NO_ACTION,
   ) {
     // LEDGE OVERRIDE: when hanging or climbing, the standard yaw-from-velocity
     // and locomotion-from-velocity logic doesn't apply — we want the character
@@ -150,6 +167,8 @@ export class ThirdPersonCharacter {
     this.legIK.restore()
     if (ledge) {
       this.weight.reset()
+      this.slide.reset()
+      this.leanOut = 0
       this.lean = { forward: 0, right: 0 }
       this.object.rotation.z = 0
       // The spine isn't twisted here, so carry on from where the legs point.
@@ -214,7 +233,8 @@ export class ThirdPersonCharacter {
     this.yaw += delta * (1 - Math.exp(-YAW_LERP_RATE * dt))
 
     let move = grounded ? pickGroundMove(velocity, this.yaw, this.lastMove.state, crouching) : this.lastMove
-    if (grounded && this.weight.braking) move = { state: 'idle', speed: 0, legYaw: 0 }
+    if (sliding) move = slideMove(velocity, this.yaw)
+    else if (grounded && this.weight.braking) move = { state: 'idle', speed: 0, legYaw: 0 }
     this.updateJump(playerPos, capsuleBottom, velocity, grounded, jumping, move, dt)
     this.lastMove = move
     this.locomotion = this.jump?.state ?? move.state
@@ -224,6 +244,9 @@ export class ThirdPersonCharacter {
     this.legYaw += (legYaw - this.legYaw) * (1 - Math.exp(-LEG_YAW_LERP_RATE * dt))
     this.object.rotation.y = this.yaw + this.legYaw
     this.lean = this.weight.lean(this.object.rotation.y)
+    this.slide.update(sliding, playerPos, this.object.rotation.y, dt)
+    this.lean.forward -= this.slide.recline
+    this.leanOut = lean
     // Straight after hanging on a ledge the lean toward the wall fades out.
     this.object.rotation.x += (this.lean.forward - this.object.rotation.x) * (1 - Math.exp(-3 * YAW_LERP_RATE * dt))
     this.object.rotation.z = this.lean.right
@@ -231,13 +254,19 @@ export class ThirdPersonCharacter {
     if (this.jump) this.animator.setJump(this.jump.state, this.jump.progress)
     else this.animator.setLocomotion(move.state, move.speed)
     this.animator.update(dt)
+    const soleY = playerPos.y - capsuleBottom
+    const hipShift = LEAN_HIPS * lean
     this.legIK.apply({
       physics: this.physics,
-      soleY: playerPos.y - capsuleBottom,
+      soleY,
       planted: grounded && !this.jump,
       maxHeight: crouching ? CROUCHED_TOP : undefined,
-      sink: this.weight.sink,
-      placeFeet: this.jump ? undefined : this.weight.placeFeet,
+      sink: this.weight.sink + this.slide.sink,
+      minHips: this.slide.isShown ? SLIDE_HIPS : undefined,
+      shift: { x: -Math.cos(this.yaw) * hipShift, z: Math.sin(this.yaw) * hipShift },
+      placeFeet: this.jump ? undefined
+        : this.slide.isShown ? (ankles) => this.slide.placeFeet(ankles, soleY)
+        : this.weight.placeFeet,
     }, dt)
   }
 
@@ -288,7 +317,7 @@ export class ThirdPersonCharacter {
    */
   applySpineAim(pitch: number) {
     const { forward, right } = this.lean
-    this.spineAim.apply(this.object.rotation.y, pitch + forward * CHEST_LEVELLING, -this.legYaw, right * CHEST_LEVELLING)
+    this.spineAim.apply(this.object.rotation.y, pitch + forward * CHEST_LEVELLING, -this.legYaw, right * CHEST_LEVELLING, this.leanOut * LEAN_BEND)
   }
 
   /** Fall over and stay down until `revive()`. */
@@ -303,6 +332,8 @@ export class ThirdPersonCharacter {
     this.airTime = 0
     this.legYaw = 0
     this.weight.reset()
+    this.slide.reset()
+    this.leanOut = 0
     this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
   }
 
@@ -346,4 +377,10 @@ export class ThirdPersonCharacter {
     this.head.getWorldPosition(out)
     return out
   }
+}
+
+/** Crouched, with the legs pointing where the slide goes. */
+function slideMove(velocity: Vector3, facingYaw: number): GroundMove {
+  const heading = wrapAngle(Math.atan2(velocity.x, velocity.z) - facingYaw)
+  return { state: 'crouchIdle', speed: 0, legYaw: clamp(heading, -MAX_LEG_YAW, MAX_LEG_YAW) }
 }

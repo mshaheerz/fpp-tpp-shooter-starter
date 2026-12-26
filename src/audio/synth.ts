@@ -98,6 +98,15 @@ export function playerDeath(rate: number): Samples {
     .finish()
 }
 
+/** A body scraping over the ground, slower and slower. */
+export function slide(rate: number): Samples {
+  const shape = (t: number) => Math.min(1, t / 0.05) * Math.max(0, 1 - t / 0.95) ** 1.5 * (0.8 + 0.2 * Math.sin(t * 61) * Math.sin(t * 37))
+  return new Sound(rate, 1, 79)
+    .noise(0, 1, 250, 2200, 1, shape)
+    .noise(0, 1, 60, 400, 0.5, shape)
+    .finish()
+}
+
 /** A sharp crack, a deep thump, and a rumble that rolls away with falling debris. */
 export function explosion(rate: number): Samples {
   const sound = new Sound(rate, 3.2, 73)

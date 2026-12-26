@@ -21,6 +21,10 @@ export function createSettingsPanel(): HTMLElement {
       format: (value) => value.toFixed(1),
       onInput: (sensitivity) => updateSettings({ sensitivity }),
     }),
+    stepper('Sliding', {
+      get: () => (settings.sliding ? 'On' : 'Off'),
+      step: () => updateSettings({ sliding: !settings.sliding }),
+    }),
     stepper('Show frame rate', {
       get: () => (settings.showFps ? 'On' : 'Off'),
       step: () => updateSettings({ showFps: !settings.showFps }),
@@ -32,7 +36,9 @@ const CONTROLS: Array<[action: string, ...keys: string[]]> = [
   ['Move', 'W', 'A', 'S', 'D'],
   ['Sprint', 'Shift'],
   ['Jump, climb', 'Space'],
-  ['Crouch', 'Ctrl'],
+  ['Crouch', 'C'],
+  ['Slide', 'C while sprinting'],
+  ['Lean (hold)', 'Q', 'E'],
   ['Shoot', 'Left mouse'],
   ['Aim', 'Hold right mouse'],
   ['Scope in third person', 'Quick right click'],

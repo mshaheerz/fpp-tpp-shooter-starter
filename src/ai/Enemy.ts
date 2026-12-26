@@ -488,7 +488,8 @@ export class Enemy implements Combatant {
     return near.slice(0, MAX_LOOKS).find((foe) => this.canSee(foe)) ?? null
   }
 
-  private canSee({ position: target, bodyTop }: Combatant): boolean {
+  private canSee(foe: Combatant): boolean {
+    const { position: target } = foe
     _toTarget.subVectors(target, this.position)
     const distance = Math.hypot(_toTarget.x, _toTarget.z)
     if (distance > CLOSE_SENSE_RANGE && this.aiState !== 'combat') {
@@ -497,7 +498,7 @@ export class Enemy implements Combatant {
     }
     _eye.copy(this.position)
     _eye.y += this.crouching ? 0.05 : ENEMY_HALF_HEIGHT
-    return [CHEST, HEAD].some((share) => this.isLineClear(_eye, _point.copy(target).setY(target.y + share * bodyTop)))
+    return [CHEST, HEAD].some((share) => this.isLineClear(_eye, aimPoint(_point, foe, share)))
   }
 
   /** True when nothing stands between `from` and the target's body around `to`. */
@@ -973,9 +974,8 @@ export class Enemy implements Combatant {
     const muzzle = this.muzzle.getWorldPosition(_muzzle)
     let exposed = 0
     if (this.seesTarget) {
-      _point.copy(target.position)
-      if (this.isLineClear(muzzle, _point.setY(aimHeight(target, CHEST)))) exposed = 1
-      else if (this.isLineClear(muzzle, _point.setY(aimHeight(target, HEAD)))) exposed = 0.35
+      if (this.isLineClear(muzzle, aimPoint(_point, target, CHEST))) exposed = 1
+      else if (this.isLineClear(muzzle, aimPoint(_point, target, HEAD))) exposed = 0.35
       else return
     } else {
       _aimDir.subVectors(_point.copy(this.lastSeen).setY(this.lastSeen.y + 0.4), muzzle).normalize()
@@ -1156,6 +1156,12 @@ export class Enemy implements Combatant {
 }
 
 const aimHeight = ({ position, bodyTop }: Combatant, share: number) => position.y + share * bodyTop
+
+/** The chest or the head of `target`. The head of someone who leans is out to the side. */
+function aimPoint(out: Vector3, target: Combatant, share: number): Vector3 {
+  out.copy(target.position).setY(aimHeight(target, share))
+  return share === HEAD && target.headShift ? out.add(target.headShift) : out
+}
 
 function nearestFoe(enemy: Enemy, foes: readonly Combatant[]): Combatant | null {
   let nearest: Combatant | null = null
