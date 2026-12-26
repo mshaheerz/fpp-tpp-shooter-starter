@@ -24,6 +24,7 @@ export interface MatchControllerDeps {
   getPlayArea: () => number
   getPlayerSpawn: () => Vector3
   enemyEvents: EnemyEvents
+  getViewpoint: () => Vector3
   /** A round or match began, or was won or lost. */
   onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
   onPickUp: () => void
@@ -49,6 +50,7 @@ export function createMatchController(deps: MatchControllerDeps) {
     const battleground = new BattlegroundMatch({
       physics, scene, player, damage, logic, enemyEvents,
       pool: deps.enemyPool, nav: deps.getNav(), layout: deps.getLayout(), playArea: deps.getPlayArea(),
+      getViewpoint: deps.getViewpoint,
     }, config)
     battleground.onPhaseChange = (phase, playerWon) => deps.onPhaseChange(phase === 'active', playerWon)
     battleground.onMatchOver = finish
@@ -67,6 +69,7 @@ export function createMatchController(deps: MatchControllerDeps) {
         getNav: deps.getNav,
         getPlayerSpawn: deps.getPlayerSpawn,
         enemyEvents: deps.enemyEvents,
+        getViewpoint: deps.getViewpoint,
       },
       config,
     )

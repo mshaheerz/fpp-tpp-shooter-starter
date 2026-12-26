@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three'
 import type { CharacterPool } from '../ai/CharacterPool'
 import { ZONE_TEAM, type DamageSystem } from '../ai/DamageSystem'
 import type { EnemyEvents } from '../ai/Enemy'
@@ -26,8 +27,10 @@ export interface BattlegroundState extends OnlineNotice {
   /** Everyone still in the game, the player included. */
   alive: number
   total: number
-  /** The player's rank once it is out or has won. */
+  /** The player's rank, shown for a while once they are out or have won. */
   place: number | null
+  /** Who was left in the end, if the player went on watching until then. */
+  winner?: string
   /** Seconds left of the countdown or the result. */
   timer: number
   zone: { shrinking: boolean; closed: boolean; timer: number; current: Circle; next: Circle }
@@ -52,6 +55,8 @@ export interface BattlegroundDeps {
   /** How far from the centre one can walk (m). */
   playArea: number
   enemyEvents: EnemyEvents
+  /** Where the player looks from, which is someone else's place while watching them. */
+  getViewpoint: () => Vector3
 }
 
 const COUNTDOWN_TIME = 4
@@ -59,7 +64,8 @@ const RESULT_TIME = 7
 
 /**
  * Everyone for themselves on a large map, with one life. The player starts with
- * a pistol and finds the rest. The safe zone shrinks until one is left.
+ * a pistol and finds the rest. The safe zone shrinks until one is left. Once out,
+ * the player can watch the others until then.
  */
 export class BattlegroundMatch implements Match {
   readonly squad: EnemySquad
@@ -68,6 +74,9 @@ export class BattlegroundMatch implements Match {
   private phase: BattlegroundState['phase'] = 'countdown'
   private timer = COUNTDOWN_TIME
   private place: number | null = null
+  /** Seconds since the player died or won. */
+  private outTime = 0
+  private winner: string | undefined
   private readonly backpack: Backpack
   private zoneClock = 0
   private readonly total: number
@@ -82,7 +91,7 @@ export class BattlegroundMatch implements Match {
     const { player, damage, nav, scene, playArea, layout, logic } = deps
     player.team = 'blue'
     this.zone = new SafeZone(nav, playArea)
-    this.squad = new EnemySquad({ player, damage, events: deps.enemyEvents }, {
+    this.squad = new EnemySquad({ player, damage, events: deps.enemyEvents, getViewpoint: deps.getViewpoint }, {
       everyoneForThemselves: true,
       guide: createBotGuide({
         nav, zone: this.zone,
@@ -113,7 +122,8 @@ export class BattlegroundMatch implements Match {
       phase: this.phase,
       alive: this.alive,
       total: this.total,
-      place: this.place,
+      place: this.phase === 'over' || this.outTime < RESULT_TIME ? this.place : null,
+      winner: this.winner,
       timer: Math.max(0, this.timer),
       zone: { shrinking: zone.isShrinking, closed: zone.isClosed, timer: Math.max(0, zone.timer), current: zone.current, next: zone.next },
       prompt: item && describeItem(item),
@@ -138,8 +148,10 @@ export class BattlegroundMatch implements Match {
       this.zone.update(dt)
       this.hurtOutsideZone(dt)
       this.backpack.update(dt)
-      if (!player.alive) this.finish(this.botsAlive + 1)
-      else if (this.botsAlive === 0) this.finish(1)
+      if (this.place !== null) this.outTime += dt
+      else if (!player.alive) this.settle(this.botsAlive + 1)
+      else if (this.botsAlive === 0) this.settle(1)
+      if (this.alive <= 1) this.finish()
       return
     }
     this.timer -= dt
@@ -156,15 +168,20 @@ export class BattlegroundMatch implements Match {
   /** Things that move with the picture instead of the physics. */
   animate(dt: number) {
     this.zone.animate(dt)
-    this.loot.animate(dt, this.deps.player.position)
+    this.loot.animate(dt, this.deps.getViewpoint())
   }
 
-  private finish(place: number) {
+  /** It is over for the player. */
+  private settle(place: number) {
     this.place = place
-    this.phase = 'over'
-    this.timer = RESULT_TIME
     this.backpack.stopHealing()
     this.onPhaseChange?.('over', place === 1)
+  }
+
+  private finish() {
+    this.phase = 'over'
+    this.timer = RESULT_TIME
+    if (this.outTime >= RESULT_TIME) this.winner = this.squad.members.find(({ alive }) => alive)?.name
   }
 
   // ── The player's things ───────────────────────────────────────────────────
