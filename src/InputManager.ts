@@ -61,6 +61,7 @@ export class InputManager {
       if (!this.locked) return
       if (e.button === 0) this.lmb = true
       if (e.button === 2) this.rmb = true
+      this.pressedThisFrame.add(`Mouse${e.button}`)
     })
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.lmb = false
@@ -96,7 +97,7 @@ export class InputManager {
     return !this.muted && this.keys.has(code)
   }
 
-  /** True only for the first frame the key went down. */
+  /** True only for the first frame the key went down, or the mouse button: `Mouse0` is the left one, `Mouse2` the right one. */
   wasPressed(code: string): boolean {
     return !this.muted && this.pressedThisFrame.has(code)
   }

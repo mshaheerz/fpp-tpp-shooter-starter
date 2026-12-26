@@ -61,7 +61,7 @@ The menu only shows the maps that suit the chosen mode.
 
 - **Free roam**: fight the guards placed on the map, and come back after dying.
 - **Team deathmatch**: you against a squad of bots, one life per round.
-- **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins.
+- **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins. Once you are out, you can watch the others until the end.
 - **Training**: every gun and scope with endless rounds, targets up to 200 m away and dummies that come back. Nobody shoots at you.
 
 | Map | Modes | What it's like |
@@ -108,6 +108,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | H | Use a med kit (Battleground) |
 | T | Torch or headlights, at night |
 | Tab | Hold to see the whole map, and the players online |
+| Left / right click, or arrow keys, after dying | Watch the next / previous player still alive; the mouse looks around |
 | Esc / M | Pause: resume, restart, settings, quit to menu |
 
 **Climbing:** hold W at a wall while in the air to grab its edge and climb. Let go of W to stay hanging, then use A / D to move along, W or Space to climb up, and S or Ctrl to drop.

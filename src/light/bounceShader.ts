@@ -50,7 +50,7 @@ const APPLIED = /* glsl */ `
         dot( texture( bounceBlue, bounceAt ), bounceNormal ) ) );
       vec3 openLight = irradiance + iblIrradiance;
       // Eyes get used to a dark room, and players have to see each other in it.
-      bounced = max( bounced, openLight * 0.5 );
+      bounced = max( bounced, openLight * 0.65 );
       #if defined( RE_IndirectSpecular )
         // Where less light arrives, there is less to reflect.
         float bounceShade = dot( bounced, vec3( 0.333 ) ) / max( dot( openLight, vec3( 0.333 ) ), 0.001 );

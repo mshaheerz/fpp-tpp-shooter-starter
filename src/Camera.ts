@@ -47,6 +47,11 @@ const DEATH_VIEW_DISTANCE = 3.4
 const DEATH_VIEW_PITCH = -0.5
 const DEATH_VIEW_TURN_SPEED = 0.18
 
+/** The view while watching someone else: behind them, unless the mouse turned it lately (s). */
+const WATCH_PITCH = -0.2
+const WATCH_PITCH_LIMIT = 1.2
+const WATCH_RETURN_DELAY = 1.5
+
 /** The view while driving: behind and above the car. */
 const CHASE_DISTANCE = 7.5
 const CHASE_HEIGHT = 1.5
@@ -117,6 +122,8 @@ export class CameraRig {
   watchedYaw: number | null = null
   /** How far behind them; more when they drive. */
   watchDistance = DEATH_VIEW_DISTANCE
+  /** Seconds since the mouse last turned that view. */
+  private watchIdle = 0
 
   onModeChange?: (mode: CameraMode) => void
 
@@ -153,6 +160,13 @@ export class CameraRig {
     this.watchedYaw = null
     this.deathTime = 0
     this.dropScope()
+  }
+
+  /** Look at someone else, who faces `yaw`, from now on. */
+  startWatching(yaw: number) {
+    this.watchedYaw = this.yaw = yaw
+    this.pitch = WATCH_PITCH
+    this.watchIdle = WATCH_RETURN_DELAY
   }
 
   endDeathView() {
@@ -219,7 +233,7 @@ export class CameraRig {
     if (this.deathTime !== null) {
       this.deathTime += dt
       if (this.watchedYaw !== null) {
-        this.yaw += wrapAngle(this.watchedYaw - this.yaw) * (1 - Math.exp(-6 * dt))
+        this.turnWatchView(md, this.watchedYaw, dt)
         this.placeWatchView(playerPos, physics, playerBody)
         return
       }
@@ -336,14 +350,28 @@ export class CameraRig {
     }
   }
 
+  /** The mouse looks around; once it is still, the view goes back behind them. */
+  private turnWatchView(mouse: { x: number; y: number }, theirYaw: number, dt: number) {
+    this.watchIdle = mouse.x || mouse.y ? 0 : this.watchIdle + dt
+    if (this.watchIdle < WATCH_RETURN_DELAY) {
+      const turn = MOUSE_SENSITIVITY * settings.sensitivity
+      this.yaw -= mouse.x * turn
+      this.pitch = MathUtils.clamp(this.pitch - mouse.y * turn, -WATCH_PITCH_LIMIT, WATCH_PITCH_LIMIT)
+      return
+    }
+    const share = 1 - Math.exp(-6 * dt)
+    this.yaw += wrapAngle(theirYaw - this.yaw) * share
+    this.pitch += (WATCH_PITCH - this.pitch) * share
+  }
+
   /** Look over the shoulder of someone still playing. */
   private placeWatchView(theirPos: Vector3, physics: PhysicsSystem, theirBody?: RAPIER.RigidBody) {
     const pivot = _anchor.copy(theirPos)
     pivot.y += 0.75
-    const back = _back.set(0, 0, 1).applyEuler(_e.set(-0.2, this.yaw, 0, 'YXZ'))
+    const back = _back.set(0, 0, 1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
     const free = physics.spherecast(pivot, back, this.tppShapecastRadius, this.watchDistance, theirBody)
     this.three.position.copy(pivot).addScaledVector(back, Math.max(0.3, free - 0.05))
-    this.three.rotation.set(-0.2, this.yaw, 0, 'YXZ')
+    this.three.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
   }
 
   private placeDeathView(playerPos: Vector3, time: number, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {

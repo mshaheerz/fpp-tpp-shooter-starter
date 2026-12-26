@@ -13,6 +13,7 @@ import type { BattlegroundState } from '../modes/BattlegroundMatch'
 import { describeItem, ITEM_NAMES, Loot, type Item, type ItemKind } from '../modes/Loot'
 import { SafeZone, type ZoneState } from '../modes/SafeZone'
 import type { BagAccess, Match, OnlineNotice } from '../modes/session'
+import type { Fighter, Spectator } from '../modes/Spectator'
 import type { TdmState } from '../modes/TdmMatch'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Player } from '../Player'
@@ -41,10 +42,6 @@ const WORLD_INTERVAL = 1 / 10
 const EVENT_INTERVAL = 1 / 30
 /** Seconds behind that what the host simulates is shown. */
 const WORLD_DELAY = 0.2
-/** Seconds after dying until the view goes to someone else, and from one to the next. */
-const WATCH_AFTER = 4
-const WATCH_ON = 2
-const WATCH_DISTANCE = { onFoot: 3.4, driving: 8 }
 /** Seconds that a result is shown to those who then go on watching. */
 const RESULT_TIME = 7
 /** No weapon or car does more than this at once. */
@@ -61,6 +58,7 @@ export interface OnlineDeps {
   damage: DamageSystem
   logic: WeaponLogicSystem
   cam: CameraRig
+  spectator: Spectator
   garage: Garage
   explosions: Explosions
   enemyEvents: EnemyEvents
@@ -76,15 +74,6 @@ export interface OnlineDeps {
   onPickUp: () => void
   /** Watch until the next round. */
   sitOut: () => void
-}
-
-/** Whom the player watches after dying. */
-export interface Watched {
-  name: string
-  position: Vector3
-  yaw: number
-  distance: number
-  body: Enemy['body']
 }
 
 /** Name and place of someone on the player's side, for the label above their head. */
@@ -136,9 +125,6 @@ export class OnlineMatch implements Match {
   private worldTimer = 0
   private eventTimer = 0
 
-  private deadTime = 0
-  private watching: Combatant | null = null
-  private watchedDeadTime = 0
   private outTime = 0
   private onInit?: () => void
 
@@ -162,10 +148,9 @@ export class OnlineMatch implements Match {
       scene.add(this.zone.object)
       scene.add(this.loot.object)
     }
-    this.squad = new EnemySquad({ player, damage, events: this.isHost ? this.broadcastingEvents() : deps.enemyEvents }, {
+    this.squad = new EnemySquad({ player, damage, events: this.isHost ? this.broadcastingEvents() : deps.enemyEvents, getViewpoint: () => deps.spectator.viewpoint }, {
       everyoneForThemselves: isBattleground,
       foes: isBattleground ? () => this.humans : () => [...this.humans, ...this.squad.members],
-      viewer: () => this.watched?.position ?? player.position,
       guide: this.zone
         ? createBotGuide({ nav, zone: this.zone, everyone: () => this.everyone, isActive: () => this.score?.phase === 'active' })
         : undefined,
@@ -244,7 +229,6 @@ export class OnlineMatch implements Match {
       this.people.delete(id)
       this.ready.delete(id)
       person.dispose()
-      if (this.watching === person) this.watching = null
       const car = [...this.drivers].find(([, driver]) => driver === id)
       const vehicle = car && this.deps.garage.find(car[0])
       if (this.isHost && vehicle) this.parkCar(vehicle.id, vehicle.pose)
@@ -718,7 +702,6 @@ export class OnlineMatch implements Match {
     this.score = init.score
     if (!init.people.some(({ id }) => id === this.you)) {
       sitOut()
-      this.deadTime = WATCH_AFTER
     }
     this.onInit?.()
   }
@@ -746,8 +729,6 @@ export class OnlineMatch implements Match {
       this.people.get(id)?.spawn(vector(at), yaw, hp, armor)
       return
     }
-    this.deadTime = 0
-    this.watching = null
     player.respawn(vector(at))
     cam.yaw = yaw
     cam.pitch = 0
@@ -805,7 +786,7 @@ export class OnlineMatch implements Match {
   // ── Every step ────────────────────────────────────────────────────────────
 
   update(dt: number) {
-    const { damage, nav, player } = this.deps
+    const { damage, nav } = this.deps
     if (!this.score) return
     this.updateRoom()
     for (const person of this.people.values()) person.step(dt)
@@ -822,16 +803,14 @@ export class OnlineMatch implements Match {
       this.score.timer = Math.max(0, this.score.timer - dt)
     }
     this.backpack?.update(dt)
-    this.deadTime = player.alive ? 0 : this.deadTime + dt
     this.outTime = this.place === null ? 0 : this.outTime + dt
-    this.updateWatching(dt)
     this.updateNetwork(dt)
   }
 
   animate(dt: number) {
     for (const person of this.people.values()) person.animate(dt)
     this.zone?.animate(dt)
-    this.loot?.animate(dt, this.watched?.position ?? this.deps.player.position)
+    this.loot?.animate(dt, this.deps.spectator.viewpoint)
   }
 
   // ── Score ─────────────────────────────────────────────────────────────────
@@ -931,45 +910,17 @@ export class OnlineMatch implements Match {
 
   // ── What the player sees of the others ────────────────────────────────────
 
-  /** Who to look at while out, or null for the player's own view. */
-  get watched(): Watched | null {
-    const { watching } = this
-    if (!watching) return null
-    if (watching instanceof RemotePlayer) {
-      const vehicle = watching.car && this.deps.garage.find(watching.car[0])
-      return {
-        name: watching.name, position: watching.position, yaw: vehicle ? vehicle.cameraYaw : watching.yaw,
-        distance: vehicle ? WATCH_DISTANCE.driving : WATCH_DISTANCE.onFoot, body: vehicle ? vehicle.body : watching.body,
-      }
-    }
-    const bot = watching as Enemy
-    return { name: bot.name, position: bot.rig.object.position, yaw: bot.facing, distance: WATCH_DISTANCE.onFoot, body: bot.body }
-  }
-
-  private updateWatching(dt: number) {
-    if (this.deadTime < WATCH_AFTER) {
-      this.watching = null
-      return
-    }
-    const { watching } = this
-    this.watchedDeadTime = watching && !watching.alive ? this.watchedDeadTime + dt : 0
-    if (watching && this.watchedDeadTime < WATCH_ON && (watching.isHuman || this.squad.members.includes(watching as Enemy))) return
-    const alive = this.everyone.filter((someone) => someone.alive)
-    const rank = (someone: Combatant) => (someone.team === this.deps.player.team ? 0 : 2) + (someone.isHuman ? 0 : 1)
-    this.watching = alive.sort((a, b) => rank(a) - rank(b))[0] ?? watching
-  }
-
-  /** Everyone but the player, for cars to run into. */
-  get others(): Combatant[] {
+  /** Everyone but the player. */
+  get others(): Fighter[] {
     return [...this.people.values(), ...this.squad.members]
   }
 
   get mates(): Mate[] {
-    const { player } = this.deps
-    return this.everyone.filter((someone) => someone !== player && someone.alive && someone.team === player.team && someone !== this.watching)
+    const { player, spectator } = this.deps
+    return this.others.filter((someone) => someone.alive && someone.team === player.team && !spectator.isWatching(someone))
       .map((someone) => ({
-        name: someone.name, top: someone.bodyTop, isHuman: someone.isHuman === true,
-        position: someone instanceof RemotePlayer ? someone.position : (someone as Enemy).position,
+        name: someone.name, top: someone.bodyTop, isHuman: someone instanceof RemotePlayer,
+        position: someone.position,
       }))
   }
 

@@ -33,6 +33,7 @@ import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
 import { playAreaOf } from './maps/mapScenes'
+import { Spectator } from './modes/Spectator'
 import { BagScreen } from './menu/BagScreen'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
@@ -344,6 +345,15 @@ async function main() {
     showPlayer,
   })
 
+  const spectator = new Spectator({
+    player, cam, input, garage,
+    // Nobody needs to watch the dummies of the training ground.
+    getOthers: () => getTraining() ? [] : getOnline()?.others ?? getSquad().members,
+    // In the other modes the player is back within seconds.
+    isAutomatic: () => sessionConfig.mode === 'online' || sessionConfig.mode === 'battleground',
+  })
+  const getViewpoint = () => spectator.viewpoint
+
   // ── Session: one match, or free roam ──────────────────────────────────────
 
   let kills = 0
@@ -369,9 +379,9 @@ async function main() {
     else audio.play(playerWon ? 'roundWon' : 'roundLost')
   }
   const getPlayerSpawn = () => findPlayerSpawn(nav, layout)
-  const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents })
+  const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents, getViewpoint })
   const { startMatch, adoptMatch, endMatch, getMatch } = createMatchController({
-    physics, scene, player, enemyPool, damage, enemyEvents, logic,
+    physics, scene, player, enemyPool, damage, enemyEvents, logic, getViewpoint,
     getNav: () => nav, getLayout: () => layout, getPlayArea: () => playAreaOf(currentMapId), getPlayerSpawn,
     onPickUp,
     onPhaseChange,
@@ -397,6 +407,7 @@ async function main() {
       if (killed) kills++
     }
     if (killed) {
+      spectator.noteKill(target, source)
       const byZone = fromTeam === ZONE_TEAM
       hud.addKill({
         killer: source?.name ?? (byZone ? 'The zone' : 'Explosion'),
@@ -428,7 +439,6 @@ async function main() {
     showHead(true)
     character.die()
     cam.startDeathView()
-    renderer.domElement.classList.add('is-dead')
   }
   player.onRespawn = () => {
     death = null
@@ -437,7 +447,7 @@ async function main() {
     character.revive()
     cam.endDeathView()
     applyMode()
-    renderer.domElement.classList.remove('is-dead')
+    spectator.reset()
   }
 
   const onlineEffects = createOnlineEffects({
@@ -449,7 +459,7 @@ async function main() {
     isPreparing = true
     loadingUi.show('Waiting for the host')
     const online = new OnlineMatch({
-      connection, physics, scene, pool: enemyPool, player, damage, logic, cam, garage, explosions, enemyEvents, nav, layout,
+      connection, physics, scene, pool: enemyPool, player, damage, logic, cam, spectator, garage, explosions, enemyEvents, nav, layout,
       playArea: playAreaOf(currentMapId), playerSpawn: getPlayerSpawn(),
       setConditions: (conditions) => weather.set(conditions),
       onStep: onlineEffects.step,
@@ -469,6 +479,7 @@ async function main() {
         player.alive = false
         showPlayer(false)
         cam.startDeathView()
+        spectator.skipWait()
       },
     })
     adoptMatch(online)
@@ -523,6 +534,7 @@ async function main() {
   }
 
   function endSession() {
+    spectator.reset()
     closeBag(false)
     weather.silence()
     garage.clear()
@@ -621,7 +633,7 @@ async function main() {
       if (!tookSomething) garage.toggle()
     }
     if (input.wasPressed('KeyT')) weather.toggleTorch()
-    if (input.wasPressed('KeyH')) match?.useMedkit?.()
+    if (input.wasPressed('KeyH') && player.alive) match?.useMedkit?.()
   }
 
   function stepFixedUpdate(dt: number) {
@@ -650,7 +662,7 @@ async function main() {
   }
 
   function updateAnimationAndFx(dt: number) {
-    scene.update(getOnline()?.watched?.position ?? player.renderPosition, dt)
+    scene.update(spectator.viewpoint, dt)
     particles.update(dt)
     explosions.update(dt)
     getMatch()?.animate?.(dt)
@@ -685,7 +697,7 @@ async function main() {
     cam.pitchRange = player.prone.active ? player.prone.pitchRange : null
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
-    const watched = getOnline()?.watched
+    const { watched } = spectator
     cam.watchedYaw = watched?.yaw ?? null
     if (watched) cam.watchDistance = watched.distance
     cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
@@ -711,7 +723,7 @@ async function main() {
     const match = getMatch()?.state ?? null
     const online = getOnline()
     updateCountdownSound(input.engaged || online ? match : null)
-    drawHudFrame({ hud, cam, logic, player, garage }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, online: online ?? undefined }, dt)
+    drawHudFrame({ hud, cam, logic, player, garage, spectator }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, online: online ?? undefined }, dt)
   }
 
   function frame(now: number) {
@@ -724,7 +736,7 @@ async function main() {
     const paused = pauseMenu.isOpen()
     input.muted = isOnline && paused
     startPrompt.classList.toggle('hidden', input.engaged || inMenu || paused)
-    audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(player.position)), paused ? 0.4 : 1)
+    audio.setAmbience(inMenu ? {} : weather.adjust(scene.surroundings.mixAt(spectator.viewpoint)), paused ? 0.4 : 1)
     const isWaiting = inMenu || (isPreparing && !isOnline)
     if (isWaiting || (paused && !isOnline)) {
       // Drop key presses meant for the menu.
@@ -736,7 +748,10 @@ async function main() {
     const speed = isOnline ? 1 : paused ? 0 : debugMenu?.timeScale ?? 1
     const dt = elapsed * speed
     handleFrameInput()
+    spectator.update(dt)
     stepFixedUpdate(dt)
+    spectator.dropMissing()
+    renderer.domElement.classList.toggle('is-dead', death !== null && !spectator.watched)
     updateAnimationAndFx(dt)
     syncCamera(dt)
     drawHud(dt)
@@ -746,7 +761,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, hud, bagScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 

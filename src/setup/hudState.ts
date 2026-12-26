@@ -5,6 +5,7 @@ import type { Player } from '../Player'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 import type { BattlegroundState } from '../modes/BattlegroundMatch'
 import { SafeZone } from '../modes/SafeZone'
+import type { Spectator } from '../modes/Spectator'
 import type { Match } from '../modes/session'
 import type { TdmState } from '../modes/TdmMatch'
 import type { Garage } from '../vehicle/Garage'
@@ -20,6 +21,7 @@ export interface HudStateDeps {
   logic: WeaponLogicSystem
   player: Player
   garage: Garage
+  spectator: Spectator
 }
 
 export interface SessionInfo {
@@ -36,8 +38,6 @@ export interface SessionInfo {
   online?: {
     mates: Mate[]
     roster: RosterEntry[]
-    /** Whom the player looks at while out. */
-    watched: { name: string; position: Vector3 } | null
   }
 }
 
@@ -68,27 +68,28 @@ function pickBanner(match: Match['state'], kills: number): HUDFrame['banner'] {
   return match.mode === 'tdm' ? tdmBanner(match) : battlegroundBanner(match, kills)
 }
 
-function battlegroundBanner({ phase, timer, total, place }: BattlegroundState, kills: number): HUDFrame['banner'] {
+function battlegroundBanner({ phase, timer, total, place, winner }: BattlegroundState, kills: number): HUDFrame['banner'] {
   if (phase === 'countdown') {
     const seconds = Math.max(1, Math.ceil(timer))
     return { title: 'Battleground', detail: `Starts in ${seconds}. Be the last of ${total}`, tone: 'neutral' }
   }
-  if (phase === 'active' || place === null) return undefined
+  if (place === null) return undefined
   const detail = `${kills} ${kills === 1 ? 'kill' : 'kills'}`
+  if (winner) return { title: `${winner} won`, detail: `You were number ${place} of ${total}, ${detail}`, tone: 'neutral' }
   if (place === 1) return { title: 'You won', detail: `Last of ${total} alive, ${detail}`, tone: 'good' }
   return { title: `Number ${place} of ${total}`, detail, tone: 'bad' }
 }
 
-/** Where the zone is, seen from the player. */
-function zoneInfo({ zone }: BattlegroundState, player: Player): NonNullable<HUDFrame['zone']> {
-  const { x, z } = player.position
+/** Where the zone is, seen from `position`. */
+function zoneInfo({ zone }: BattlegroundState, position: Vector3): NonNullable<HUDFrame['zone']> {
+  const { x, z } = position
   const target = zone.closed ? zone.current : zone.next
   return {
     shrinking: zone.shrinking,
     closed: zone.closed,
     timer: zone.timer,
-    outside: SafeZone.outside(zone.current, player.position) > 0,
-    distance: Math.max(0, SafeZone.outside(target, player.position)),
+    outside: SafeZone.outside(zone.current, position) > 0,
+    distance: Math.max(0, SafeZone.outside(target, position)),
     angle: Math.atan2(x - target.center.x, z - target.center.z),
   }
 }
@@ -109,13 +110,15 @@ function tdmBanner(match: TdmState): HUDFrame['banner'] {
   }
 }
 
-export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
+export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
   const { match, death, online } = session
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
   const training = match?.mode === 'training' ? match : null
   const { driving, reachable } = garage
   const lacksRoom = !driving && player.prone.noRoom > 0
+  const { watched, canSwitch, viewpoint } = spectator
+  const respawnIn = training ? training.respawnIn : match ? undefined : session.respawnIn
   const prompt = driving ? undefined
     : lacksRoom ? (player.prone.active ? 'No room to get up here' : 'No room to lie down here')
     : battleground?.prompt ? `${battleground.isBagFull ? 'Bag is full:' : 'Pick up'} ${battleground.prompt}`
@@ -134,7 +137,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       scope: cam.scopeView,
       speed: Math.hypot(player.velocity.x, player.velocity.z),
       yaw: cam.yaw,
-      position: online?.watched?.position ?? player.renderPosition,
+      position: viewpoint,
       fullMap: session.fullMap,
       circles: battleground && battleground.phase !== 'over' ? battleground.zone : undefined,
       health: player.hp,
@@ -143,7 +146,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       training: training ?? undefined,
       kills: tdm || training ? undefined : session.kills,
       alive: battleground?.alive,
-      zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, player) : undefined,
+      zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, viewpoint) : undefined,
       prompt,
       promptKey: lacksRoom ? 'Z' : undefined,
       isBagFull: !driving && battleground?.isBagFull,
@@ -151,7 +154,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       mates: online?.mates.map(({ position }) => position),
       tags: online && placeTags(online.mates, cam),
       roster: online?.roster,
-      watching: online?.watched?.name,
+      watching: watched ? { name: watched.name, health: watched.health, canSwitch, respawnIn } : undefined,
       driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / VEHICLE_HEALTH } : undefined,
       medkits: battleground?.medkits,
       healing: battleground?.healing ?? undefined,
@@ -166,7 +169,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
           }
         : undefined,
       banner: match ? pickBanner(match, session.kills) : undefined,
-      death: death ? { ...death, respawnIn: training ? training.respawnIn : match ? undefined : session.respawnIn } : undefined,
+      death: death ? { ...death, respawnIn, canWatch: canSwitch } : undefined,
     },
     dt,
   )

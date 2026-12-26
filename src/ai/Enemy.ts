@@ -187,6 +187,8 @@ export class Enemy implements Combatant {
 
   readonly position = new Vector3()
   private readonly previousPosition = new Vector3()
+  /** `position` between the last two physics steps, where the model is drawn. */
+  readonly renderPosition = new Vector3()
   /** Horizontal velocity the enemy wants, and the smoothed one it has. */
   private readonly wishVelocity = new Vector3()
   readonly velocity = new Vector3()
@@ -279,6 +281,7 @@ export class Enemy implements Combatant {
     this.collider = created.collider
     this.position.copy(spawn)
     this.previousPosition.copy(spawn)
+    this.renderPosition.copy(spawn)
 
     this.rig = pool.spawnRig()
     this.muzzle = attachEnemyGun(this.rig.rightHand)
@@ -1129,12 +1132,13 @@ export class Enemy implements Combatant {
   /** Place the model between the last two physics steps, so movement is smooth
    *  on displays faster than the physics rate. */
   interpolate(alpha: number, playerPos: Vector3) {
+    this.renderPosition.lerpVectors(this.previousPosition, this.position, alpha)
     this.setDetail(distXZ(this.position, playerPos))
     if (this.hiddenFrom) return
     const { object, feetOffset } = this.rig
     const sink = Math.max(0, this.deadTimer - CORPSE_TIME) * 0.4
     object.visible = sink < 0.8
-    object.position.lerpVectors(this.previousPosition, this.position, alpha)
+    object.position.copy(this.renderPosition)
     object.position.y += feetOffset - ENEMY_FULL_HALF - sink
     object.rotation.y = this.previousYaw + wrapAngle(this.yaw + this.legYaw - this.previousYaw) * alpha
   }

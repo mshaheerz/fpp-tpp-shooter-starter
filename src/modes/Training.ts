@@ -36,6 +36,7 @@ export interface TrainingDeps {
   enemyEvents: EnemyEvents
   layout: MapLayout | null
   getPlayerSpawn: () => Vector3
+  getViewpoint: () => Vector3
 }
 
 /** Seconds until something that was shot is back. */
@@ -78,7 +79,7 @@ export class Training implements Match {
   constructor(private readonly deps: TrainingDeps) {
     const { scene, player, layout } = deps
     player.team = 'blue'
-    this.squad = new EnemySquad({ player, damage: deps.damage, events: deps.enemyEvents })
+    this.squad = new EnemySquad({ player, damage: deps.damage, events: deps.enemyEvents, getViewpoint: deps.getViewpoint })
     for (const id of scene.brokenProps) scene.restoreProp(id)
     scene.onPropBroken = (id, kind) => this.broken.set(id, kind === 'target' ? TARGET_BACK : PROP_BACK)
     scene.add(this.signs.object)

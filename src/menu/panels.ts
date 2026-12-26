@@ -96,6 +96,7 @@ const CONTROLS: Array<[action: string, ...keys: string[]]> = [
   ['Whole map, players online', 'Hold Tab'],
   ['Torch (at night)', 'T'],
   ['Change view', 'V'],
+  ['Watch others after dying', 'Left click', 'Right click'],
   ['Pause', 'Esc'],
 ]
 
