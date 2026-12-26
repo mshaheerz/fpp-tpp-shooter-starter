@@ -344,7 +344,7 @@ A headshot does 2.5 times the damage, and a vest takes half of a hit until it is
 
 three.js lights a surface from the sun and the sky, but not from the wall next to it. The game works out that light itself ([src/light/](src/light)):
 
-- **Working it out:** when a map loads, workers follow rays from a grid of points about 1.5 m apart, or more on big maps, and let the light bounce three times ([bakeBounce.ts](src/light/bakeBounce.ts)). It takes a few seconds in the background, and then the light fades in.
+- **Working it out:** once a map is loaded, workers follow rays from a grid of points about 1.5 m apart, or more on big maps, and let the light bounce three times ([bakeBounce.ts](src/light/bakeBounce.ts)). It takes a few seconds in the background, and then the light fades in.
 - **Drawing it:** the result is three small 3D textures. Every material reads them at its own place, so soldiers and cars are lit by it too ([bounceShader.ts](src/light/bounceShader.ts)).
 
 It can be turned off in the settings, and for one map with `bouncedLight: false` in [mapScenes.ts](src/maps/mapScenes.ts). Maps without realistic surfaces don't use it.

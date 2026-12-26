@@ -32,6 +32,11 @@ export interface LitMap {
   isMoving: (object: Object3D) => boolean
 }
 
+interface Weather {
+  conditions: Conditions
+  photo?: SkyLight['photo']
+}
+
 type Surfaces = Pick<BakeJob, 'corners' | 'colors' | 'twoSided'>
 
 /**
@@ -44,11 +49,12 @@ export class BouncedLight {
   duration = 0
   private isEnabled = true
   private map: LitMap | null = null
-  private surfaces: Surfaces | null = null
-  private weather: { conditions: Conditions; photo?: SkyLight['photo'] } | null = null
+  private weather: Weather | null = null
   /** What the light was last worked out for. */
   private litFor: Conditions | null = null
   private cancel: (() => void) | null = null
+  /** Whether light has to be worked out. */
+  private isDue = false
   /** When there was light to draw; null while there is none. */
   private since: number | null = null
 
@@ -64,7 +70,6 @@ export class BouncedLight {
   setMap(map: LitMap | null) {
     this.stop()
     this.map = map
-    this.surfaces = null
     this.weather = null
     useBounce(this.isEnabled && map !== null)
   }
@@ -88,7 +93,15 @@ export class BouncedLight {
     const { map, weather, isEnabled } = this
     if (!map || !weather || !isEnabled || weather.conditions === this.litFor) return
     this.stop()
-    const { sun, ambient, toSun } = (this.litFor = weather.conditions)
+    this.litFor = weather.conditions
+    this.isDue = true
+  }
+
+  /** Start working out light that is due. Called once the game is drawn, so that loading takes no longer. */
+  begin() {
+    if (!this.isDue || !this.map || !this.weather) return
+    this.isDue = false
+    const { map, weather: { conditions: { sun, ambient, toSun }, photo } } = this
     const across = (map.playArea + MARGIN) * 2
     const count = Math.min(MAX_ACROSS, Math.ceil(across / STEP) + 1)
     const grid: Grid = {
@@ -96,13 +109,12 @@ export class BouncedLight {
       step: [across / (count - 1), STEP, across / (count - 1)],
       count: [count, LEVELS, count],
     }
-    this.surfaces ??= surfacesOf(map.root, map.isMoving)
     const job: BakeJob = {
-      ...this.surfaces,
+      ...surfacesOf(map.root, map.isMoving),
       grid,
       toSun: new Vector3(...toSun).normalize().toArray(),
       sun: linear(sun.color, sun.intensity),
-      sky: { up: linear(ambient.sky, ambient.intensity), down: linear(ambient.ground, ambient.intensity), photo: weather.photo },
+      sky: { up: linear(ambient.sky, ambient.intensity), down: linear(ambient.ground, ambient.intensity), photo },
     }
     this.bake(job).then(
       (light) => { if (light) this.show(light, grid) },
@@ -125,9 +137,15 @@ export class BouncedLight {
     })
     const work = async () => {
       const points = job.grid.count[0] * job.grid.count[1] * job.grid.count[2]
-      const parts = await Promise.all(workers.map((worker, i) =>
-        ask<Traced>(worker, { job, first: Math.floor((points * i) / count), end: Math.floor((points * (i + 1)) / count) })))
-      return ask<Bounce>(workers[0], { job, parts }, parts.flatMap(buffersOf))
+      const shares = workers.map((_, i) => ({ first: Math.floor((points * i) / count), end: Math.floor((points * (i + 1)) / count) }))
+      const channels = workers.slice(1).map(() => new MessageChannel())
+      const others = channels.map(({ port1 }, i) => ({ port: port1, ...shares[i + 1] }))
+      const buffers = [job.corners, job.colors, job.twoSided].map(({ buffer }) => buffer as ArrayBuffer)
+      const parts = await Promise.all([
+        ask<Traced>(workers[0], { job, ...shares[0], others }, [...buffers, ...others.map(({ port }) => port)]),
+        ...channels.map(({ port2 }, i) => ask<Traced>(workers[i + 1], { port: port2 }, [port2])),
+      ])
+      return ask<Bounce>(workers[0], { parts }, parts.flatMap(buffersOf))
     }
     try {
       const light = await Promise.race([work(), cancelled])
@@ -152,6 +170,7 @@ export class BouncedLight {
   }
 
   private stop() {
+    this.isDue = false
     this.cancel?.()
     this.cancel = null
     this.litFor = null

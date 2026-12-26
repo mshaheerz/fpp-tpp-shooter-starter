@@ -690,7 +690,7 @@ async function main() {
     weather.update(dt, cam.three, garage.driving, player.alive)
     if (isPreparing) return
     if (cam.nearsEye && cam.isAtHead && !cam.scoped) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
-    scene.limitView(cam.three)
+    scene.beforeDraw(cam.three)
     renderer.render(scene.three, cam.three)
     scopeRaise.lower()
   }

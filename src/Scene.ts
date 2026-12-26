@@ -137,8 +137,10 @@ export class Scene {
     this.placeHaze()
   }
 
-  /** With the short view distance, don't draw what the haze hides anyway. */
-  limitView(camera: PerspectiveCamera) {
+  /** Call before each picture of the game itself. */
+  beforeDraw(camera: PerspectiveCamera) {
+    this.bounced.begin()
+    // With the short view distance, don't draw what the haze hides anyway.
     const far = settings.viewDistance === 'near' ? (this.three.fog as Fog).far + 5 : CAMERA_FAR
     if (camera.far === far) return
     camera.far = far
