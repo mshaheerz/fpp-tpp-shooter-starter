@@ -57,7 +57,8 @@ export async function pickInitialMap(
   } satisfies InitialSelection
 }
 
-/** The session asked for in the address, with `?tdm=<bots>` or `?battleground=<bots>`; free roam otherwise.
+/** The session asked for in the address, with `?tdm=<bots>` or `?battleground=<bots>`; otherwise training on
+ *  a map made for it, and free roam on any other.
  *  `&weather=` takes an id from `weather/conditions.ts`, or `random`. */
 export function getRequestedSession(params: URLSearchParams): SessionConfig {
   const bots = (value: string, max: number, usual: number) => Math.max(1, Math.min(max, Number(value) || usual))
@@ -66,5 +67,6 @@ export function getRequestedSession(params: URLSearchParams): SessionConfig {
   if (tdm) return { mode: 'tdm', bots: bots(tdm, 12, 4), roundsToWin: 2, conditions }
   const battleground = params.get('battleground')
   if (battleground) return { mode: 'battleground', bots: bots(battleground, 40, 20), conditions }
-  return { mode: 'roam', conditions }
+  const map = MAPS.find(({ id }) => id === params.get('map'))
+  return { mode: map?.modes.includes('training') ? 'training' : 'roam', conditions }
 }

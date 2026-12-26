@@ -107,6 +107,11 @@ export class WeaponLogicSystem {
     this.character.animator.releaseArms()
   }
 
+  /** Fill the bag with rounds; what is in the guns stays. */
+  restock() {
+    this.reserve = fullReserve()
+  }
+
   /** Take away everything but the knife and these guns with the rounds in them, and draw the best one. */
   setLoadout(guns: Partial<Loaded>, reserve: Partial<Reserve> = {}) {
     this.owned = new Set<WeaponId>(['knife'])

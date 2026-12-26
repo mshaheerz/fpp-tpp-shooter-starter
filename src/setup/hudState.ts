@@ -64,6 +64,7 @@ const WEAPON_SLOTS = Object.values(WEAPONS)
 
 function pickBanner(match: Match['state'], kills: number): HUDFrame['banner'] {
   if (match.notice !== undefined) return match.notice ?? undefined
+  if (match.mode === 'training') return undefined
   return match.mode === 'tdm' ? tdmBanner(match) : battlegroundBanner(match, kills)
 }
 
@@ -112,6 +113,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
   const { match, death, online } = session
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
+  const training = match?.mode === 'training' ? match : null
   const { driving, reachable } = garage
   const prompt = driving ? undefined
     : battleground?.prompt ? `${battleground.isBagFull ? 'Bag is full:' : 'Pick up'} ${battleground.prompt}`
@@ -136,7 +138,8 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
       health: player.hp,
       maxHealth: player.maxHp,
       armor: player.armor / player.maxArmor,
-      kills: tdm ? undefined : session.kills,
+      training: training ?? undefined,
+      kills: tdm || training ? undefined : session.kills,
       alive: battleground?.alive,
       zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, player) : undefined,
       prompt,
@@ -160,7 +163,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage }: HudStateDeps, 
           }
         : undefined,
       banner: match ? pickBanner(match, session.kills) : undefined,
-      death: death ? { ...death, respawnIn: match ? undefined : session.respawnIn } : undefined,
+      death: death ? { ...death, respawnIn: training ? training.respawnIn : match ? undefined : session.respawnIn } : undefined,
     },
     dt,
   )

@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
+import type { TrainingState } from './modes/Training'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
 import { ALL_SCOPES, type ScopeView } from './weapon/scopes'
@@ -55,6 +56,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   healing?: number
   /** Kills this session. */
   kills?: number
+  /** How well the shooting goes, on the training ground. */
+  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit'>
   /** Team deathmatch score. */
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
@@ -99,6 +102,8 @@ const DAMAGE_ARROW_TIME = 2
 const DAMAGE_ARROW_RADIUS = 150
 const DAMAGE_FLASH_TIME = 0.35
 const FEED_TIME = 5
+/** Seconds the last hit on the training ground is shown. */
+const HIT_NOTE_TIME = 2.5
 const FEED_LENGTH = 4
 const MARGIN = 36
 const MINIMAP_RADIUS = 98
@@ -185,6 +190,7 @@ export class HUD {
     this.drawFeed()
     if (frame.score) this.drawScore(frame.score)
     else if (frame.kills !== undefined) this.drawKills(frame.kills, frame.alive)
+    if (frame.training) this.drawTraining(frame.training)
     if (frame.zone) this.drawZone(frame.zone, frame.yaw)
     this.drawMinimap(frame)
 
@@ -474,6 +480,27 @@ export class HUD {
     this.panel(cx - 74, MARGIN - 8, 148, 42, PANEL)
     this.text('Kills', cx - 50, MARGIN + 14, 21, MUTED)
     this.text(String(kills), cx + 52, MARGIN + 13, 30, WHITE, 'right')
+  }
+
+  /** Shots and hits so far, and what the last hit did. */
+  private drawTraining({ shots, hits, lastHit }: NonNullable<HUDFrame['training']>) {
+    const { ctx } = this
+    const cx = this.width / 2
+    const share = shots > 0 ? `${Math.round((hits / shots) * 100)}%` : '-'
+    for (const [i, [label, value]] of [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]].entries()) {
+      const x = cx + (i - 1) * 176 - 82
+      this.panel(x, MARGIN - 8, 164, 42, PANEL)
+      this.text(label, x + 22, MARGIN + 14, 19, MUTED)
+      this.text(value, x + 150, MARGIN + 13, 27, WHITE, 'right')
+    }
+    if (!lastHit || lastHit.age > HIT_NOTE_TIME) return
+    ctx.globalAlpha = clamp((HIT_NOTE_TIME - lastHit.age) / 0.4, 0, 1)
+    const parts = [lastHit.what, `${Math.round(lastHit.damage)} damage`, `${Math.round(lastHit.distance)} m`]
+    const y = this.height * 0.58
+    const width = 3 * 132
+    this.panel(cx - width / 2 - 12, y - 18, width + 18, 36, PANEL)
+    parts.forEach((part, i) => this.text(part, cx + (i - 1) * 132, y + 1, 21, i === 0 && lastHit.isBest ? YELLOW : WHITE, 'center'))
+    ctx.globalAlpha = 1
   }
 
   /** When the zone shrinks, and which way to go while outside the next circle. */
