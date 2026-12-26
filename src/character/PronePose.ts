@@ -1,5 +1,5 @@
-import { Euler, Quaternion, Vector3, type Object3D } from 'three'
-import { clamp, smooth, wrapAngle } from '../common/math'
+import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
+import { clamp, lerp, smooth, wrapAngle } from '../common/math'
 import type { Lying } from '../player/prone'
 import { PRONE_DOWN_TIME, PRONE_MAX_TWIST, PRONE_UP_TIME } from '../player/movementConstants'
 import { findBoneByAnySuffix } from './rigHelpers'
@@ -10,21 +10,41 @@ const HIPS = { up: 0.14, behind: 0.4 }
 const TRUNK: Array<[bone: string, tip: number]> = [['Hips', 1.46], ['Spine', 1.22], ['Spine1', 1.02], ['Spine2', 0.9], ['Neck', 0.6]]
 /** The same for a dead body, flat on the ground. */
 const LIMP_TIP = 1.55
-const THIGH_TIP = 1.45
-const SHIN_TIP = 1.57
-const FOOT_TIP = 2.3
-/** How far (radians) the legs are spread. */
+/** Where a hip joint is, in metres: beside the middle of the hips and behind them. */
+const HIP_JOINT = { beside: 0.09, behind: 0.06 }
+/** How far (radians) the legs are spread and rolled out, and the feet stretched, while lying still. */
 const SPREAD = 0.17
-/** Drawing a leg up to push off: how far the thigh goes out and rolls over, and the shin comes in. */
-const PUSH_OUT = 0.95
-const PUSH_ROLL = 1.35
-const PUSH_SHIN = 0.35
+const ROLL_OUT = 0.5
+const FOOT_STRETCH = 0.73
+/** The same foot when its leg is drawn up, and when it has pushed the body on. */
+const FOOT_DRAWN = 0.15
+const FOOT_PUSHED = 0.85
+/** Metres per crawling cycle: one push with each leg and one pull with each arm. */
+const CYCLE = 0.86
+/** The part of a cycle a foot and a hand stay in one place on the ground. */
+const FOOT_DOWN = 0.5
+const HAND_DOWN = 0.45
+/** The part of a cycle a stretched leg trails behind after its push, before it is drawn up. */
+const FOOT_TRAILS = 0.23
+/** How far (m) a foot and a hand are lifted on their way forward. */
+const FOOT_LIFT = 0.04
+const HAND_LIFT = 0.07
+/** How far (m) outside its hip a foot is while crawling, and the most of its length a leg stretches. */
+const FOOT_OUT = 0.13
+const LEG_STRETCH = 0.985
+const SIDEWAYS_STRETCH = 0.92
+/** The knees point at least this much to the side (cosine from straight down) while crawling. */
+const KNEE_DOWN = 0.35
+/** Distance (m) from the middle of the body to the feet, which swing out in a turn. */
+const LEGS_BEHIND = 0.9
+/** Cycles per second at most. */
+const MAX_PACE = 1.7
+/** How much (radians) the hips and the chest turn and roll with every push. */
+const SWAY = { hipsTurn: 0.14, hipsRoll: 0.16, chestTurn: 0.06, chestRoll: 0.05 }
 /** How much each part of the back takes of a turn away from the legs, and of leaning out. */
 const BACK_SHARE: Record<string, number> = { Hips: 0, Spine: 0.3, Spine1: 0.65, Spine2: 0.9, Neck: 1 }
 const LEAN_BEND = 1
-/** Metres per crawling cycle: one pull with each arm. */
-const CYCLE = 1.1
-/** Reach (m) of the arms while crawling, and how much lower the gun is carried. */
+/** How far (m) the hand with the gun moves back and forth while crawling, and how much lower it is carried. */
 const PULL = 0.11
 const CARRY_LOWER = 0.05
 /** The hands stay at least this far (m) above the ground. */
@@ -55,6 +75,13 @@ const _pole = new Vector3()
 const _from = new Vector3()
 const _to = new Vector3()
 const _up = new Vector3()
+const _hipsTo = new Vector3()
+const _joint = new Vector3()
+const _out = new Vector3()
+const _front = new Vector3()
+const _side = new Vector3()
+const _scale = new Vector3()
+const _basis = new Matrix4()
 
 interface Part {
   bone: Object3D
@@ -101,8 +128,11 @@ export class PronePose {
   private readonly middle = new Vector3()
   private yaw = 0
   private slope = 0
-  /** Where in the crawling cycle the body is, in radians. */
+  /** Where in the crawling cycle the body is, 0 to 1. */
   private phase = 0
+  /** Which way the body and its legs move over the ground, seen from the body: x to its left, z ahead. */
+  private readonly heading = new Vector3(0, 0, 1)
+  private readonly legHeading = new Vector3(0, 0, 1)
   /** How much the legs and the arms crawl, 0 to 1. */
   private legs = 0
   private pull = 0
@@ -137,23 +167,29 @@ export class PronePose {
 
   /** `aiming` keeps the hands still. */
   update(lying: Lying | null, middle: Vector3, velocity: Vector3, aiming: boolean, dt: number) {
+    let turned = 0
     if (lying) {
       // Only the way down begins somewhere else.
       if (this.progress === 0) this.yaw = lying.yaw
-      this.yaw += wrapAngle(lying.yaw - this.yaw) * (1 - Math.exp(-25 * dt))
+      turned = wrapAngle(lying.yaw - this.yaw) * (1 - Math.exp(-25 * dt))
+      this.yaw += turned
       this.slope = lying.slope
     }
     this.progress = clamp(this.progress + (lying ? dt / PRONE_DOWN_TIME : -dt / PRONE_UP_TIME), 0, 1)
-    if (this.progress === 0) return
+    if (this.progress === 0 || dt <= 0) return
     this.middle.copy(middle)
 
-    const speed = Math.hypot(velocity.x, velocity.z)
-    const backward = velocity.x * Math.sin(this.yaw) + velocity.z * Math.cos(this.yaw) > 0.1
-    this.phase = (this.phase + ((backward ? -1 : 1) * speed * dt * 2 * Math.PI) / CYCLE) % (2 * Math.PI)
     const ease = 1 - Math.exp(-8 * dt)
-    const crawls = clamp((speed - 0.08) / 0.3, 0, 1)
-    this.legs += (crawls - this.legs) * ease
-    this.pull += ((aiming ? 0 : crawls) - this.pull) * ease
+    const speed = Math.hypot(velocity.x, velocity.z)
+    _to.set(velocity.x, 0, velocity.z).applyAxisAngle(Y, -this.yaw - Math.PI)
+    if (speed > 0.08) this.heading.lerp(_from.copy(_to).divideScalar(speed), ease)
+    // In a turn the legs swing to the side, and shuffle along.
+    _to.x -= (turned / dt) * LEGS_BEHIND
+    const legSpeed = _to.length()
+    if (legSpeed > 0.08) this.legHeading.lerp(_to.divideScalar(legSpeed), ease)
+    this.phase = (this.phase + Math.min(legSpeed / CYCLE, MAX_PACE) * dt) % 1
+    this.legs += (clamp((legSpeed - 0.08) / 0.3, 0, 1) - this.legs) * ease
+    this.pull += ((aiming ? 0 : clamp((speed - 0.08) / 0.3, 0, 1)) - this.pull) * ease
   }
 
   /** Go on while dead: the body stays down and goes limp. */
@@ -190,18 +226,20 @@ export class PronePose {
     // The model looks along +Z, and the camera along -Z.
     _ground.setFromEuler(_euler.set(-this.slope, this.yaw + Math.PI, 0))
     const twist = clamp(wrapAngle(aimYaw - this.yaw), -PRONE_MAX_TWIST, PRONE_MAX_TWIST) - lean * LEAN_BEND
+    _middle.set(this.middle.x, soleY, this.middle.z)
+    _up.set(0, 1, 0).applyQuaternion(_ground)
+    _hipsTo.set(this.sway * 0.03, HIPS.up - 0.02 * limp, -HIPS.behind).applyQuaternion(_ground).add(_middle)
     this.layTrunk(twist * (1 - limp), limp)
-    this.layLegs()
+    this.layLeg('Left', 1)
+    this.layLeg('Right', -1)
     if (limp > 0) {
       _world.copy(_ground).multiply(_tip.setFromAxisAngle(Y, 0.9)).multiply(_roll.setFromAxisAngle(X, 1.5)).multiply(head.rest)
       head.lying.slerp(_world, limp)
     }
 
     // Halfway, every joint is between the two poses.
-    _middle.set(this.middle.x, soleY, this.middle.z)
     hips.bone.getWorldPosition(_hips)
-    _to.set(Math.sin(this.phase) * 0.03 * this.legs, HIPS.up - 0.02 * limp, -HIPS.behind).applyQuaternion(_ground).add(_middle)
-    hips.bone.position.copy(hips.bone.parent!.worldToLocal(_hips.lerp(_to, share)))
+    hips.bone.position.copy(hips.bone.parent!.worldToLocal(_hips.lerp(_hipsTo, share)))
     hips.bone.parent!.getWorldQuaternion(_object)
     this.settle('Hips', _object, share)
     for (const [i, [name]] of TRUNK.entries()) if (i > 0) this.settle(name, this.parts.get(TRUNK[i - 1][0])?.lying, share)
@@ -227,24 +265,86 @@ export class PronePose {
     }
   }
 
+  /** 1 when the right leg and the left arm are furthest ahead, -1 for the other two. */
+  private get sway(): number {
+    return Math.cos(this.phase * 2 * Math.PI) * this.legs
+  }
+
   private layTrunk(twist: number, limp: number) {
+    const { sway } = this
     for (const [name, tip] of TRUNK) {
-      const sway = Math.sin(this.phase) * 0.08 * this.legs * (name === 'Hips' ? 1 : -0.5)
-      this.lay(name, twist * BACK_SHARE[name] + sway, tip + (LIMP_TIP - tip) * limp)
+      const isHips = name === 'Hips'
+      const turn = sway * (isHips ? SWAY.hipsTurn : -SWAY.chestTurn)
+      // The hip of the leg that is drawn up comes off the ground.
+      const roll = sway * (isHips ? -SWAY.hipsRoll : SWAY.chestRoll)
+      this.lay(name, twist * BACK_SHARE[name] + turn, tip + (LIMP_TIP - tip) * limp, roll)
     }
   }
 
-  private layLegs() {
-    for (const side of [1, -1]) {
-      const name = side === 1 ? 'Left' : 'Right'
-      // Each leg is drawn up slowly and pushes the body on while it stretches.
-      const drawn = this.legs * (0.5 - 0.5 * Math.cos(this.phase + (side === 1 ? 0 : Math.PI)))
-      const roll = side * PUSH_ROLL * drawn
-      this.lay(`${name}UpLeg`, -side * (SPREAD + PUSH_OUT * drawn), THIGH_TIP, roll)
-      this.lay(`${name}Leg`, -side * (SPREAD * 0.8 - PUSH_SHIN * drawn), SHIN_TIP, roll)
-      this.lay(`${name}Foot`, -side * (SPREAD + 0.15 - PUSH_SHIN * drawn), FOOT_TIP - 0.5 * drawn, roll)
-      this.lay(`${name}ToeBase`, -side * (SPREAD + 0.15 - PUSH_SHIN * drawn), FOOT_TIP - 0.5 * drawn, roll)
-    }
+  /**
+   * Crawl with one leg. Its foot stays in one place on the ground while the body
+   * moves past it, and is then drawn up again with the knee out to the side.
+   */
+  private layLeg(name: string, side: number) {
+    const [thigh, shin, foot, toes] = ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((part) => this.parts.get(name + part))
+    const hips = this.parts.get('Hips')!
+    if (!thigh || !shin || !foot) return
+    hips.bone.getWorldScale(_scale)
+    const scale = _scale.y
+    const upper = shin.bone.position.length() * scale
+    const lower = foot.bone.position.length() * scale
+    const length = upper + lower
+    _joint.copy(thigh.bone.position).multiplyScalar(scale).applyQuaternion(hips.lying).add(_hipsTo)
+
+    // Where the ankle goes, seen from the middle of the body.
+    const step = stepOf(this.phase + (side === 1 ? 0.5 : 0), FOOT_DOWN, FOOT_TRAILS)
+    const half = (FOOT_DOWN * CYCLE) / 2
+    const joint = -HIPS.behind - HIP_JOINT.behind
+    _to.set(side * (HIP_JOINT.beside + Math.sin(SPREAD) * length), 0.1, joint - Math.cos(SPREAD) * length)
+    // Going sideways or turning, the legs stay long and only swing out and back.
+    const along = Math.min(1, Math.abs(this.legHeading.z))
+    _from.set(
+      side * Math.max(0.09, HIP_JOINT.beside + FOOT_OUT + side * this.legHeading.x * step.at * half),
+      0.075 + FOOT_LIFT * step.lift,
+      joint - length * lerp(SIDEWAYS_STRETCH, LEG_STRETCH, along) + half * along + this.legHeading.z * step.at * half,
+    )
+    _to.lerp(_from, this.legs).applyQuaternion(_ground).add(_middle)
+
+    _direction.copy(_to).sub(_joint)
+    const reach = clamp(_direction.length(), 0.25, length * 0.998)
+    _direction.normalize()
+    const knee = (upper * upper + reach * reach - lower * lower) / (2 * reach)
+    const out = Math.sqrt(Math.max(1e-6, upper * upper - knee * knee))
+    // The knee points down as far as the ground lets it, and else to the side.
+    _pole.copy(_up).negate()
+    _pole.addScaledVector(_direction, -_pole.dot(_direction)).normalize()
+    _out.crossVectors(_direction, _pole).multiplyScalar(-side)
+    const height = _from.copy(_joint).addScaledVector(_direction, knee).sub(_middle).dot(_up)
+    const lowest = JOINT_HEIGHT - 0.01 + FOOT_LIFT * step.lift * this.legs
+    const room = (height - lowest) / (out * Math.max(0.2, -_pole.dot(_up)))
+    const down = clamp(room, -0.4, lerp(Math.cos(ROLL_OUT), KNEE_DOWN, this.legs))
+    _pole.multiplyScalar(down).addScaledVector(_out, Math.sqrt(1 - down * down))
+
+    _to.copy(_direction).multiplyScalar(knee).addScaledVector(_pole, out).normalize()
+    this.layAlong(thigh, shin, _to)
+    _direction.multiplyScalar(reach - knee).addScaledVector(_pole, -out).normalize()
+    this.layAlong(shin, foot, _direction)
+    const stretch = lerp(FOOT_STRETCH, lerp(FOOT_PUSHED, FOOT_DRAWN, 0.5 + 0.5 * step.at), this.legs)
+    // `_roll` still holds how the shin is turned.
+    _roll.multiply(_tip.setFromAxisAngle(X, stretch))
+    for (const part of [foot, toes]) part?.lying.copy(_roll).multiply(part.rest)
+  }
+
+  /** Point a leg bone along `direction`, with its front towards `_pole`. Leaves the turn from standing in `_roll`. */
+  private layAlong(part: Part, next: Part, direction: Vector3) {
+    _front.copy(_pole).addScaledVector(direction, -_pole.dot(direction)).normalize()
+    _from.copy(direction).negate()
+    _side.crossVectors(_from, _front)
+    _roll.setFromRotationMatrix(_basis.makeBasis(_side, _from, _front))
+    part.lying.copy(_roll).multiply(part.rest)
+    // The bones don't hang quite straight down when standing.
+    _from.copy(next.bone.position).applyQuaternion(part.lying).normalize()
+    part.lying.premultiply(_tip.setFromUnitVectors(_from, direction))
   }
 
   /** Tip a part forward from standing, then turn it to the left; `roll` turns it about its own length first. */
@@ -294,12 +394,13 @@ export class PronePose {
       const target = offset.clone().add(_head)
       const pull = this.pull * share
       // The right hand carries the gun along, the left one reaches ahead and pulls.
-      const reach = Math.cos(this.phase) * PULL
+      const step = stepOf(this.phase, HAND_DOWN)
       if (side < 0) {
-        target.add(_to.set(0, -CARRY_LOWER, -reach).applyQuaternion(_ground).multiplyScalar(pull))
+        target.add(_to.set(0, -CARRY_LOWER, -PULL * Math.cos(this.phase * 2 * Math.PI)).applyQuaternion(_ground).multiplyScalar(pull))
       } else {
-        _to.set(0.2, 0, 0.24 + reach).applyQuaternion(_ground).add(_head)
-        _to.addScaledVector(_up, HAND_HEIGHT - heightOf(_to) + 0.05 * Math.max(0, Math.sin(this.phase)))
+        const reach = (step.at * HAND_DOWN * CYCLE) / 2
+        _to.set(0.22 + this.heading.x * reach * 0.6, 0, 0.17 + this.heading.z * reach).applyQuaternion(_ground).add(_head)
+        _to.addScaledVector(_up, HAND_HEIGHT - heightOf(_to) + HAND_LIFT * step.lift)
         target.lerp(_to, pull)
       }
       if (limp > 0) {
@@ -358,6 +459,18 @@ export class PronePose {
     bone.quaternion.copy(bone.parent!.getWorldQuaternion(_parent).invert().multiply(world))
     bone.updateMatrixWorld(true)
   }
+}
+
+/**
+ * A foot or hand that crawls: `at` goes from 1 (ahead) to -1 (behind) at an even
+ * pace while it is on the ground, for `down` of a cycle. It stays behind for `trails`
+ * of a cycle, and then goes back through the air.
+ */
+function stepOf(phase: number, down: number, trails = 0): { at: number; lift: number } {
+  const part = phase % 1
+  if (part < down) return { at: 1 - (2 * part) / down, lift: 0 }
+  const swung = Math.max(0, (part - down - trails) / (1 - down - trails)) * Math.PI
+  return { at: -Math.cos(swung), lift: Math.sin(swung) }
 }
 
 /** Rotate a bone so that something it carries moves from world direction `from` to `to`. */
