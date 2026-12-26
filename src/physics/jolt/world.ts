@@ -4,10 +4,11 @@ import { Car } from './car'
 import { createSystem, J, LAYER, type Quat, type Vec } from './jolt'
 import { makeSolid, ShapeType, type ColliderDesc, type RigidBodyDesc, type SolidShape } from './shapes'
 
-/** How far (m) apart bodies already feel each other, and how far they may sink in. Jolt starts at 2 cm for both:
- *  then the front of a step stops the player before they can go up, and things stand too deep. */
-const REACTION_DISTANCE = 0.002
-const SINK = 0.002
+/** How far (m) apart bodies already feel each other, and how far they may sink in. Jolt starts at 2 cm for both,
+ *  but then the front of a step stops the player before they can go up. With less room to sink, piles of crates never
+ *  come to rest and take several times as long. */
+const REACTION_DISTANCE = 0.005
+const SINK = 0.02
 
 export class EventQueue {
   constructor(readonly autoDrain: boolean) {}
@@ -25,6 +26,7 @@ type Accepts = (collider: Collider) => boolean
 
 /** The world of the game in Jolt, with the functions of Rapier's that the game uses. */
 export class World {
+  /** The distance is Rapier's; Jolt has its own above. */
   readonly integrationParameters = { dt: 1 / 60, normalizedPredictionDistance: REACTION_DISTANCE }
   readonly system: Jolt.PhysicsSystem
   readonly bodies: Jolt.BodyInterface
@@ -64,6 +66,10 @@ export class World {
     const { jolt, pairs } = createSystem(gravity)
     this.jolt = jolt
     this.system = jolt.GetPhysicsSystem()
+    const settings = this.system.GetPhysicsSettings()
+    settings.mSpeculativeContactDistance = REACTION_DISTANCE
+    settings.mPenetrationSlop = SINK
+    this.system.SetPhysicsSettings(settings)
     this.bodies = this.system.GetBodyInterfaceNoLock()
     this.queries = this.system.GetNarrowPhaseQueryNoLock()
     this.visible = new J.DefaultObjectLayerFilter(pairs, LAYER.query)
@@ -78,22 +84,11 @@ export class World {
   }
 
   step(_events?: EventQueue) {
-    const { dt, normalizedPredictionDistance } = this.integrationParameters
-    this.tune(normalizedPredictionDistance)
+    const { dt } = this.integrationParameters
     this.settleMap()
     for (const body of this.rigidBodies) body.beforeStep(dt, this.gravity.y)
     this.jolt.Step(dt, 1)
     for (const body of this.rigidBodies) body.afterStep(dt, this.gravity.y)
-  }
-
-  private tuned = -1
-  private tune(distance: number) {
-    if (distance === this.tuned) return
-    this.tuned = distance
-    const settings = this.system.GetPhysicsSettings()
-    settings.mSpeculativeContactDistance = distance
-    settings.mPenetrationSlop = SINK
-    this.system.SetPhysicsSettings(settings)
   }
 
   private settleMap() {

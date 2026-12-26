@@ -53,3 +53,25 @@ Jolt is `jolt-physics` 1.1.2 (one thread, no SIMD) behind `src/physics/jolt/`.
 
 The two runs of one engine differ by up to 2 frames per second, so that difference means nothing.
 Jolt needs each map shape twice, because its triangles only stop things from the front.
+
+### Heavy test
+
+Pine Valley, two runs each in turns, 27 December 2026. Steps are averages; crates are 0.8 m boxes without a picture.
+
+| | Rapier 0.21 | Jolt 1.1.2 |
+|---|---|---|
+| Step, 300 crates falling into a pile | 1.8 ms | 1.8 ms |
+| Step, 1000 crates falling into a pile | 4.4 ms | 8.5 ms |
+| Slowest step with 1000 crates | 17 ms | 51 ms |
+| Step, 1000 crates later on, mostly at rest | 1.6 ms | 0.5 ms |
+| Step, ten blasts in a pile of 300 | 7.2 ms | 8.5 ms |
+| Step with 21 cars crashing into each other, 9 parked | 7.3 ms | 3.6 ms |
+| Frames per second, 40 bots and 30 cars | 36.5 | 38.2 |
+| Frames per second, 100 bots and 30 cars | 13.3 | 11.8 |
+| The same with 500 crates | 7.8 | 6.8 |
+| Memory of the engine at the end | 40 MB | 128 MB, set aside at the start |
+
+Ten game minutes with 20 bots, 69 kills on each: nothing fell out of the map, no bot inside a wall, and the memory
+and the number of shapes stayed the same. Blowing up all drums of Industrial Yard three times left nothing broken.
+
+With only 2 mm to sink in, as in the first version, Jolt took 45 ms per step for the 1000 crates and they didn't come to rest.
