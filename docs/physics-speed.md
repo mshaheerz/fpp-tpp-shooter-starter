@@ -32,3 +32,24 @@ is running, so numbers from different days don't match.
 `--json <file>` also saves the paths the player walks, how the car drives and the answers to all queries,
 to check that a new engine behaves the same and not only runs faster. Besides that, walk and crouch up the
 stairs of Team deathmatch 2 (x -5, z -18), which is the first thing to break.
+
+## Rapier 0.21 against Jolt
+
+The same scene and command, average of two runs each, taken in turns on 27 December 2026.
+Jolt is `jolt-physics` 1.1.2 (one thread, no SIMD) behind `src/physics/jolt/`.
+
+| | Rapier 0.21 | Jolt 1.1.2 |
+|---|---|---|
+| One physics step, everything at rest | 0.51 ms | 0.43 ms |
+| One physics step while playing | 0.85 ms | 0.70 ms |
+| All physics per frame while playing | 1.63 ms | 1.72 ms |
+| Frames per second while playing | 47.2 | 46.5 |
+| Slowest 5% of frames take at least | 25.5 ms | 25.6 ms |
+| One ray | 15.4 µs | 22.3 µs |
+| One capsule sweep down | 20.1 µs | 21.0 µs |
+| One capsule overlap test | 8.1 µs | 9.1 µs |
+| Building all map shapes | 650 ms | 1125 ms |
+| Download, gzip | 1.65 MB | 0.96 MB |
+
+The two runs of one engine differ by up to 2 frames per second, so that difference means nothing.
+Jolt needs each map shape twice, because its triangles only stop things from the front.
