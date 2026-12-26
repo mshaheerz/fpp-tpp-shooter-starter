@@ -11,7 +11,19 @@ export interface PlayerCrouchCtx {
   currentHalfHeight: number
   crouching: boolean
   crouchT: number
+  readonly slide: { active: boolean }
   applyCapsuleSize(): void
+}
+
+/** Whether nothing above is in the way of standing up. */
+export function hasHeadroom(ctx: PlayerCrouchCtx, t: { x: number; y: number; z: number }): boolean {
+  const standHalf = ctx.standingHalfHeight + ctx.radius
+  return !ctx.physics.raycast(
+    { x: t.x, y: t.y + ctx.currentHalfHeight + ctx.radius * 0.5, z: t.z },
+    { x: 0, y: 1, z: 0 },
+    (standHalf - ctx.currentHalfHeight - ctx.radius * 0.5) + 0.05,
+    ctx.body,
+  )
 }
 
 export function updateCrouch(
@@ -20,19 +32,12 @@ export function updateCrouch(
   t: { x: number; y: number; z: number },
   dt: number,
 ) {
-  const wantsCrouch = input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC')
+  const wantsCrouch = input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC') || ctx.slide.active
 
   if (wantsCrouch) {
     ctx.crouching = true
   } else if (ctx.crouching) {
-    const standHalf = ctx.standingHalfHeight + ctx.radius
-    const headroom = ctx.physics.raycast(
-      { x: t.x, y: t.y + ctx.currentHalfHeight + ctx.radius * 0.5, z: t.z },
-      { x: 0, y: 1, z: 0 },
-      (standHalf - ctx.currentHalfHeight - ctx.radius * 0.5) + 0.05,
-      ctx.body,
-    )
-    if (!headroom) ctx.crouching = false
+    if (hasHeadroom(ctx, t)) ctx.crouching = false
   }
 
   const target = ctx.crouching ? 1 : 0

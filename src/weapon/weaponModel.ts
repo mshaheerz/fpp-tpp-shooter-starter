@@ -43,12 +43,13 @@ export async function createWeaponModel(id: WeaponId): Promise<Object3D> {
   return (await template).clone(true)
 }
 
-/** Parent `model` to `hand`, sized and gripped as described by `mount`. */
-export function mountWeapon(model: Object3D, hand: Object3D, mount: WeaponMount) {
+/** Parent `model` to `hand`, sized and gripped as described by `mount`, and turned in the palm by `tilt`. */
+export function mountWeapon(model: Object3D, hand: Object3D, mount: WeaponMount, tilt?: Quaternion) {
   hand.updateWorldMatrix(true, false)
   const handScale = hand.getWorldScale(_handScale).x || 1
   const scale = mount.length / handScale
   _quat.setFromEuler(_euler.set(...mount.rotation, 'XYZ'))
+  if (tilt) _quat.multiply(tilt)
   _grip.set(...mount.grip).multiplyScalar(scale).applyQuaternion(_quat)
 
   model.quaternion.copy(_quat)

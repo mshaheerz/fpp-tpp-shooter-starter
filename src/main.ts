@@ -7,6 +7,7 @@ import { Player } from './Player'
 import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
+import { ScopeRaise } from './weapon/ScopeRaise'
 import { WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
 import { Rockets } from './weapon/Rockets'
@@ -270,8 +271,15 @@ async function main() {
   }
   rebindCurrentWeapon = () => equip(currentWeaponId)
 
+  const scopeRaise = new ScopeRaise()
+  let isHeadShown = true
+  function showHead(visible: boolean) {
+    isHeadShown = visible
+    character.setHeadVisible(visible)
+  }
+
   const applyMode = () => {
-    character.setHeadVisible(cam.mode === 'TPP')
+    showHead(!cam.isAtHead)
     character.weight.enabled = cam.mode === 'TPP'
     updateStance()
     if (WEAPONS[currentWeaponId].firstPersonMount) void equip(currentWeaponId)
@@ -284,6 +292,8 @@ async function main() {
   const logic = new WeaponLogicSystem(input, cam, shooter, melee, character, player.body, equip)
   logic.onSound = (name) => audio.play(name)
   logic.scopes.onChange = (id) => weapons.setScope(id, logic.scopes.on(id))
+  weapons.setScope('sniper', logic.scopes.on('sniper'))
+  logic.onBolt = (time) => weapons.workBolt(time)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
   async function updateMinimap() {
@@ -413,7 +423,7 @@ async function main() {
     death = { cause: deathCause, time: 0 }
     audio.play('playerDeath')
     audio.play('collapse')
-    character.setHeadVisible(true)
+    showHead(true)
     character.die()
     cam.startDeathView()
     renderer.domElement.classList.add('is-dead')
@@ -475,6 +485,7 @@ async function main() {
     try {
       await garage.modelsReady()
       await scene.skyReady
+      scene.add(scopeRaise.mark)
       if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three)
       if (isCurrent()) await uploadTextures(renderer.gl, scene.three)
       // The first picture still takes longer than others; have it done while nobody is looking.
@@ -482,6 +493,7 @@ async function main() {
     } catch (error) {
       console.warn('[loading] could not prepare everything', error)
     }
+    scopeRaise.mark.removeFromParent()
     clearTimeout(notice)
     if (!isCurrent()) return
     isPreparing = false
@@ -652,27 +664,34 @@ async function main() {
       ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
     // Both hands are needed on the wall.
     weapons.setVisible(!ledgeInfo)
-    if (ledgeInfo) cam.ads = false
+    weapons.update(dt)
+    if (ledgeInfo) cam.stopAiming()
     // Looking through a scope, the eye would be inside the head.
     character.object.visible = !cam.scoped
-    character.weight.enabled = cam.mode === 'TPP' && !cam.scoped
-    character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching)
+    character.weight.enabled = !cam.isAtHead
+    character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching,
+      { lean: player.renderLean, sliding: player.slide.active })
     if (!ledgeInfo) character.applySpineAim(cam.pitch)
   }
 
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
+    cam.lean = player.renderLean
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
-    const eyeAnchor = (cam.mode === 'FPP' || cam.ads) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
+    const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const watched = getOnline()?.watched
     cam.watchedYaw = watched?.yaw ?? null
     if (watched) cam.watchDistance = watched.distance
     cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
     // The view may just have moved into the head.
     if (cam.scoped) character.object.visible = false
+    if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     weather.update(dt, cam.three, garage.driving, player.alive)
-    if (!isPreparing) renderer.render(scene.three, cam.three)
+    if (isPreparing) return
+    if (cam.nearsEye && cam.isAtHead && !cam.scoped) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
+    renderer.render(scene.three, cam.three)
+    scopeRaise.lower()
   }
 
   function drawHud(dt: number) {

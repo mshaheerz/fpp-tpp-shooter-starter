@@ -39,6 +39,8 @@ export class InputManager {
       const code = e.code
       // Tab would move the focus out of the game.
       if (code === 'Tab' && this.locked) e.preventDefault()
+      // Ctrl crouches, and with these the browser would search, save or add a bookmark.
+      if (e.ctrlKey && this.locked && ['KeyQ', 'KeyE', 'KeyA', 'KeyS', 'KeyD'].includes(code)) e.preventDefault()
       if (!this.keys.has(code)) {
         this.pressedThisFrame.add(code)
         this.pressedThisStep.add(code)

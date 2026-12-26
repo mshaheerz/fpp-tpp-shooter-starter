@@ -24,7 +24,8 @@ export class Renderer {
     ColorManagement.enabled = true
 
     const appEl = document.getElementById('app')!
-    this.gl = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    // `ScopeRaise` needs the stencil.
+    this.gl = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true })
     this.gl.setPixelRatio(Math.min(2, window.devicePixelRatio))
     this.gl.setSize(window.innerWidth, window.innerHeight)
     this.gl.shadowMap.enabled = true

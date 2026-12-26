@@ -14,7 +14,7 @@ All CC0. The recordings were cut, mixed and levelled for the game.
 
 | Used for | Source |
 | --- | --- |
-| Rifle and pistol shots, near and far, and passing bullets | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney |
+| Rifle, sniper rifle and pistol shots, near and far, and passing bullets | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney |
 | Reloading | [Handgun reload](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol, [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo |
 | Steps on grass and concrete | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) |
 | Steps on sand, bullets hitting soft ground | [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) by Corsica_S, extracted by Iwan Gabovitch |
@@ -56,6 +56,7 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 | --- | --- | --- |
 | `ak47.glb`, `pistol.glb`, `knife.glb` | Most likely the [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) by Quaternius, going by the look and the names inside the files | CC0 |
 | `vx9.glb`, `launcher.glb` | The rifle and rocket launcher from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D, made lighter for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
+| `sniper.glb` | [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by Mateusz Sadek, Poly Haven, without its scope and made smaller | CC0 |
 
 ## Realistic props and surfaces (`public/assets/real`)
 

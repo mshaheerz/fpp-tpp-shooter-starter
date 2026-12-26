@@ -1,8 +1,20 @@
-import { Object3D, Vector3 } from 'three'
-import { WEAPONS, type WeaponId } from './WeaponData'
+import { Euler, MathUtils, Object3D, Quaternion, Vector3 } from 'three'
+import { WEAPONS, type WeaponId, type WeaponMount } from './WeaponData'
 import { createScopeModel } from './scopeModel'
 import type { ScopeId } from './scopes'
 import { createWeaponModel, mountWeapon } from './weaponModel'
+
+/** How far the bolt's handle turns up (radians) and slides back (metres of the real rifle). */
+const BOLT_TURN = 1.3
+const BOLT_SLIDE = 0.085
+/** How the gun leans in the hands meanwhile: over to the left, and muzzle up (radians). */
+const BOLT_LEAN = 0.16
+const BOLT_RISE = 0.05
+
+const _tilt = new Quaternion()
+const _tiltEuler = new Euler()
+/** 0 before `from`, 1 after `to`, and smooth between them. */
+const ease = (x: number, from: number, to: number) => MathUtils.smoothstep(x, from, to)
 
 /**
  * Owns the player's weapon models and shows one at a time in the character's
@@ -16,6 +28,9 @@ export class WeaponRenderer {
   private hand: Object3D | null = null
   /** Increases on every equip, so a slow load can't override a newer switch. */
   private equipRequest = 0
+  private mount: WeaponMount | null = null
+  /** Working the bolt: how long ago that began, may be before 0, and how long it takes (s). */
+  private bolt: { model: Object3D; age: number; time: number } | null = null
 
   /** Load every weapon up front so the first switch doesn't leave empty hands. */
   async preload() {
@@ -28,10 +43,45 @@ export class WeaponRenderer {
     if (request !== this.equipRequest) return
 
     for (const other of this.models.values()) other.visible = other === model
+    this.restBolt()
     const { mount, firstPersonMount } = WEAPONS[id]
-    mountWeapon(model, hand, firstPerson ? { ...mount, ...firstPersonMount } : mount)
+    this.mount = firstPerson ? { ...mount, ...firstPersonMount } : mount
+    mountWeapon(model, hand, this.mount)
     this.current = id
     this.hand = hand
+  }
+
+  /** Open and close the bolt of the weapon in the hands within `time` seconds, `delay` seconds from now. */
+  workBolt(time: number, delay = 0) {
+    this.restBolt()
+    const model = this.getCurrentObject()
+    if (model) this.bolt = { model, age: -delay, time }
+  }
+
+  /** Move the bolt; call every frame. */
+  update(dt: number) {
+    if (!this.bolt) return
+    this.bolt.age += dt
+    const t = this.bolt.age / this.bolt.time
+    if (t >= 1) this.restBolt()
+    else if (t > 0) this.poseBolt(this.bolt.model, t)
+  }
+
+  private restBolt() {
+    if (this.bolt) this.poseBolt(this.bolt.model, 0)
+    this.bolt = null
+  }
+
+  /** `t` goes from 0 to 1: handle up, back, forward again and down. */
+  private poseBolt(model: Object3D, t: number) {
+    const bolt = model.getObjectByName('bolt')
+    const handle = model.getObjectByName('bolt_handle')
+    if (!bolt || !handle || !this.hand || !this.mount) return
+    bolt.userData.restX ??= bolt.position.x
+    bolt.position.x = bolt.userData.restX - BOLT_SLIDE * (ease(t, 0.2, 0.45) - ease(t, 0.55, 0.8))
+    handle.rotation.x = -BOLT_TURN * (ease(t, 0, 0.2) - ease(t, 0.8, 1))
+    const lean = ease(t, 0, 0.3) - ease(t, 0.7, 1)
+    mountWeapon(model, this.hand, this.mount, _tilt.setFromEuler(_tiltEuler.set(-BOLT_LEAN * lean, 0, BOLT_RISE * lean)))
   }
 
   /** Put the held weapon away or back, e.g. while climbing. */

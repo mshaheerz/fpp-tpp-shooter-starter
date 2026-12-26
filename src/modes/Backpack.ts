@@ -83,9 +83,15 @@ export class Backpack {
     const ammo = AMMO_KINDS[kind]
     if (gun) this.addGun(gun, count)
     else if (ammo) logic.reserve[ammo] += count
-    else if (isScope(kind)) logic.scopes.add(kind)
+    else if (isScope(kind)) this.addScope(kind)
     else if (kind === 'medkit') this.medkits++
     else player.armor = player.maxArmor
+  }
+
+  private addScope(scope: ScopeId) {
+    const { scopes, owned } = this.logic
+    scopes.add(scope)
+    if (owned.has('sniper')) scopes.fitOwn('sniper')
   }
 
   /** One too many takes the place of the one in the hands. */
@@ -97,6 +103,7 @@ export class Backpack {
       this.drop(kind)
     }
     logic.give(id, rounds)
+    logic.scopes.fitOwn(id)
   }
 
   /** Put a gun, a box of ammunition or one of something else on the ground. */

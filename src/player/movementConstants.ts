@@ -34,6 +34,26 @@ export const MAX_FALL_SPEED = -53
 /** Below this height (m) a player has left the map and is put back. */
 export const FALL_OUT_Y = -10
 
+// ── Slide ──────────────────────────────────────────────────────────────────
+/** Slowest sprint (m/s) that can turn into a slide. */
+export const SLIDE_MIN_SPEED = 4
+/** Speed (m/s) added when a slide begins, and the most there can be. */
+export const SLIDE_BOOST = 1.8
+export const SLIDE_MAX_SPEED = 7.2
+/** Speed lost per second. From the fastest slide to the end of it takes about a second and 5 m. */
+export const SLIDE_DECEL = 4.8
+export const SLIDE_END_SPEED = 2.2
+/** Seconds between the end of a slide and the next one. */
+export const SLIDE_COOLDOWN = 0.5
+
+// ── Lean ───────────────────────────────────────────────────────────────────
+/** How far (m) the head goes to the side. */
+export const LEAN_REACH = 0.33
+/** Rate the body eases into a lean, 1/s. */
+export const LEAN_RATE = 11
+/** Room (m) the head needs around it. */
+export const LEAN_HEAD_RADIUS = 0.16
+
 // ── Slopes and stairs ──────────────────────────────────────────────────────
 /** Tallest step (m) walked up or down; anything taller is a wall, ledge or drop. */
 export const STEP_MAX_HEIGHT = 0.4

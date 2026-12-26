@@ -5,7 +5,9 @@ import type { InputManager } from './InputManager'
 import type { CameraRig } from './Camera'
 import { ZONE_TEAM, type Combatant, type Team } from './ai/DamageSystem'
 import { dlog } from './debug/log'
-import { updateCrouch } from './player/crouch'
+import { hasHeadroom, updateCrouch } from './player/crouch'
+import { headShift, stepLean, wantedLean } from './player/lean'
+import { Slide } from './player/slide'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
 import { findGroundGap, followGround } from './player/ground'
 import {
@@ -111,6 +113,16 @@ export class Player implements Combatant {
   crouching = false
   /** 0 = fully standing, 1 = fully crouched. Eased for smooth camera/visual. */
   crouchT = 0
+  readonly slide = new Slide()
+
+  // ── Lean ────────────────────────────────────────────────────────────────────
+  /** How far the player leans out: 1 is all the way to the right, -1 to the left. */
+  lean = 0
+  /** `lean` blended between physics steps. */
+  renderLean = 0
+  private previousLean = 0
+  /** Where the lean takes the head, seen from above. */
+  readonly headShift = new Vector3()
   /** Yaw-only forward direction the player wants to travel (in world XZ). */
   readonly moveDir = new Vector3()
   /** Visible capsule mesh, swappable / hideable. */
@@ -205,10 +217,12 @@ export class Player implements Combatant {
   /** Blend the last two physics steps; `alpha` is how far we are into the next one. */
   interpolate(alpha: number) {
     this.renderPosition.lerpVectors(this.previousPosition, this.position, alpha)
+    this.renderLean = this.previousLean + (this.lean - this.previousLean) * alpha
   }
 
   update(dt: number, input: InputManager, camera: CameraRig) {
     this.previousPosition.copy(this.position)
+    this.previousLean = this.lean
     this.ledgeShimmyDir = 0
     if (this.regrabCooldown > 0) {
       this.regrabCooldown = Math.max(0, this.regrabCooldown - dt)
@@ -216,6 +230,8 @@ export class Player implements Combatant {
 
     if (updateClimbing(this, dt) || updateHanging(this, input, dt)) {
       this.jumping = false
+      this.slide.stop()
+      this.standStraight()
       return
     }
 
@@ -226,6 +242,7 @@ export class Player implements Combatant {
     this.position.set(t.x, t.y, t.z)
     this.velocity.set(v.x, v.y, v.z)
 
+    this.slide.update(input, this.velocity, this.grounded, this.coyoteTimer, dt)
     // Crouch: hold Ctrl/C to lower the capsule. Standing back up requires
     // headroom — if something is directly above, stay crouched until it clears.
     updateCrouch(this, input, t, dt)
@@ -284,9 +301,15 @@ export class Player implements Combatant {
     let wishSpeed = (sprinting && !this.crouching ? RUN_SPEED : WALK_SPEED) * (wLen > 0 ? 1 : 0)
     if (this.crouching) wishSpeed *= CROUCH_SPEED_SCALE
 
+    const canLean = this.grounded && !this.slide.active && wishSpeed < RUN_SPEED
+    this.lean = stepLean(this.lean, canLean ? wantedLean(input) : 0, this.eyePosition, camera.yaw, this.physics, this.body, dt)
+    headShift(this.headShift, camera.yaw, this.lean)
+
     _hVel.set(this.velocity.x, 0, this.velocity.z)
 
-    if (this.grounded) {
+    if (this.slide.active) {
+      this.slide.drive(_hVel)
+    } else if (this.grounded) {
       // Friction (only when grounded).
       const speed = _hVel.length()
       if (speed > 0) {
@@ -301,8 +324,10 @@ export class Player implements Combatant {
     }
 
     // Jump (consume buffer): allow within coyote window after leaving ground.
-    // Crouching suppresses the jump (you must stand first).
-    if (!this.crouching && !this.jumping && this.jumpBuffer > 0 && this.coyoteTimer <= COYOTE_TIME) {
+    // Crouching suppresses the jump (you must stand first), but a slide can end in one.
+    const canJump = !this.crouching || (this.slide.active && hasHeadroom(this, this.body.translation()))
+    if (canJump && !this.jumping && this.jumpBuffer > 0 && this.coyoteTimer <= COYOTE_TIME) {
+      if (this.slide.active) this.slide.leap(_hVel)
       this.velocity.y = JUMP_VELOCITY
       this.grounded = false
       this.jumping = true
@@ -380,6 +405,8 @@ export class Player implements Combatant {
 
   /** Use instead of `update()` while dead: the body only falls to the ground. */
   updateDead(dt: number) {
+    this.slide.stop()
+    this.standStraight()
     this.previousPosition.copy(this.position)
     const gap = findGroundGap(this)
     const y = gap === null ? this.body.linvel().y : -Math.max(0, gap) / dt
@@ -498,12 +525,19 @@ export class Player implements Combatant {
     return false
   }
 
+  private standStraight() {
+    this.lean = this.previousLean = this.renderLean = 0
+    this.headShift.set(0, 0, 0)
+  }
+
   /** Get into a car: from now on `ride` says where the player is. */
   board() {
     releaseLedge(this)
     this.mode = 'driving'
     this.jumping = false
     this.crouching = false
+    this.slide.stop()
+    this.standStraight()
     this.stepSmoothOffset = 0
     this.body.setEnabled(false)
   }
@@ -526,6 +560,8 @@ export class Player implements Combatant {
   /** Put the player on the map, keeping health and ammo, e.g. after falling out. */
   placeAt(pos: Vector3) {
     this.jumping = false
+    this.slide.stop()
+    this.standStraight()
     this.stepSmoothOffset = 0
     releaseLedge(this)
     this.teleport(pos.x, pos.y, pos.z)

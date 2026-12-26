@@ -1,4 +1,5 @@
-import type { ScopeId } from '../weapon/scopes'
+import { smooth } from '../common/math'
+import type { ScopeId, ScopeView } from '../weapon/scopes'
 
 const INK = 'rgba(8, 10, 13, 0.92)'
 const RED = '#ff3b26'
@@ -6,15 +7,27 @@ const RED = '#ff3b26'
 /** Radius of the picture in the glass, as a part of the screen's height. */
 const GLASS: Record<ScopeId, number> = { x2: 0.4, x3: 0.41, x4: 0.42, x8: 0.45 }
 
-/** What one sees with an eye at the scope: the housing around the picture, and the marks in the glass. */
-export function drawScopeView(ctx: CanvasRenderingContext2D, width: number, height: number, id: ScopeId, shown: number) {
+/** The same while the gun is still down. */
+const GLASS_AT_REST = 0.04
+
+/** Radius of the glass on the way to the eye, as a part of the screen's height. */
+export const scopeCircle = ({ id, progress }: ScopeView) => GLASS_AT_REST * (GLASS[id] / GLASS_AT_REST) ** smooth(progress, 0.1, 1)
+
+/**
+ * What one sees with an eye at the scope: the housing around the picture, and
+ * the marks in the glass. They appear on the last part of the way there.
+ */
+export function drawScopeView(ctx: CanvasRenderingContext2D, width: number, height: number, view: ScopeView) {
+  const { id, progress } = view
+  const shown = smooth(progress, 0.5, 0.95)
+  if (shown <= 0) return
   const cx = width / 2
   const cy = height / 2
-  // Comes up to the eye.
-  const radius = height * GLASS[id] * (0.82 + 0.18 * shown)
+  const radius = height * scopeCircle(view)
 
-  drawHousing(ctx, width, height, cx, cy, radius, id === 'x8')
   ctx.save()
+  ctx.globalAlpha = shown
+  drawHousing(ctx, width, height, cx, cy, radius, id === 'x8')
   ctx.beginPath()
   ctx.arc(cx, cy, radius, 0, Math.PI * 2)
   ctx.clip()

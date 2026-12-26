@@ -2,7 +2,7 @@ import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
-import { ALL_SCOPES, type ScopeId } from './weapon/scopes'
+import { ALL_SCOPES, type ScopeView } from './weapon/scopes'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
@@ -28,8 +28,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   fps: number | null
   /** 0..1 ADS factor; shrinks the crosshair when aiming. */
   ads: number
-  /** The scope the player looks through. */
-  scoped: ScopeId | null
+  /** The scope the player looks through, or is about to. */
+  scope: ScopeView | null
   /** Player speed (m/s); widens the crosshair. */
   speed: number
   /** Direction the camera faces, and where the player is, for the damage arrows and the map. */
@@ -154,10 +154,11 @@ export class HUD {
   /** Show each scope once, behind the loading screen: the browser takes most of a second over the first one. */
   async prepareScopes() {
     const { ctx, canvas } = this
-    for (const id of ALL_SCOPES) {
+    // Half shown on the way there is drawn in another way than fully shown.
+    for (const view of ALL_SCOPES.flatMap((id) => [{ id, progress: 0.75 }, { id, progress: 1 }])) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-      drawScopeView(ctx, canvas.width, canvas.height, id, 1)
+      drawScopeView(ctx, canvas.width, canvas.height, view)
       // A page in the background gets no frames, so don't wait for one forever.
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 300)
@@ -178,7 +179,7 @@ export class HUD {
     this.width = canvas.width / scale
     this.height = canvas.height / scale
 
-    if (frame.scoped) drawScopeView(ctx, this.width, this.height, frame.scoped, clamp((frame.ads - 0.6) / 0.4, 0, 1))
+    if (frame.scope) drawScopeView(ctx, this.width, this.height, frame.scope)
     this.drawVignette(frame)
     if (frame.tags) this.drawTags(frame.tags)
     this.drawFeed()
@@ -193,7 +194,7 @@ export class HUD {
       this.drawDeath(frame.death)
     } else {
       // The scope has its own.
-      if (!frame.driving && !frame.scoped) this.drawCrosshair(frame)
+      if (!frame.driving && !(frame.scope && frame.scope.progress > 0.3)) this.drawCrosshair(frame)
       if (!frame.driving) this.drawHitMarker()
       this.drawDamageArrows(frame)
       this.drawHealth(frame)

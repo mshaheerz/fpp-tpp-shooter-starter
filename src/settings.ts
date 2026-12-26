@@ -9,10 +9,12 @@ export interface Settings {
   /** Multiplier on the default mouse-look speed. */
   sensitivity: number
   showFps: boolean
+  /** Whether the crouch key makes a sprinting player slide. */
+  sliding: boolean
 }
 
 const STORAGE_KEY = 'fppandtpp:settings'
-const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false }
+const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true }
 
 export const MIN_SENSITIVITY = 0.2
 export const MAX_SENSITIVITY = 3
@@ -29,6 +31,7 @@ function load(): Settings {
       ambience: number('ambience', 0, 1),
       sensitivity: number('sensitivity', MIN_SENSITIVITY, MAX_SENSITIVITY),
       showFps: saved.showFps === true,
+      sliding: saved.sliding !== false,
     }
   } catch {
     return { ...DEFAULTS }

@@ -25,6 +25,8 @@ export interface Combatant {
   readonly velocity: Vector3
   /** From `position` to the top of the head (m); less when crouching. */
   readonly bodyTop: number
+  /** Where leaning out takes the head, seen from above. */
+  readonly headShift?: Vector3
   /** Middle of the head, for those whose head can be hit on its own. */
   headPosition?(out: Vector3): Vector3 | null
   /** Shown in the kill feed. */

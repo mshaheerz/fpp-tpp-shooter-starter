@@ -1,4 +1,4 @@
-export type WeaponId = 'ak47' | 'pistol' | 'knife' | 'vx9' | 'launcher'
+export type WeaponId = 'ak47' | 'pistol' | 'knife' | 'vx9' | 'launcher' | 'sniper'
 /** Guns that take the same rounds share them. */
 export type AmmoKind = 'rifle' | 'pistol' | 'rocket'
 
@@ -34,9 +34,11 @@ export interface WeaponStats {
   /** What it is loaded with, or null for a blade. */
   ammo: AmmoKind | null
   /** What a shot sounds like. */
-  sound: 'ak47' | 'pistol'
+  sound: 'ak47' | 'pistol' | 'sniper'
   /** Fires rockets, which hurt by blowing up, instead of bullets. */
   isLauncher?: boolean
+  /** The bolt is worked by hand after each shot: seconds until that begins, and how long it takes. */
+  bolt?: { delay: number; time: number }
   /** Path to the GLB model (under public/assets/weapons/). */
   modelUrl: string
   magSize: number
@@ -47,6 +49,8 @@ export interface WeaponStats {
   damage: number
   /** Cone half-angle in radians for hipfire spread. */
   spread: number
+  /** The cone through a scope, for a gun that is far steadier with one. */
+  scopedSpread?: number
   /** Recoil applied each shot (yaw + pitch radians). */
   recoil: { yaw: number; pitch: number }
   /** Camera shake amount per shot. */
@@ -200,5 +204,36 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     },
     // Farther forward and lower, so the eyes aren't inside the tube.
     firstPersonMount: { grip: [-0.55, 0.0, -0.06] },
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'Sniper',
+    key: '6',
+    stance: 'rifle',
+    ammo: 'rifle',
+    sound: 'sniper',
+    bolt: { delay: 0.45, time: 0.7 },
+    modelUrl: './assets/weapons/sniper.glb',
+    magSize: 5,
+    reserve: 20,
+    // One bullet at a time, but two of them stop anyone, and one to the head does.
+    rpm: 45,
+    damage: 90,
+    // Hard to hit with from the hip, dead straight through a scope.
+    spread: 0.035,
+    scopedSpread: 0.0001,
+    recoil: { yaw: 0.004, pitch: 0.045 },
+    cameraShake: 0.12,
+    reloadTime: 3.2,
+    switchTime: 0.6,
+    mount: {
+      length: 1.05,
+      grip: [-0.28, -0.01, 0],
+      muzzle: [0.5, 0.055, 0],
+      eject: [-0.15, 0.075, 0.02],
+      rail: -0.147,
+      palm: [0, 0.08, 0.03],
+      rotation: [3.11, 0.1, -1.67],
+    },
   },
 }

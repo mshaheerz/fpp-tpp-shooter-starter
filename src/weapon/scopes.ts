@@ -23,6 +23,13 @@ export const SCOPES: Record<ScopeId, ScopeStats> = {
   x8: { id: 'x8', name: 'Sniper scope 8x', label: '8x', zoom: 8, spread: 0.2, length: 0.24, radius: 0.025 },
 }
 
+/** On the way to looking through a scope, or there. */
+export interface ScopeView {
+  id: ScopeId
+  /** 0 with the gun at rest, 1 with the eye at the glass. */
+  progress: number
+}
+
 export const ALL_SCOPES = Object.keys(SCOPES) as ScopeId[]
 
 /** What each gun has room for. */
@@ -32,13 +39,17 @@ const FITS: Record<WeaponId, readonly ScopeId[]> = {
   pistol: ['x2'],
   knife: [],
   launcher: [],
+  sniper: ALL_SCOPES,
 }
+
+/** The scope a gun is made for. It goes on by itself when both are there. */
+const MADE_FOR: Partial<Record<WeaponId, ScopeId>> = { sniper: 'x8' }
 
 export const scopeFits = (scope: ScopeId, weapon: WeaponId) => FITS[weapon].includes(scope)
 export const takesScopes = (weapon: WeaponId) => FITS[weapon].length > 0
 
-/** Enough for both rifles to have the same one. */
-const FULL_SET = 2
+/** Enough for all three rifles to have the same one. */
+const FULL_SET = 3
 
 /** The scopes the player carries: on the guns, and loose in the bag. */
 export class ScopeKit {
@@ -77,6 +88,12 @@ export class ScopeKit {
     return true
   }
 
+  /** Put the scope a gun is made for on it, if there is one to spare and nothing on it yet. */
+  fitOwn(weapon: WeaponId) {
+    const own = MADE_FOR[weapon]
+    if (own && !this.on(weapon)) this.fit(own, weapon)
+  }
+
   /** Put a gun's scope into the bag. */
   unfit(weapon: WeaponId) {
     const scope = this.on(weapon)
@@ -86,10 +103,11 @@ export class ScopeKit {
     this.onChange?.(weapon)
   }
 
-  /** Every kind for every gun; what is on the guns stays there. */
+  /** Every kind for every gun; what is on the guns stays there, and the bare sniper rifle gets its own. */
   fill() {
     const used = [...this.fitted.values()]
     for (const scope of ALL_SCOPES) this.loose[scope] = Math.max(0, FULL_SET - used.filter((other) => other === scope).length)
+    this.fitOwn('sniper')
   }
 
   clear() {

@@ -7,11 +7,12 @@ import { ALL_SCOPES, SCOPES, type ScopeId } from '../weapon/scopes'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel } from '../weapon/weaponModel'
 
-export type ItemKind = 'rifle' | 'vx9' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest' | ScopeId
+export type ItemKind = 'rifle' | 'vx9' | 'sniper' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest' | ScopeId
 
 export const ITEM_NAMES: Record<ItemKind, string> = {
   rifle: 'AK-47',
   vx9: 'VX-9',
+  sniper: 'sniper rifle',
   launcher: 'M7 rocket launcher',
   rocket: 'rocket',
   rifleAmmo: 'rifle ammo',
@@ -25,7 +26,7 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
 }
 
 /** The guns among them. */
-export const GUN_KINDS: Partial<Record<ItemKind, WeaponId>> = { rifle: 'ak47', vx9: 'vx9', launcher: 'launcher' }
+export const GUN_KINDS: Partial<Record<ItemKind, WeaponId>> = { rifle: 'ak47', vx9: 'vx9', sniper: 'sniper', launcher: 'launcher' }
 
 /** Rounds in a new box or gun, and 1 for everything else. */
 export function fullCount(kind: ItemKind): number {
@@ -51,7 +52,7 @@ export interface Item {
 
 /** How often each kind is found, compared with the others. */
 const ODDS: Array<[ItemKind, number]> = [
-  ['rifle', 0.09], ['vx9', 0.07], ['launcher', 0.015], ['rocket', 0.025], ['rifleAmmo', 0.29], ['pistolAmmo', 0.16], ['medkit', 0.2], ['vest', 0.15],
+  ['rifle', 0.09], ['vx9', 0.07], ['sniper', 0.03], ['launcher', 0.015], ['rocket', 0.025], ['rifleAmmo', 0.29], ['pistolAmmo', 0.16], ['medkit', 0.2], ['vest', 0.15],
   ['x2', 0.06], ['x3', 0.05], ['x4', 0.04], ['x8', 0.02],
 ]
 const ALL_ODDS = ODDS.reduce((sum, [, odds]) => sum + odds, 0)
@@ -66,7 +67,7 @@ const PICK_UP_REACH = 2
 const DRAW_RANGE = 70
 const FLOAT_HEIGHT = 0.4
 /** How long the guns that lie around are (m). */
-const GUN_LENGTHS: Partial<Record<ItemKind, number>> = { rifle: 0.85, vx9: 0.8, launcher: 1 }
+const GUN_LENGTHS: Partial<Record<ItemKind, number>> = { rifle: 0.85, vx9: 0.8, sniper: 1.1, launcher: 1 }
 /** Scopes would be hard to spot in their real size. */
 const SCOPE_SCALE = 2.4
 
@@ -84,7 +85,7 @@ const disc = new CircleGeometry(0.42, 24).rotateX(-Math.PI / 2)
 
 type Box = [material: MeshStandardMaterial, size: [number, number, number], at: [number, number, number]]
 
-const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'launcher' | ScopeId>, Box[]> = {
+const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'sniper' | 'launcher' | ScopeId>, Box[]> = {
   rocket: [[steel, [0.5, 0.12, 0.12], [0, 0, 0]], [brass, [0.12, 0.13, 0.13], [0.2, 0, 0]], [slate, [0.08, 0.2, 0.2], [-0.24, 0, 0]]],
   rifleAmmo: [[steel, [0.42, 0.26, 0.24], [0, 0, 0]], [brass, [0.43, 0.06, 0.25], [0, 0.03, 0]], [steel, [0.16, 0.05, 0.05], [0, 0.17, 0]]],
   pistolAmmo: [[slate, [0.28, 0.17, 0.2], [0, 0, 0]], [brass, [0.29, 0.05, 0.21], [0, 0.02, 0]]],
@@ -134,20 +135,27 @@ export class Loot {
       if (!hideout) continue
       const [, reach, count] = hideout
       const items = Math.floor(count * (0.5 + Math.random()) + Math.random() * 0.5)
-      for (let i = 0; i < items; i++) this.dropNear(nav, new Vector3(x, 1, z), reach, pickKind())
+      for (let i = 0; i < items; i++) this.leaveNear(nav, new Vector3(x, 1, z), reach, pickKind())
     }
     for (let i = 0; i < ITEMS_IN_THE_OPEN; i++) {
       const place = nav.randomWalkable()
-      if (place) this.drop(pickKind(), place.setY(place.y - 1))
+      if (place) this.leaveNear(nav, place, 0, pickKind())
     }
   }
 
-  /** Put something on a free spot within `reach` metres of a place. */
-  dropNear(nav: NavGrid, around: Vector3, reach: number, kind: ItemKind, count = fullCount(kind)) {
+  /** Like `dropNear`, for something new: a sniper rifle comes with its scope next to it. */
+  leaveNear(nav: NavGrid, around: Vector3, reach: number, kind: ItemKind) {
+    const place = this.dropNear(nav, around, reach, kind)
+    if (place && kind === 'sniper') this.dropNear(nav, place.clone().setY(place.y + 1), 1.2, 'x8')
+  }
+
+  /** Put something on a free spot within `reach` metres of a place, and return where on the floor that is. */
+  dropNear(nav: NavGrid, around: Vector3, reach: number, kind: ItemKind, count = fullCount(kind)): Vector3 | null {
     const angle = Math.random() * Math.PI * 2
     const off = reach * (0.35 + Math.random() * 0.65)
     const place = nav.nearestWalkable(new Vector3(around.x + Math.cos(angle) * off, around.y, around.z + Math.sin(angle) * off), 6)
     if (place) this.drop(kind, place.setY(place.y - 1), count)
+    return place
   }
 
   drop(kind: ItemKind, floor: Vector3, count = fullCount(kind), id = this.nextId++) {

@@ -51,7 +51,7 @@ export class WeaponShooter {
     const adsFactor = camera.adsFactor
     const spreadMul = (1 - adsFactor * 0.8) * (camera.scoped ? SCOPES[camera.scoped].spread : 1)
     if (stats.spread > 0) {
-      const effective = stats.spread * spreadMul
+      const effective = camera.scoped && stats.scopedSpread !== undefined ? stats.scopedSpread : stats.spread * spreadMul
       const ang = Math.random() * Math.PI * 2
       const r = Math.random() * effective
       _dir.x += Math.cos(ang) * r
@@ -93,11 +93,21 @@ export class WeaponShooter {
     _shotDirOut.copy(_dir)
     this.onShot?.(_muzzleOut, _shotDirOut, stats, hit?.toi)
 
-    // Brass shell out the ejection port, perpendicular-ish to the weapon forward.
-    this.weapons.getEjectWorld(_eject)
-    _ejectDir.set(_dir.z, 0.6, -_dir.x).normalize()
-    this.shells.spawn(_eject, _ejectDir)
+    // The shell stays in until the bolt is pulled back.
+    if (!stats.bolt) this.throwShell(_dir)
 
     onCameraShake(stats.cameraShake)
+  }
+
+  /** The bolt throws out the shell of the last shot. */
+  ejectShell(camera: CameraRig) {
+    this.throwShell(camera.getCrosshairRay().dir)
+  }
+
+  /** Brass shell out the ejection port, perpendicular-ish to the weapon forward. */
+  private throwShell(forward: Vector3) {
+    this.weapons.getEjectWorld(_eject)
+    _ejectDir.set(forward.z, 0.6, -forward.x).normalize()
+    this.shells.spawn(_eject, _ejectDir)
   }
 }
