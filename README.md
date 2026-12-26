@@ -68,7 +68,7 @@ The menu only shows the maps that suit the chosen mode.
 |---|---|---|
 | Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
 | Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
-| Training Ground (draft) | Training | A firing range, and courses for sliding, leaning and climbing |
+| Training Ground | Training | A firing range, and courses for sliding, leaning and climbing |
 | Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |

@@ -43,7 +43,6 @@
     "id": "training-ground",
     "name": "Training Ground",
     "description": "A firing range up to 200 m, and courses for sliding, leaning and climbing.",
-    "isDraft": true,
     "modes": [
       "training"
     ],
