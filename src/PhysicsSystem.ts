@@ -28,6 +28,8 @@ export class PhysicsSystem {
   /** Map mesh-userdata pointer → THREE matrix; useful for hit lookups (filled later). */
   private constructor() {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
+    // Newer versions start at 2 cm, and then the front of a step stops the player before they can go up.
+    this.world.integrationParameters.normalizedPredictionDistance = 0.002
     this.eventQueue = new RAPIER.EventQueue(true)
   }
 
