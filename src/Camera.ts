@@ -351,7 +351,8 @@ export class CameraRig {
     const pullBack = 1 - Math.exp(-3 * time)
     const pitch = MathUtils.lerp(this.pitch, DEATH_VIEW_PITCH, pullBack)
     const pivot = _anchor.copy(playerPos)
-    pivot.y += MathUtils.lerp(this.eyeOffset.y, -0.4, pullBack)
+    // The centre of a lying body is already close to the ground.
+    pivot.y += MathUtils.lerp(this.eyeOffset.y, MathUtils.lerp(-0.4, 0.25, this.prone), pullBack)
     const back = _back.set(0, 0, 1).applyEuler(_e.set(pitch, yaw, 0, 'YXZ'))
     const reach = MathUtils.lerp(0.4, DEATH_VIEW_DISTANCE, pullBack)
     const free = physics.spherecast(pivot, back, this.tppShapecastRadius, reach, playerBody)
