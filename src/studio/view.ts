@@ -117,7 +117,6 @@ export async function loadMapScene(source: MapScene): Promise<THREE.Group> {
     new THREE.MeshStandardMaterial({ color: source.groundColor, roughness: 0.98 }),
   )
   ground.rotation.x = -Math.PI / 2
-  ground.position.y = -0.02
   ground.receiveShadow = true
   return new THREE.Group().add(ground)
 }

@@ -28,9 +28,11 @@ import { modelsOfMap } from './maps/modelsOfMap'
 import { layGround, realisticPart, realisticProp } from './maps/realistic'
 import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
+import { ContactShadows } from './character/ContactShadows'
 import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
 import { BouncedLight } from './light/BouncedLight'
 import { playerLight } from './light/playerLight'
+import { setShadowShift } from './light/shadowContact'
 import { CAMERA_FAR } from './Camera'
 import { settings, watchSettings } from './settings'
 import { Sky } from './Sky'
@@ -90,6 +92,7 @@ export class Scene {
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private debris = new Debris()
+  private readonly contactShadows = new ContactShadows()
   private reactiveTargets = new Set<ReactiveTarget>()
   /** The props that broke since the map was loaded. */
   private readonly broken = new Map<string, ReactiveTarget>()
@@ -114,13 +117,15 @@ export class Scene {
     this.sun.shadow.camera.right = SHADOW_HALF_SIZE
     this.sun.shadow.camera.top = SHADOW_HALF_SIZE
     this.sun.shadow.camera.bottom = -SHADOW_HALF_SIZE
-    this.sun.shadow.bias = -0.0005
+    this.sun.shadow.bias = -0.0001
     // Offsets the lookup along the surface normal, which stops striped shadows.
-    this.sun.shadow.normalBias = 0.04
+    // More of either opens a lit gap between things and their shadows.
+    this.sun.shadow.normalBias = 0.02
     this.three.add(this.sun)
     this.three.add(this.sun.target)
 
     this.three.add(this.hemi)
+    this.three.add(this.contactShadows.object)
     this.setConditions(DEFAULT_CONDITIONS)
     watchSettings(() => this.applyGraphics())
   }
@@ -154,6 +159,7 @@ export class Scene {
   /** Call before each picture of the game itself. */
   beforeDraw(camera: PerspectiveCamera) {
     this.bounced.begin()
+    this.contactShadows.update(this.three, camera.position)
     // With the short view distance, don't draw what the haze hides anyway.
     const far = settings.viewDistance === 'near' ? (this.three.fog as Fog).far + 5 : CAMERA_FAR
     if (camera.far === far) return
@@ -318,7 +324,6 @@ export class Scene {
         new MeshStandardMaterial({ color: groundColor, roughness: 0.98 }),
       )
       base.rotation.x = -Math.PI / 2
-      base.position.y = -0.02
       base.receiveShadow = true
       root.add(base)
       base.updateMatrixWorld(true)
@@ -705,8 +710,7 @@ export class Scene {
     const size = new Box3().setFromObject(object, true).getSize(new Vector3())
     object.quaternion.copy(turn)
     object.updateMatrixWorld(true)
-    const floor = this.physics?.raycastMap(center, { x: 0, y: -1, z: 0 }, 20)
-    this.debris.burst(object, center, size, floor?.point.y ?? 0)
+    this.debris.burst(object, center, size)
   }
 
   applyBulletImpulse(colliderHandle: number, hitPoint: Vector3, shotDir: Vector3, damage: number) {
@@ -725,7 +729,7 @@ export class Scene {
   /** Sync physics-driven props and keep the shadowed area around `focus`. */
   update(focus: Vector3, dt: number) {
     this.sky.update(dt)
-    this.debris.update(dt)
+    this.debris.update(dt, this.physics)
     for (const d of this.dynamicProps) {
       const t = d.body.translation()
       const r = d.body.rotation()
@@ -743,6 +747,7 @@ export class Scene {
   private moveShadows(focus: Vector3) {
     const { camera, mapSize } = this.sun.shadow
     const texel = (camera.right * 2) / mapSize.x
+    setShadowShift(this.sunOffset, texel)
     _focus.copy(focus).applyMatrix4(this.sunSpaceInverse)
     _focus.x = Math.round(_focus.x / texel) * texel
     _focus.y = Math.round(_focus.y / texel) * texel
