@@ -36,6 +36,8 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
 | **Cars** | Drive them, crash them, run people over, or shoot them until they blow up. |
 | **Weather and time of day** | Clear day, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
+| **Bounced light** | Sunlight bounces off walls and ground, so shade is brighter near sunlit surfaces and rooms are darker inside. |
+| **Graphics settings** | Low, medium and high, or your own mix of light, shadows, resolution and view distance. Low suits slow computers. |
 | **Sound** | Recorded gunshots, steps and impacts, with distance, direction and travel time. |
 | **Map Studio** | A visual map editor in the browser, and a command that lets an AI build maps. |
 
@@ -338,6 +340,15 @@ Each new circle lies inside the last one. Outside it you lose health every secon
 
 A headshot does 2.5 times the damage, and a vest takes half of a hit until it is used up. Each weapon's numbers, and how it sits in the hand, are in [WeaponData.ts](src/weapon/WeaponData.ts). Add `?debug` to the address to adjust the hold while playing.
 
+### Light
+
+three.js lights a surface from the sun and the sky, but not from the wall next to it. The game works out that light itself ([src/light/](src/light)):
+
+- **Working it out:** when a map loads, workers follow rays from a grid of points about 1.5 m apart, or more on big maps, and let the light bounce three times ([bakeBounce.ts](src/light/bakeBounce.ts)). It takes a few seconds in the background, and then the light fades in.
+- **Drawing it:** the result is three small 3D textures. Every material reads them at its own place, so soldiers and cars are lit by it too ([bounceShader.ts](src/light/bounceShader.ts)).
+
+It can be turned off in the settings, and for one map with `bouncedLight: false` in [mapScenes.ts](src/maps/mapScenes.ts). Maps without realistic surfaces don't use it.
+
 ## Map Studio
 
 ![The Map Studio with Pine Valley open, props on the left and the map in the middle](docs/images/map-studio.webp)
@@ -383,6 +394,7 @@ src/
 ├── modes/         Team deathmatch, Battleground, loot, safe zone
 ├── net/           Online matches
 ├── vehicle/       Cars
+├── light/         Light that bounces between surfaces
 ├── weather/       Time of day, rain, fog, torch
 ├── audio/         Sounds, surroundings, footsteps
 ├── particle/      Muzzle flashes, bullet holes, explosions

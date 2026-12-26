@@ -1,6 +1,6 @@
 import type AudioManager from '../audio/AudioManager'
 import { el, enableMenuKeys, menuItem } from './dom'
-import { createControlsList, createSettingsPanel } from './panels'
+import { createControlsList, createGraphicsPanel, createSettingsPanel } from './panels'
 
 export interface PauseMenuActions {
   resume: () => void
@@ -31,7 +31,7 @@ export class PauseMenu {
           this.restart,
           this.quit,
         ),
-        el('div', 'pause-side', createSettingsPanel(), createControlsList()),
+        el('div', 'pause-side', createSettingsPanel(), createGraphicsPanel(), createControlsList()),
       ),
     )
     enableMenuKeys(this.root, audio)

@@ -1,4 +1,7 @@
-import { MAX_SENSITIVITY, MIN_SENSITIVITY, settings, updateSettings } from '../settings'
+import {
+  GRAPHICS_LEVELS, graphicsLevel, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_DISTANCES, watchSettings,
+  type GraphicsLevel,
+} from '../settings'
 import { el, slider, stepper } from './dom'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -30,6 +33,48 @@ export function createSettingsPanel(): HTMLElement {
       step: () => updateSettings({ showFps: !settings.showFps }),
     }),
   )
+}
+
+const LEVELS = Object.keys(GRAPHICS_LEVELS) as GraphicsLevel[]
+const NAMES = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', near: 'Near', far: 'Far' }
+
+/** The next or previous of `choices`, stopping at both ends. */
+function stepped<T>(choices: readonly T[], current: T, direction: -1 | 1): T {
+  return choices[Math.max(0, Math.min(choices.length - 1, choices.indexOf(current) + direction))]
+}
+
+/** How good the picture looks, for slow and fast computers. */
+export function createGraphicsPanel(): HTMLElement {
+  const panel = el(
+    'div',
+    'options',
+    stepper('Graphics', {
+      get: () => {
+        const level = graphicsLevel()
+        return level ? NAMES[level] : 'Custom'
+      },
+      step: (direction) => updateSettings(GRAPHICS_LEVELS[stepped(LEVELS, graphicsLevel() ?? 'medium', direction)]),
+    }),
+    stepper('Bounced light', {
+      get: () => (settings.bouncedLight ? 'On' : 'Off'),
+      step: () => updateSettings({ bouncedLight: !settings.bouncedLight }),
+    }),
+    stepper('Shadows', {
+      get: () => NAMES[settings.shadows],
+      step: (direction) => updateSettings({ shadows: stepped(SHADOWS, settings.shadows, direction) }),
+    }),
+    stepper('Resolution', {
+      get: () => percent(settings.resolution),
+      step: (direction) => updateSettings({ resolution: stepped(RESOLUTIONS, settings.resolution, direction) }),
+    }),
+    stepper('View distance', {
+      get: () => NAMES[settings.viewDistance],
+      step: (direction) => updateSettings({ viewDistance: stepped(VIEW_DISTANCES, settings.viewDistance, direction) }),
+    }),
+  )
+  // One row changes the others, and there is a panel in both menus.
+  watchSettings(() => { for (const row of panel.children) row.dispatchEvent(new Event('refresh')) })
+  return panel
 }
 
 const CONTROLS: Array<[action: string, ...keys: string[]]> = [

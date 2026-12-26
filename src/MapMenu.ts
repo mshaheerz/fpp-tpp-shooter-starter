@@ -7,7 +7,7 @@ import { CharacterPreview } from './menu/CharacterPreview'
 import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
 import { OnlineLobby } from './menu/OnlineLobby'
 import type { RoomClient } from './net/RoomClient'
-import { createControlsList, createSettingsPanel } from './menu/panels'
+import { createControlsList, createGraphicsPanel, createSettingsPanel } from './menu/panels'
 import {
   getCharacterOptions,
   loadStoredCharacterSelection,
@@ -243,7 +243,7 @@ export class MapMenu {
   }
 
   private buildSettings(): HTMLElement {
-    return this.subScreen('Settings', createSettingsPanel(), createControlsList())
+    return this.subScreen('Settings', createSettingsPanel(), createGraphicsPanel(), createControlsList())
   }
 
   private subScreen(title: string, ...content: HTMLElement[]): HTMLElement {

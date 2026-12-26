@@ -1,7 +1,29 @@
 import { clamp } from './common/math'
 
+export const SHADOWS = ['off', 'low', 'high'] as const
+export const RESOLUTIONS = [0.5, 0.65, 0.8, 1] as const
+export const VIEW_DISTANCES = ['near', 'far'] as const
+
+/** What the picture looks like, and how much work it is. */
+export interface Graphics {
+  /** Light that surfaces throw onto each other. */
+  bouncedLight: boolean
+  shadows: (typeof SHADOWS)[number]
+  /** Share of the screen's pixels that is drawn, along each side. */
+  resolution: (typeof RESOLUTIONS)[number]
+  viewDistance: (typeof VIEW_DISTANCES)[number]
+}
+
+/** From the lightest to the best looking. */
+export const GRAPHICS_LEVELS = {
+  low: { bouncedLight: false, shadows: 'off', resolution: 0.65, viewDistance: 'near' },
+  medium: { bouncedLight: false, shadows: 'low', resolution: 0.8, viewDistance: 'far' },
+  high: { bouncedLight: true, shadows: 'high', resolution: 1, viewDistance: 'far' },
+} as const satisfies Record<string, Graphics>
+export type GraphicsLevel = keyof typeof GRAPHICS_LEVELS
+
 /** Player preferences, kept in the browser between visits. */
-export interface Settings {
+export interface Settings extends Graphics {
   /** Overall loudness, 0..1. */
   volume: number
   /** Loudness of the wind in the background, 0..1. */
@@ -14,10 +36,12 @@ export interface Settings {
 }
 
 const STORAGE_KEY = 'fppandtpp:settings'
-const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true }
+const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true, ...GRAPHICS_LEVELS.high }
 
 export const MIN_SENSITIVITY = 0.2
 export const MAX_SENSITIVITY = 3
+
+const oneOf = <T>(choices: readonly T[], saved: unknown, usual: T): T => (choices.includes(saved as T) ? (saved as T) : usual)
 
 const listeners = new Set<(settings: Settings) => void>()
 
@@ -32,6 +56,10 @@ function load(): Settings {
       sensitivity: number('sensitivity', MIN_SENSITIVITY, MAX_SENSITIVITY),
       showFps: saved.showFps === true,
       sliding: saved.sliding !== false,
+      bouncedLight: saved.bouncedLight !== false,
+      shadows: oneOf(SHADOWS, saved.shadows, DEFAULTS.shadows),
+      resolution: oneOf(RESOLUTIONS, saved.resolution, DEFAULTS.resolution),
+      viewDistance: oneOf(VIEW_DISTANCES, saved.viewDistance, DEFAULTS.viewDistance),
     }
   } catch {
     return { ...DEFAULTS }
@@ -49,6 +77,13 @@ export function updateSettings(change: Partial<Settings>) {
     // Private browsing: the change still applies until the page closes.
   }
   for (const listener of listeners) listener(settings)
+}
+
+/** The level that the current graphics are, or null for a mix of the player's own. */
+export function graphicsLevel(): GraphicsLevel | null {
+  const levels = Object.entries(GRAPHICS_LEVELS) as [GraphicsLevel, Graphics][]
+  const same = ([, level]: [GraphicsLevel, Graphics]) => (Object.keys(level) as (keyof Graphics)[]).every((key) => level[key] === settings[key])
+  return levels.find(same)?.[0] ?? null
 }
 
 /** Run `listener` now and after every change. */

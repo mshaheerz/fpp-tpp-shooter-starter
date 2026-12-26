@@ -49,6 +49,8 @@ const APPLIED = /* glsl */ `
         dot( texture( bounceGreen, bounceAt ), bounceNormal ),
         dot( texture( bounceBlue, bounceAt ), bounceNormal ) ) );
       vec3 openLight = irradiance + iblIrradiance;
+      // Eyes get used to a dark room, and players have to see each other in it.
+      bounced = max( bounced, openLight * 0.5 );
       #if defined( RE_IndirectSpecular )
         // Where less light arrives, there is less to reflect.
         float bounceShade = dot( bounced, vec3( 0.333 ) ) / max( dot( openLight, vec3( 0.333 ) ), 0.001 );
@@ -68,8 +70,9 @@ const compiled: WeakRef<Material>[] = []
 
 /** Light a material with the bounced light; for those that change their shader themselves. */
 export const withBounce: Material['onBeforeCompile'] = (shader) => {
-  if (!isUsed) return
+  // Always: three keeps the uniforms of the last shader it made, also when it goes back to an earlier one.
   Object.assign(shader.uniforms, bounceUniforms)
+  if (!isUsed) return
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>${DECLARED}`)
     .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>${APPLIED}`)

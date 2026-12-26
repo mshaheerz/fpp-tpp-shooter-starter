@@ -16,6 +16,7 @@ import {
   MeshStandardMaterial,
   BoxGeometry,
   Vector3,
+  type PerspectiveCamera,
   type WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -29,6 +30,8 @@ import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
 import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
 import { BouncedLight } from './light/BouncedLight'
+import { CAMERA_FAR } from './Camera'
+import { settings, watchSettings } from './settings'
 import { Sky } from './Sky'
 import { loadPhotoSky } from './weather/photoSky'
 import { DEFAULT_CONDITIONS, type Conditions } from './weather/conditions'
@@ -42,11 +45,13 @@ import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
 /** How far (m) the sun stands from the point the shadows are centred on. */
 const SUN_DISTANCE = 76
 const SHADOW_HALF_SIZE = 40
-const SHADOW_MAP_SIZE = 2048
+const SHADOW_MAP_SIZE = { low: 1024, high: 2048 }
 /** Where the haze starts and hides everything (m). Maps with a larger play area get more. */
 const FOG = { near: 30, far: 160 }
 /** Beyond this the camera draws nothing, so the haze must end before it. */
 const MAX_FOG_FAR = 340
+/** How much closer the haze is with the short view distance. */
+const NEAR_VIEW = 0.6
 const TRUNK_RADIUS = 0.3
 
 const _focus = new Vector3()
@@ -100,8 +105,6 @@ export class Scene {
     this.three.fog = new Fog(0xffffff, FOG.near, FOG.far)
     this.three.add(this.sky.object)
 
-    this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
     this.sun.shadow.camera.near = 1
     this.sun.shadow.camera.far = 160
     this.sun.shadow.camera.left = -SHADOW_HALF_SIZE
@@ -116,6 +119,30 @@ export class Scene {
 
     this.three.add(this.hemi)
     this.setConditions(DEFAULT_CONDITIONS)
+    watchSettings(() => this.applyGraphics())
+  }
+
+  private applyGraphics() {
+    const { shadows, bouncedLight } = settings
+    this.bounced.setEnabled(bouncedLight)
+    this.sun.castShadow = shadows !== 'off'
+    const { shadow } = this.sun
+    const size = SHADOW_MAP_SIZE[shadows === 'off' ? 'low' : shadows]
+    if (shadow.mapSize.x !== size) {
+      shadow.mapSize.set(size, size)
+      // Made again in the new size.
+      shadow.map?.dispose()
+      shadow.map = null
+    }
+    this.placeHaze()
+  }
+
+  /** With the short view distance, don't draw what the haze hides anyway. */
+  limitView(camera: PerspectiveCamera) {
+    const far = settings.viewDistance === 'near' ? (this.three.fog as Fog).far + 5 : CAMERA_FAR
+    if (camera.far === far) return
+    camera.far = far
+    camera.updateProjectionMatrix()
   }
 
   /** Change the time of day and the weather. */
@@ -491,6 +518,7 @@ export class Scene {
   private placeHaze() {
     const fog = this.three.fog as Fog
     fog.far = Math.min(MAX_FOG_FAR, FOG.far * this.viewScale, this.conditions.view ?? Infinity)
+    if (settings.viewDistance === 'near') fog.far *= NEAR_VIEW
     fog.near = this.conditions.view ? fog.far * 0.04 : Math.min(fog.far / 3, FOG.near * this.viewScale)
   }
 
@@ -668,7 +696,7 @@ export class Scene {
 
   /** Follow `focus` in whole shadow-map texels; smaller moves make edges shimmer. */
   private moveShadows(focus: Vector3) {
-    const texel = (SHADOW_HALF_SIZE * 2) / SHADOW_MAP_SIZE
+    const texel = (SHADOW_HALF_SIZE * 2) / this.sun.shadow.mapSize.x
     _focus.copy(focus).applyMatrix4(this.sunSpaceInverse)
     _focus.x = Math.round(_focus.x / texel) * texel
     _focus.y = Math.round(_focus.y / texel) * texel

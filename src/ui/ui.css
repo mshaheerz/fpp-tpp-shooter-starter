@@ -290,6 +290,14 @@ kbd + kbd { margin-left: 4px; }
 .mod-indicator.active { background: var(--yellow); }
 .mod-help { color: var(--muted); font-size: 13px; }
 
+.menu-screen, #pause-menu { scrollbar-width: thin; scrollbar-color: rgba(130, 145, 165, 0.6) transparent; }
+
+@media (max-height: 1080px) {
+  .option-row { padding-block: 2px; }
+  .controls { gap: 4px 34px; font-size: 17px; }
+  .pause-side { gap: 18px; }
+}
+
 @media (max-height: 880px) {
   .match-options .option-row { padding-block: 3px; }
   .match-options { min-height: 132px; }

@@ -9,7 +9,7 @@ import { bounceUniforms, useBounce } from './bounceShader'
 
 /** Distance between the points where light is worked out (m), and how many there are at most across a map. */
 const STEP = 1.5
-const MAX_ACROSS = 90
+const MAX_ACROSS = 64
 /** How far (m) above the ground the lowest points are, and how many lie above each other. */
 const LOWEST = 0.3
 const LEVELS = 7

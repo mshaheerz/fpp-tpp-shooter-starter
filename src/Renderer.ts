@@ -7,6 +7,7 @@ import {
   ColorManagement,
 } from 'three'
 import { isDebug } from './debug/log'
+import { settings, watchSettings } from './settings'
 
 /**
  * Owns the WebGL renderer + the 2D HUD canvas overlay.
@@ -26,7 +27,8 @@ export class Renderer {
     const appEl = document.getElementById('app')!
     // `ScopeRaise` needs the stencil.
     this.gl = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true })
-    this.gl.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    // Also sets the ratio now. The HUD stays sharp.
+    watchSettings(() => this.applyResolution())
     this.gl.setSize(window.innerWidth, window.innerHeight)
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = PCFSoftShadowMap
@@ -52,7 +54,14 @@ export class Renderer {
     this.gl.render(scene, camera)
   }
 
+  private applyResolution() {
+    const ratio = Math.min(2, window.devicePixelRatio) * settings.resolution
+    // Setting it clears the picture, so only when it is different.
+    if (ratio !== this.gl.getPixelRatio()) this.gl.setPixelRatio(ratio)
+  }
+
   private onResize() {
+    this.applyResolution()
     const w = window.innerWidth
     const h = window.innerHeight
     this.gl.setSize(w, h)

@@ -14,7 +14,7 @@ const MOUSE_SENSITIVITY = 0.0022
 
 // A larger near plane gives distant surfaces enough depth precision not to flicker.
 const NEAR = 0.05
-const FAR = 400
+export const CAMERA_FAR = 400
 
 const FOV_HIP = 75
 const FOV_ADS = 55
@@ -111,7 +111,7 @@ export class CameraRig {
   onModeChange?: (mode: CameraMode) => void
 
   constructor() {
-    this.three = new PerspectiveCamera(FOV_HIP, window.innerWidth / window.innerHeight, NEAR, FAR)
+    this.three = new PerspectiveCamera(FOV_HIP, window.innerWidth / window.innerHeight, NEAR, CAMERA_FAR)
   }
 
   toggleMode() {
@@ -314,7 +314,7 @@ export class CameraRig {
   private keepAim(glideBefore: number, eye: Vector3, playerPos: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody) {
     const from = this.placeBetween(_from, glideBefore, eye, playerPos, physics, playerBody)
     const direction = this.getForward(_forward)
-    const seen = physics.raycast(from, direction, FAR, playerBody)?.toi ?? FAR
+    const seen = physics.raycast(from, direction, CAMERA_FAR, playerBody)?.toi ?? CAMERA_FAR
     const aim = _aim.copy(from).addScaledVector(direction, Math.max(seen, from.distanceTo(eye) + MIN_AIM_DISTANCE))
     // Turning also moves the camera around the shoulder, so get closer in a few steps.
     for (let i = 0; i < 3; i++) {
