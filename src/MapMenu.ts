@@ -30,7 +30,10 @@ const MODES: Array<{ id: GameMode; name: string; summary: string }> = [
   { id: 'roam', name: 'Free roam', summary: 'Fight the map\'s guards. You come back after dying.' },
   { id: 'tdm', name: 'Team deathmatch', summary: 'You against a squad of bots. One life per round.' },
   { id: 'battleground', name: 'Battleground', summary: 'Find weapons and be the last one alive.' },
+  { id: 'training', name: 'Training', summary: 'Try every gun on targets. Nobody shoots back.' },
 ]
+/** Leaves out modes whose maps are all drafts. */
+const OFFERED_MODES = MODES.filter(({ id }) => PLAYABLE_MAPS.some(({ modes }) => modes.includes(id)))
 const MAX_BOTS = 12
 const CONDITIONS_CHOICES: Array<{ id: ConditionsChoice; name: string }> = [...CONDITIONS, { id: 'random', name: 'Random' }]
 const OPPONENTS = { min: 5, max: 40, step: 5 }
@@ -151,6 +154,7 @@ export class MapMenu {
   private buildPlay(): HTMLElement {
     const options: Record<GameMode, HTMLElement[]> = {
       roam: [],
+      training: [],
       tdm: [
         this.countStepper('Enemies', MAX_BOTS, () => this.bots, (count) => { this.bots = count }),
         this.countStepper('Rounds to win', MAX_ROUNDS, () => this.rounds, (count) => { this.rounds = count }),
@@ -173,7 +177,7 @@ export class MapMenu {
     })
     const optionList = el('div', 'options match-options')
     const maps = el('div', 'map-strip')
-    const modes = MODES.map(({ id, name, summary }) => {
+    const modes = OFFERED_MODES.map(({ id, name, summary }) => {
       const button = el('button', 'mode-button', el('strong', '', name), el('span', '', summary))
       button.type = 'button'
       button.dataset.nav = ''
@@ -277,7 +281,7 @@ export class MapMenu {
     const { conditions } = this
     if (this.mode === 'tdm') return { conditions, mode: 'tdm', bots: this.bots, roundsToWin: this.rounds }
     if (this.mode === 'battleground') return { conditions, mode: 'battleground', bots: this.opponents }
-    return { conditions, mode: 'roam' }
+    return { conditions, mode: this.mode }
   }
 
   private showBackdrop(mapId: string) {

@@ -57,6 +57,7 @@ import { OnlineMatch } from './net/OnlineMatch'
 import { RoomClient } from './net/RoomClient'
 import { createBackgroundTimer } from './net/backgroundTimer'
 import type { SessionConfig } from './modes/session'
+import { Training } from './modes/Training'
 import { Garage } from './vehicle/Garage'
 import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
 import { Weather } from './weather/Weather'
@@ -232,8 +233,12 @@ async function main() {
     onGunshot: (direction, length, stats) => {
       getSquad().hearGunshot(cam.three.position, direction, length)
       getOnline()?.shot(stats, weapons.getMuzzleWorld(_eyeTmp), direction, length)
+      getTraining()?.countShot()
     },
-    onPropHit: (id, amount, point, direction) => getOnline()?.propHit(id, amount, point, direction),
+    onPropHit: (id, amount, point, direction) => {
+      getOnline()?.propHit(id, amount, point, direction)
+      getTraining()?.hitProp(id, amount, point)
+    },
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle,
     (from, direction, muzzle, stats) => {
@@ -341,7 +346,8 @@ async function main() {
 
   const spectator = new Spectator({
     player, cam, input, garage,
-    getOthers: () => getOnline()?.others ?? getSquad().members,
+    // Nobody needs to watch the dummies of the training ground.
+    getOthers: () => getTraining() ? [] : getOnline()?.others ?? getSquad().members,
     // In the other modes the player is back within seconds.
     isAutomatic: () => sessionConfig.mode === 'online' || sessionConfig.mode === 'battleground',
   })
@@ -384,10 +390,16 @@ async function main() {
     const match = getMatch()
     return match instanceof OnlineMatch ? match : null
   }
+  const getTraining = () => {
+    const match = getMatch()
+    return match instanceof Training ? match : null
+  }
   const getSquad = () => getMatch()?.squad ?? roam.squad
 
-  damage.onDamage = ({ target, source, fromTeam, killed, headshot = false, byVehicle }) => {
+  damage.onDamage = (event) => {
+    const { target, source, fromTeam, killed, headshot = false, byVehicle } = event
     if (source === player) {
+      getTraining()?.hitDummy(event)
       hud.flashHitMarker(killed, headshot)
       audio.play(headshot ? 'headshot' : 'hitMarker')
       if (killed) audio.play('kill')

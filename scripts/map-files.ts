@@ -51,8 +51,8 @@ export async function setDraft(root: string, id: unknown, isDraft: unknown) {
   const listFile = resolve(root, LIST)
   const maps: CustomMap[] = JSON.parse(await readFile(listFile, 'utf8'))
   if (!maps.some((map) => map.id === id)) throw new Refusal('Only maps made in the Studio can be drafts')
-  const changed = maps.map(({ id: mapId, name, description, isDraft: wasDraft, scene }) => ({
-    id: mapId, name, description, isDraft: (mapId === id ? isDraft : wasDraft) || undefined, scene,
+  const changed = maps.map(({ id: mapId, name, description, isDraft: wasDraft, modes, scene }) => ({
+    id: mapId, name, description, isDraft: (mapId === id ? isDraft : wasDraft) || undefined, modes, scene,
   }))
   await writeFile(listFile, toFileText(changed))
 }

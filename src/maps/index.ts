@@ -85,7 +85,8 @@ export const MAPS: MapMeta[] = [
 export const PLAYABLE_MAPS = MAPS.filter(({ isDraft }) => !isDraft)
 
 /** Large open maps are for a battleground; on small ones a team can find each other. */
-function modesOf({ scene }: CustomMap): GameMode[] {
+function modesOf({ scene, modes }: CustomMap): GameMode[] {
+  if (modes) return modes
   const isOpenMap = (scene.playArea ?? DEFAULT_PLAY_AREA) >= OPEN_MAP_PLAY_AREA
   return isOpenMap ? ['roam', 'battleground'] : ['roam', 'tdm']
 }
