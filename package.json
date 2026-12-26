@@ -27,7 +27,7 @@
     "structures": "tsx scripts/build-structures.ts"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.14.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.169.0",
     "ws": "^8.23.4"
   },

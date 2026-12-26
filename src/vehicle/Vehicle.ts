@@ -222,6 +222,8 @@ export class Vehicle {
       return
     }
 
+    // Standing still for half a second puts it to sleep, and the wheels alone don't wake it.
+    if (!parked) this.body.wakeUp()
     const { throttle = 0, steer = 0, handbrake = true } = controls ?? {}
     const braking = throttle * this.speed < -0.5
     const limit = throttle > 0 ? TOP_SPEED : REVERSE_SPEED

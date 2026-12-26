@@ -162,6 +162,7 @@ export class NavGrid {
   private blockProp(collider: RAPIER.Collider) {
     const { x, y, z } = collider.translation()
     const size = collider.halfExtents()
+    if (!size) return
     const radius = Math.hypot(size.x, size.z)
     const bounds = new Box3(new Vector3(x - radius, y - size.y, z - radius), new Vector3(x + radius, y + size.y, z + radius))
     this.forEachCellTouching(bounds, BODY_HALF_WIDTH, (id) => {

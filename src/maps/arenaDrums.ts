@@ -28,7 +28,8 @@ export function pickDrums(meshes: Mesh[]): ArenaDrum[] {
     bounds.getSize(size)
     if (size.y < 0.6 || size.y > 2 || Math.max(size.x, size.z) > size.y * 0.95 || Math.min(size.x, size.z) < size.y * 0.4) continue
     if (picked.some((other) => other.bounds.getCenter(new Vector3()).distanceTo(center) < APART)) continue
-    const around = bounds.clone().expandByScalar(0.08)
+    // The rims of some stick out 0.1 m. Left behind, they would be stuck inside the new drum and shake it.
+    const around = bounds.clone().expandByScalar(0.12)
     const parts = all.filter((part) => around.containsBox(part.bounds))
     const whole = parts.reduce((box, part) => box.union(part.bounds), new Box3())
     const isCovered = all.some((other) => !parts.includes(other)
