@@ -14,7 +14,7 @@ These are by [mshaheerz](https://github.com/mshaheerz) and licensed under [CC BY
 
 A line you can copy:
 
-> Models from [FPP TPP Shooter Starter](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+> Models from [Ravok](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The scripts and code that build these models are code, under the Apache License 2.0.
 
@@ -115,7 +115,3 @@ All CC0.
 | `suburban` | City Kit Suburban by [Kenney](https://kenney.nl) |
 | `survival` | [Survival Kit](https://opengameart.org/content/survival-kit) by Kenney |
 | `structures` | Made for this game by `npm run structures` |
-
-### Rogue Engine files
-
-`_Rogue`, `file-server.js` and `tsconfig.rogue.json` came with the [Rogue Engine](https://rogueengine.io) editor and belong to its makers. The game does not use them, and the licenses above do not cover them.

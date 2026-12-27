@@ -1,5 +1,5 @@
 {
-  "name": "fppandtpp",
+  "name": "ravok",
   "private": true,
   "version": "0.1.0",
   "description": "Multiplayer first-person and third-person shooter in the browser, built with Three.js, Rapier and TypeScript",

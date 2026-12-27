@@ -184,7 +184,7 @@ export class MapMenu {
   }
 
   private buildTabs() {
-    const home = el('button', 'menu-brand', 'FPP TPP')
+    const home = el('button', 'menu-brand', 'Ravok')
     home.addEventListener('click', () => this.goTo('home'))
     const tabs = PAGES.map(({ screen, name }) => {
       const tab = el('button', 'menu-tab', name)
@@ -203,7 +203,7 @@ export class MapMenu {
     return el(
       'section',
       'menu-screen home-screen',
-      el('h1', 'game-title', 'FPP TPP'),
+      el('h1', 'game-title', 'Ravok'),
       el('nav', 'menu-list', ...PAGES.map(({ screen, name, summary }) => {
         const item = menuItem(name, () => this.goTo(screen), summary)
         item.dataset.opens = screen

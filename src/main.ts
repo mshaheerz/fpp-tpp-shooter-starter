@@ -982,5 +982,5 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error('[fppandtpp] fatal', e)
+  console.error('[ravok] fatal', e)
 })

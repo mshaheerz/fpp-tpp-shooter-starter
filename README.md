@@ -1,8 +1,8 @@
-# FPP TPP: a multiplayer browser shooter built with Three.js
+# Ravok: a multiplayer browser shooter built with Three.js
 
-An open source **first-person and third-person shooter (FPS / TPS) that runs in the browser**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, drivable cars and a tank, a race track, weather, ragdolls, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
+Ravok is an open source **first-person and third-person shooter (FPS / TPS) that runs in the browser, on computers and phones**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, drivable cars and a tank, a race track, weather, ragdolls, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
 
-**[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
+**[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play on a phone](#playing-on-a-phone) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
 
 The demo is for playing alone against bots. Online rooms need the [game's own server](#playing-online).
 
@@ -30,18 +30,20 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
 | **Weight** | Characters lean into turns, catch a sudden stop with their feet and bend their knees when they land. |
 | **Ragdolls** | The dead fall by physics, pushed by the bullet, blast or car that hit them, and drop their gun. |
-| **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, crates that break, and feedback on every hit. |
+| **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, crates that break, and sparks, dust or blood where a bullet hits. |
+| **Grenades and smoke** | Hold the throw and see where it will land. Smoke hides you from bots too. |
 | **Loadout** | Pick two main guns, your soldier and the enemies' soldier in the menu. After dying, pick other guns. |
 | **Scopes and bag** | Fit a 2x, 3x, 4x or 8x sniper scope and look through it. Carry, swap and drop guns, scopes, ammunition and med kits. |
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
 | **Four modes** | Free roam, Team deathmatch, Battleground with loot and a shrinking zone, and Training. |
-| **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places, and those who are out watch the others. |
+| **Online multiplayer** | Rooms for up to 10 people on computers and phones, joined with a link. Bots fill the empty places, and those who are out watch the others. |
+| **Phones** | Touch controls you can arrange yourself, menus that fit a small screen, and tilting the phone to aim. |
 | **Vehicles** | Eight cars and trucks and a tank with a cannon. Drive them, crash them, run people over, or shoot them until they blow up. |
 | **Race track** | Timed laps in the Training Ground, with your last and best time on the screen. |
 | **Cloth and ropes** | Flags, nets, washing lines, tyre swings and punching bags move in the wind and give way to people, cars and bullets. |
-| **Weather and time of day** | Clear day, a photographed sky with real clouds, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
+| **Weather and time of day** | Clear day, a photographed sky with real clouds, sunset, night, rain, fog and rainy night. At night, bots carry torches, which give them away, and they see less far. |
 | **Bounced light** | Sunlight bounces off walls and ground, so shade is brighter near sunlit surfaces and rooms are darker inside. |
-| **Graphics settings** | Low, medium and high, or your own mix of light, shadows, moving cloth, resolution and view distance. Low suits slow computers. |
+| **Graphics settings** | Low, medium and high, or your own mix of light, shadows, moving cloth, resolution and view distance. Low suits phones and slow computers. |
 | **Sound** | Recorded gunshots, steps and impacts, with distance, direction and travel time. |
 | **Map Studio** | A visual map editor in the browser, a page to correct how guns are held, and a command that lets an AI build maps. |
 | **Our own models** | The soldiers, most guns and all vehicles were made for this game, by scripts you can change. |
@@ -53,6 +55,10 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | ![First-person view firing a VX-9 at running bots in the Scrap Yard](docs/images/first-person.webp) | ![Round scope picture with a dummy and targets at 50 and 75 metres](docs/images/scope.webp) |
 | **Driving at sunset in a Battleground** | **The tank firing its cannon** |
 | ![Driving a red pickup truck through Pine Valley at sunset](docs/images/driving.webp) | ![Tank on a road in Pine Valley with an explosion in front of it](docs/images/tank.webp) |
+| **Aiming a grenade** | **Smoke hides what is behind it** |
+| ![Soldier with a raised grenade, a red line that shows its path and a countdown](docs/images/grenade.webp) | ![White smoke across the grenade yard, with dummies in front of it](docs/images/smoke.webp) |
+| **Bots with torches at night** | **The menu on a phone** |
+| ![Soldier in the dark Scrap Yard while the torches of bots light up a wall](docs/images/torches.webp) | ![The main menu on a phone held sideways](docs/images/phone-menu.webp) |
 | **A timed lap on the race track** | **The whole map with the next safe zone (Tab)** |
 | ![White race car in front of the start line of the race track](docs/images/race-track.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
 | **Choosing a mode and a map** | **Choosing guns and soldiers** |
@@ -66,18 +72,18 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 
 The menu only shows the maps that suit the chosen mode.
 
-Before free roam and team deathmatch, offline or online, you pick two main guns from the AK-47, VX-9, sniper rifle and rocket launcher. The pistol and the knife always come along.
+Before free roam and team deathmatch, offline or online, you pick two main guns from the AK-47, VX-9, sniper rifle and rocket launcher. The pistol, the knife, two grenades and two smoke grenades always come along.
 
 - **Free roam**: fight the guards placed on the map, and come back after dying.
-- **Team deathmatch**: you against a squad of bots, one life per round.
+- **Team deathmatch**: you against a squad of bots, one life per round. A thin red line around enemies helps you tell them from your team; it doesn't show through walls.
 - **Battleground**: everyone for themselves on a large map. You start with a pistol and a knife, find the rest, and stay inside the shrinking safe zone. The last one alive wins. Once you are out, you can watch the others until the end.
-- **Training**: every gun and scope with endless rounds, targets up to 200 m away and dummies that come back. Nobody shoots at you. All nine vehicles stand at the race track, which times your laps.
+- **Training**: every gun and scope with endless rounds and grenades, targets up to 200 m away and dummies that come back. Nobody shoots at you. All nine vehicles stand at the race track, which times your laps.
 
 | Map | Modes | What it's like |
 |---|---|---|
 | Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
 | Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
-| Training Ground | Training | A firing range, courses for sliding, leaning and climbing, and a race track |
+| Training Ground | Training | A firing range, courses for sliding, leaning and climbing, a yard for grenades, and a race track |
 | Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
@@ -109,6 +115,8 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Ctrl / C | Crouch, or slide while sprinting (can be turned off in the settings) |
 | Z | Lie down and crawl, or get up |
 | Q / E (hold) | Lean left / right, also through a scope |
+| G | Take a grenade in the hand, or put it away. Hold the left button to pull the pin and aim, and let go to throw. It blows up 5 seconds after the pin is out |
+| X | The same for a smoke grenade, which has no countdown in the hand |
 | Space | Jump (hold for full height) |
 | 1 / 2 | Your two main guns |
 | 3 / 4 | Pistol, knife (in Training, 5 and 6 are the other two main guns) |
@@ -125,6 +133,33 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 **Climbing:** hold W at a wall while in the air to grab its edge and climb. Let go of W to stay hanging, then use A / D to move along, W or Space to climb up, and S or Ctrl to drop.
 
 **Driving:** W A S D to drive, Space for the handbrake.
+
+**Your own way:** the settings let you tap instead of hold to aim and lean, aim while leaning, and change how wide the view is and how far the camera stands behind you.
+
+## Playing on a phone
+
+![Third-person fight on a phone, with a stick on the left and round buttons on the right](docs/images/phone.webp)
+
+Open the game in the phone's browser and hold it sideways. The first tap fills the screen. The whole game is there: all modes, online rooms, cars and the tank.
+
+| Touch | What it does |
+|---|---|
+| Stick on the left | Move. Push it far to sprint, in any direction |
+| Drag on the right side, or drag the fire or aim button | Look around |
+| Crouch while sprinting | Slide |
+| Aim or peek | Tap to start and stop, or hold for only that long |
+| Grenade | Tap to take it in the hand. Hold fire to aim, let go to throw. The arrow next to it has smoke and the knife |
+| Small map | Tap to see the whole map |
+
+**Your own layout:** in **Settings**, **Controls**, choose **Arrange the buttons** to move them, make them larger or fainter, or hide them, with one layout for walking and one for driving. **Export** saves the layout as a file, and **Import** loads it on another phone.
+
+**Aiming by tilting:** turn on **Gyro** in **Settings**, **Sensitivity**, always or only while aiming. Looking around, aiming and scopes each have a speed of their own.
+
+| Arranging the buttons | Choosing guns |
+|---|---|
+| ![The layout screen with all touch buttons, and sliders for their size and how visible they are](docs/images/phone-layout.webp) | ![Loadout page on a phone, with the power and speed of each gun](docs/images/phone-loadout.webp) |
+
+Phones start on low graphics and with smaller pictures, to save memory. If yours is fast, raise the quality in the settings. It has been played on Android; iPhones are not tested yet.
 
 ## Playing online
 
@@ -432,16 +467,17 @@ src/
 ├── Scene.ts       Loads maps, light and props
 ├── player/        Ground, stairs, crouching, crawling, sliding, leaning, ledges
 ├── character/     Models, animation, foot IK, hands, aiming, ragdolls
-├── weapon/        Weapon data, shooting, scopes, how guns are held, knife
+├── weapon/        Weapon data, shooting, scopes, how guns are held, knife, grenades
 ├── ai/            Bots: senses, cover, squads, pathfinding, damage
 ├── modes/         Team deathmatch, Battleground, Training, laps, watching others
 ├── net/           Online matches
 ├── vehicle/       Cars, trucks and the tank; see them all at /vehicles/ with `npm run dev`
+├── touch/         Touch buttons, their layout, and tilting to aim
 ├── soft/          Cloth, ropes, and things that lie around
 ├── light/         Light that bounces between surfaces
-├── weather/       Time of day, rain, fog, torch
+├── weather/       Time of day, rain, fog, torches
 ├── audio/         Sounds, surroundings, footsteps
-├── particle/      Muzzle flashes, bullet holes, explosions
+├── particle/      Muzzle flashes, hits, explosions, smoke
 ├── maps/          Map list and loader; realistic/ makes surfaces, props and plants,
 │                  build/ turns steps into maps
 ├── studio/        Map Studio and its Guns page
@@ -470,7 +506,7 @@ public/assets/     Models, animations, sounds and map layouts
 
 `?debug` shows the older tools (F7 for player physics, F8 for the weapon in the hand), also in development only, and `?nav` draws where bots can walk.
 
-**Size:** the code is about 1.9 MB compressed on the first load, of which Rapier is 1.7 MB and Three.js 170 KB. Models and sounds come on top, and each map loads when it is chosen. [physics-speed.md](docs/physics-speed.md) has measurements of the physics engine.
+**Size:** the code is about 2.1 MB compressed on the first load, of which Rapier is 1.7 MB and Three.js 175 KB. Models and sounds come on top, and each map loads when it is chosen. [physics-speed.md](docs/physics-speed.md) has measurements of the physics engine.
 
 ## Making it your own
 
@@ -500,13 +536,13 @@ Copies taken while the project was under the MIT license stay under MIT.
 Copy this into your README, your website or your game's credits:
 
 ```md
-Based on [FPP TPP Shooter Starter](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz (code: Apache 2.0, models: CC BY 4.0).
+Based on [Ravok](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz (code: Apache 2.0, models: CC BY 4.0).
 ```
 
 For plain text, such as a credits screen:
 
 ```text
-Based on FPP TPP Shooter Starter by mshaheerz
+Based on Ravok by mshaheerz
 https://github.com/mshaheerz/fpp-tpp-shooter-starter
 Code: Apache 2.0. Models: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 ```
