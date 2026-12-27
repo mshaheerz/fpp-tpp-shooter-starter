@@ -44,6 +44,7 @@ export function initAi() {
     try {
       const { layout, notes } = applySteps(buildLayout(), findSteps(steps.value), loadedBounds)
       setEntities(createEntities(layout))
+      state.soft = layout.soft
       setRaceTrack(layout.raceTrack)
       commit()
       const problems = await findProblems()

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Group, Quaternion, Vector3 } from 'three'
 import { clamp, wrapAngle } from '../common/math'
 import type { Combatant } from '../ai/DamageSystem'
-import { SOLID, type PhysicsSystem } from '../PhysicsSystem'
+import { SOLID, VEHICLE_GROUPS, type PhysicsSystem } from '../PhysicsSystem'
 import type { VehicleKind } from './kinds'
 import { Turret } from './Turret'
 import type { VehicleModel } from './vehicleModel'
@@ -103,7 +103,7 @@ export class Vehicle {
     )
     this.colliders = kind.boxes.map(([wide, bottom, top, back, front]) => world.createCollider(
       RAPIER.ColliderDesc.roundCuboid(wide - 0.1, (top - bottom) / 2 - 0.1, (front - back) / 2 - 0.1, 0.1)
-        .setTranslation(0, (top + bottom) / 2 - middle + this.sag, (front + back) / 2).setDensity(0).setFriction(0.25),
+        .setTranslation(0, (top + bottom) / 2 - middle + this.sag, (front + back) / 2).setDensity(0).setFriction(0.25).setCollisionGroups(VEHICLE_GROUPS),
       this.body,
     ))
 

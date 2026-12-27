@@ -43,6 +43,7 @@ import { GunScreen } from './menu/GunScreen'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
 import { createExplosions } from './setup/explosions'
+import { SoftThings } from './soft/SoftThings'
 import { createWeaponHitHandlers } from './setup/weaponHitHandlers'
 import { createEnemyEvents } from './setup/enemyCombat'
 import { createMatchController } from './setup/matchController'
@@ -70,6 +71,9 @@ import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
 import { Weather } from './weather/Weather'
 
 const FIXED_DT = 1 / 60
+/** How far (m) a bullet that missed the player still moves cloth. */
+const ENEMY_MISS_LENGTH = 60
+const STORM_WIND = 1.6
 const _eyeTmp = new Vector3()
 const _forwardTmp = new Vector3()
 const _fallenTmp = new Vector3()
@@ -188,6 +192,8 @@ async function main() {
   await applyCharacterSelection(selectedCharacters)
   await preloadEnemyWeapon()
 
+  const soft = new SoftThings(physics, scene)
+
   let layout: MapLayout | null = null
   let nav!: NavGrid
   let navDebug: Object3D | null = null
@@ -195,6 +201,7 @@ async function main() {
   /** Read the current map's layout and work out where characters can walk. */
   async function prepareMap() {
     layout = await loadLayout(currentMapId)
+    await soft.setMap(layout?.soft)
     // Rapier's queries only see newly added colliders after a step, and enemy
     // spawning relies on them to check that a spot is free.
     physics.step(0)
@@ -217,7 +224,7 @@ async function main() {
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
   const { muzzleFx, impactFx, decals, shells } = particles
-  const explosions = createExplosions({ scene, physics, damage, player, cam, audio, onBlast: (center, by) => garage.blast(center, by) })
+  const explosions = createExplosions({ scene, physics, damage, player, cam, audio, soft, onBlast: (center, by) => garage.blast(center, by) })
 
   const rockets = new Rockets({ scene, physics, smoke: () => smokeSprites, explode: (at, by) => explosions.trigger(at, by) })
 
@@ -229,6 +236,7 @@ async function main() {
       getSquad().hearGunshot(cam.three.position, direction, length)
       getOnline()?.shot(stats, muzzle, direction, length)
       getTraining()?.countShot()
+      soft.shoot(cam.three.position, direction, length)
     },
     onPropHit: (id, amount, point, direction) => {
       getOnline()?.propHit(id, amount, point, direction)
@@ -294,7 +302,7 @@ async function main() {
     // Seen in daylight, whatever the weather was.
     weather.set(DEFAULT_CONDITIONS)
     const halfExtent = playAreaOf(currentMapId)
-    hud.minimap.setMap(await drawMapPicture(renderer.gl, scene, halfExtent, [character.object], (done) => { drawn = done * 0.3 }, () => loading.coast(6)), halfExtent)
+    hud.minimap.setMap(await drawMapPicture(renderer.gl, scene, halfExtent, [character.object, soft.object], (done) => { drawn = done * 0.3 }, () => loading.coast(6)), halfExtent)
   }
   await updateMinimap()
   let packed = 0
@@ -418,6 +426,7 @@ async function main() {
   const { onFire } = enemyEvents
   enemyEvents.onFire = (muzzle, dir, hit, target, shooter) => {
     onFire(muzzle, dir, hit, target, shooter)
+    soft.shoot(muzzle, dir, hit ? muzzle.distanceTo(target.position) : physics.raycastMap(muzzle, dir, ENEMY_MISS_LENGTH)?.toi ?? ENEMY_MISS_LENGTH)
     if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
   }
   const onPickUp = () => audio.play('rustle', { volume: 2 })
@@ -518,6 +527,7 @@ async function main() {
           return
         }
         onlineEffects.shot(shooter, weapon, muzzle, direction, length)
+        soft.shoot(muzzle, direction, length)
         if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
       },
       onShell: (shooter, tank, muzzle, direction) => {
@@ -613,6 +623,7 @@ async function main() {
     explosions.clear()
     rockets.clear()
     character.endFall()
+    soft.reset()
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -738,6 +749,9 @@ async function main() {
     scene.update(spectator.viewpoint, dt)
     particles.update(dt)
     explosions.update(dt)
+    // The driver sits in the car.
+    const others = getOnline()?.others ?? getSquad().members
+    soft.update(dt, cam.three, garage.driving ? others : [player, ...others], garage.cars, weather.current.rain ? STORM_WIND : 1)
     getMatch()?.animate?.(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
@@ -838,7 +852,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, soft, explosions, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 

@@ -4,6 +4,7 @@ import type { Enemy } from '../ai/Enemy'
 import type { NavGrid } from '../ai/NavGrid'
 import { spawnRegisteredEnemy, type EnemyLifecycleDeps } from '../setup/enemyLifecycle'
 import type { MapLayout } from './layoutTypes'
+import { buildPoles } from '../soft/supports'
 import { PROPS_FOLDER } from './modelsOfMap'
 
 /** Middle of an enemy above its feet, with some room to settle on the ground. */
@@ -39,6 +40,10 @@ export async function placePropsFromLayout(
   layout: MapLayout,
   baseAssetPath = PROPS_FOLDER,
 ): Promise<void> {
+  for (const spawn of layout.soft ?? []) {
+    const poles = await buildPoles(spawn)
+    if (poles) b.addSolid(poles, 'metal')
+  }
   if (!layout.props) return
   await Promise.all(layout.props.map((prop) => {
     const pos: [number, number, number] = [prop.x, prop.y ?? 0, prop.z]
