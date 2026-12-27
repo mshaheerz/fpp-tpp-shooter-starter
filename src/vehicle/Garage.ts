@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { distXZ } from '../ai/enemyConstants'
-import type { Combatant, DamageSystem } from '../ai/DamageSystem'
+import { carBlow, type Combatant, type DamageSystem } from '../ai/DamageSystem'
 import type { NavGrid } from '../ai/NavGrid'
 import type AudioManager from '../audio/AudioManager'
 import type { CameraRig } from '../Camera'
@@ -32,6 +32,8 @@ const CRASH_DAMAGE = 7
 /** Part of the damage to the driver that the car takes instead. */
 const SHELTER = 0.5
 const SMOKE_BELOW = 0.4
+/** Speed (m/s) to the side and up of someone thrown out of a car. */
+const THROW_OUT = [3, 3.5]
 /** Another player's engine is heard within this (m). */
 const ENGINE_RANGE = 70
 
@@ -277,7 +279,7 @@ export class Garage {
     for (const foe of foes) {
       if (!foe.alive || this.recentlyHit.has(foe) || !vehicle.isTouching(foe.position, 0.5, 0.8)) continue
       this.recentlyHit.set(foe, HIT_AGAIN)
-      damage.applyDamage(foe, Math.round(Math.abs(vehicle.speed) * DAMAGE_PER_SPEED), player.team, player, 'vehicle')
+      damage.applyDamage(foe, Math.round(Math.abs(vehicle.speed) * DAMAGE_PER_SPEED), player.team, player, carBlow(vehicle.velocity))
       audio.play('bodyHit', { position: foe.position, volume: 2.5, rate: 0.8 })
     }
   }
@@ -307,13 +309,24 @@ export class Garage {
   }
 
   private destroy(vehicle: Vehicle) {
-    if (vehicle === this.driving) this.leave()
+    if (vehicle === this.driving) {
+      this.leave()
+      this.throwOut(vehicle)
+    }
     this.setTaken(vehicle, false)
     this.vehicles = this.vehicles.filter((other) => other !== vehicle)
     this.link?.onDestroyed(vehicle.id)
     const at = vehicle.position.clone()
     vehicle.dispose()
     if (at.y > FALL_OUT_Y) this.deps.explode(at, vehicle.wornBy ?? undefined)
+  }
+
+  /** The driver flies out of a car that blows up, on from how it moved. */
+  private throwOut({ velocity, position }: Vehicle) {
+    const { player } = this.deps
+    _place.subVectors(player.position, position).setY(0)
+    if (_place.lengthSq() > 0.01) _place.normalize().multiplyScalar(THROW_OUT[0])
+    player.toss(_place.addScaledVector(velocity, 0.6).setY(Math.max(0, velocity.y) + THROW_OUT[1]))
   }
 
   /** The car whose engine is heard: the player's own, or the closest one someone else drives. */

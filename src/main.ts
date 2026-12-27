@@ -68,6 +68,7 @@ import { Weather } from './weather/Weather'
 const FIXED_DT = 1 / 60
 const _eyeTmp = new Vector3()
 const _forwardTmp = new Vector3()
+const _fallenTmp = new Vector3()
 
 async function main() {
   const loadingEl = document.getElementById('loading')
@@ -464,7 +465,7 @@ async function main() {
     hud.flashDamage(source.id, source.position)
     deathCause = `Shot by ${source.name} from ${Math.max(1, Math.round(Math.hypot(x, z)))} m`
   }
-  player.onDeath = () => {
+  player.onDeath = (blow) => {
     garage.leave()
     // It may have been hidden by a scope.
     character.object.visible = true
@@ -472,7 +473,7 @@ async function main() {
     audio.play('playerDeath')
     audio.play('collapse')
     showHead(true)
-    character.die()
+    character.die(player.position, player.capsuleBottomOffset, { velocity: player.velocity, blow, held: weapons.getCurrentObject() })
     cam.startDeathView()
   }
   player.onRespawn = () => {
@@ -577,6 +578,7 @@ async function main() {
     roam.squad.clear()
     explosions.clear()
     rockets.clear()
+    character.endFall()
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -692,6 +694,7 @@ async function main() {
     }
     // Draw between the last two steps so motion is smooth at any frame rate.
     const alpha = acc / FIXED_DT
+    physics.alpha = alpha
     player.interpolate(alpha)
     getSquad().interpolate(alpha)
     garage.animate(dt, alpha)
@@ -729,14 +732,17 @@ async function main() {
   function syncCamera(dt: number) {
     cam.eyeOffset.y = player.eyeOffsetY
     cam.lean = player.renderLean
-    cam.prone = player.prone.share
+    const fallen = player.alive ? null : character.fallenAt
+    cam.prone = fallen ? 0 : player.prone.share
     cam.pitchRange = player.prone.active ? player.prone.pitchRange : null
     if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const { watched } = spectator
     cam.watchedYaw = watched?.yaw ?? null
     if (watched) cam.watchDistance = watched.distance
-    cam.update(input, watched?.position ?? player.renderPosition, dt, physics, watched?.body ?? player.body, eyeAnchor)
+    // As high above the hips as the middle of someone standing, once the view is behind the body.
+    if (fallen) _fallenTmp.copy(fallen).y += 0.78 * (1 - Math.exp(-3 * (death?.time ?? 0)))
+    cam.update(input, watched?.position ?? (fallen ? _fallenTmp : player.renderPosition), dt, physics, watched?.body ?? player.body, eyeAnchor)
     // The view may just have moved into the head.
     if (cam.scoped) character.object.visible = false
     if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)

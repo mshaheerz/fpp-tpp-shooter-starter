@@ -1,6 +1,7 @@
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Team } from '../ai/DamageSystem'
 import type { EnemyPose } from '../ai/Enemy'
+import type { Blow } from '../character/Ragdoll'
 import type { ItemKind } from '../modes/Loot'
 import type { ZoneState } from '../modes/SafeZone'
 import type { PropPose } from '../Scene'
@@ -109,6 +110,9 @@ export interface Init {
   zone?: ZoneState
 }
 
+/** What a hit does to the body if it kills: the push, and the place if there is one. `h` is a headshot. */
+export type PackedBlow = { p: Vec; a?: Vec; h?: boolean }
+
 export type GameMessage =
   // From everyone to everyone
   | { t: 'me'; at: number; pose: PersonPose }
@@ -116,7 +120,7 @@ export type GameMessage =
   | { t: 'act'; clip: string; speed: number }
   // To the host
   | { t: 'ready' }
-  | { t: 'hit'; who: string; n: number; head?: boolean; car?: boolean }
+  | { t: 'hit'; who: string; n: number; head?: boolean; car?: boolean; blow?: PackedBlow }
   | { t: 'prop'; id: string; n: number; p: Vec; d: Vec }
   | { t: 'take'; id: number }
   | { t: 'drop'; kind: ItemKind; n: number }
@@ -129,7 +133,7 @@ export type GameMessage =
   | { t: 'world'; at: number; world: World; score: Score; props: PropPose[] }
   | { t: 'bots'; bots: BotState[] }
   | { t: 'spawn'; person: PersonState }
-  | { t: 'hurt'; who: string; n: number; hp: number; armor: number; team: Team; by?: string; head?: boolean; car?: boolean }
+  | { t: 'hurt'; who: string; n: number; hp: number; armor: number; team: Team; by?: string; head?: boolean; car?: boolean; blow?: PackedBlow }
   | { t: 'health'; id: number; hp: number; armor: number }
   | { t: 'botshot'; id: string; d: Vec; hit: boolean; at: string }
   | { t: 'botreload'; id: string; stage: 'start' | 'end' }
@@ -144,4 +148,8 @@ export type GameMessage =
 /** Millimetres are enough, and make messages much shorter. */
 export const brief = (value: number) => Math.round(value * 1000) / 1000
 export const pack = ({ x, y, z }: Pick<Vector3, 'x' | 'y' | 'z'>): Vec => [brief(x), brief(y), brief(z)]
+export const packBlow = (blow: Blow | undefined): PackedBlow | undefined =>
+  blow && { p: pack(blow.push), a: blow.at && pack(blow.at), h: blow.isHeadshot || undefined }
+export const unpackBlow = (blow: PackedBlow | undefined): Blow | undefined =>
+  blow && { push: new Vector3(...blow.p), at: blow.a && new Vector3(...blow.a), isHeadshot: blow.h }
 export const packAll = <T extends number[]>(values: T) => values.map(brief) as T
