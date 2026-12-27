@@ -297,7 +297,7 @@ class Builder {
 
   private addSoft({ kind, at, y, turn, height, size, length, color }: StepOf<'soft'>) {
     if (!SOFT_KINDS.includes(kind)) throw new StepError(`"kind" must be one of ${SOFT_KINDS.join(', ')}`)
-    const hangs = kind === 'rope' || kind === 'swing'
+    const hangs = kind === 'rope' || kind === 'swing' || kind === 'punchbag'
     if (hangs && y === undefined) throw new StepError(`a ${kind} needs "y", the height it hangs from`)
     if (color !== undefined && color !== 'red' && color !== 'blue') throw new StepError('"color" must be red or blue')
     if (size !== undefined && !(Array.isArray(size) && size.length === 2 && size.every((side) => side >= 1 && side <= 10))) {
@@ -486,7 +486,7 @@ function createRandom(seed: number): () => number {
 // ── Checking what was written ───────────────────────────────────────────────
 
 const PROP_FIELDS = ['y', 'size', 'onShot', 'health']
-const SOFT_KINDS: SoftSpawn['kind'][] = ['flag', 'net', 'rope', 'swing', 'bag', 'tyre']
+const SOFT_KINDS: SoftSpawn['kind'][] = ['flag', 'net', 'pennants', 'washing', 'windsock', 'rope', 'swing', 'punchbag', 'bag', 'tyre', 'ball']
 const ENEMY_FIELDS = ['face', 'turn', 'health', 'territory']
 
 /** The step itself, once all its fields are known ones. */

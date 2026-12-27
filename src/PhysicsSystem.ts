@@ -19,6 +19,8 @@ export const BODY_GROUPS = groups(BODY, MAP | BODY | SOFT)
 export const LOOSE_GROUPS = groups(LOOSE, MAP)
 /** Sandbags and tyres. The living kick them away without touching them, which would slow them down. */
 export const SOFT_GROUPS = groups(SOFT, MAP | BODY | SOFT)
+/** Cars also only throw them out of the way. */
+export const VEHICLE_GROUPS = groups(0xffff, 0xffff & ~SOFT)
 const CHARACTER_GROUPS = groups(CHARACTER, 0xffff)
 /** For looking and shooting: everything but dead bodies, what they dropped, and soft things. */
 export const SOLID = groups(0xffff, 0xffff & ~(BODY | LOOSE | SOFT))

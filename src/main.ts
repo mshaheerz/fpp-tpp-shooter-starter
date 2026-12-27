@@ -740,7 +740,7 @@ async function main() {
     explosions.update(dt)
     // The driver sits in the car.
     const others = getOnline()?.others ?? getSquad().members
-    soft.update(dt, cam.three, garage.driving ? others : [player, ...others], weather.current.rain ? STORM_WIND : 1)
+    soft.update(dt, cam.three, garage.driving ? others : [player, ...others], garage.cars, weather.current.rain ? STORM_WIND : 1)
     getMatch()?.animate?.(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)

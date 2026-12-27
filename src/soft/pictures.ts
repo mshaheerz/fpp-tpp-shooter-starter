@@ -110,3 +110,83 @@ export function ropePicture() {
   texture.wrapS = texture.wrapT = RepeatWrapping
   return texture
 }
+
+/** Folds and threads over what is already drawn. */
+function wear(c: CanvasRenderingContext2D, width: number, height: number, seed: number) {
+  const random = randomFrom(seed)
+  c.globalCompositeOperation = 'source-atop'
+  for (let i = 0; i < 26; i++) {
+    c.fillStyle = `rgba(${random() < 0.5 ? '0, 0, 0' : '255, 255, 255'}, ${0.03 + random() * 0.05})`
+    c.fillRect(random() * width, 0, 4 + random() * 22, height)
+  }
+  for (let i = 0; i < height; i += 2) {
+    c.fillStyle = 'rgba(0, 0, 0, 0.05)'
+    c.fillRect(0, i, width, 1)
+  }
+}
+
+/** A bed sheet with a striped border. */
+export const linenPicture = () => draw(256, 256, (c) => {
+  c.fillStyle = '#d9d5c8'
+  c.fillRect(0, 0, 256, 256)
+  c.fillStyle = '#5d7f94'
+  for (const y of [196, 212, 228]) c.fillRect(0, y, 256, 8)
+  wear(c, 256, 256, 5)
+})
+
+function cutOut(color: string, outline: [x: number, y: number][]) {
+  return draw(256, 256, (c) => {
+    c.fillStyle = color
+    c.beginPath()
+    for (const [x, y] of outline) c.lineTo(x * 256, y * 256)
+    c.fill()
+    wear(c, 256, 256, 9)
+  })
+}
+
+/** Both hang upside down, held at the hem and at the waist. */
+export const shirtPicture = (color: string) =>
+  cutOut(color, [[0.24, 0], [0.76, 0], [0.76, 0.58], [0.93, 0.44], [1, 0.62], [0.78, 0.94], [0.62, 1], [0.5, 0.93], [0.38, 1], [0.22, 0.94], [0, 0.62], [0.07, 0.44], [0.24, 0.58]])
+export const trousersPicture = () =>
+  cutOut('#3d4f68', [[0.08, 0], [0.92, 0], [0.98, 1], [0.58, 1], [0.5, 0.36], [0.42, 1], [0.02, 1]])
+
+/** Orange and white rings. */
+export const sockPicture = () => draw(250, 64, (c) => {
+  for (let i = 0; i < 5; i++) {
+    c.fillStyle = i % 2 ? '#e4ded0' : '#d2601f'
+    c.fillRect(i * 50, 0, 50, 64)
+  }
+  wear(c, 250, 64, 3)
+})
+
+/** The black and white patches of a football, for a `SphereGeometry`. */
+export function ballPicture() {
+  const golden = (1 + Math.sqrt(5)) / 2
+  const patches: { at: number[]; isBlack: boolean }[] = []
+  const add = (at: number[], isBlack: boolean) => {
+    const length = Math.hypot(...at)
+    patches.push({ at: at.map((value) => value / length), isBlack })
+  }
+  for (const a of [-1, 1]) {
+    for (const b of [-1, 1]) {
+      // Corners of an icosahedron are black, and the middles of its sides white.
+      for (const [x, y, z] of [[0, a, b * golden], [a, b * golden, 0], [b * golden, 0, a]]) add([x, y, z], true)
+      for (const [x, y, z] of [[0, a * golden, b / golden], [a * golden, b / golden, 0], [a / golden, 0, b * golden]]) add([x, y, z], false)
+      for (const c of [-1, 1]) add([a, b, c], false)
+    }
+  }
+  return draw(256, 128, (c) => {
+    const picture = c.createImageData(256, 128)
+    for (let row = 0; row < 128; row++) {
+      for (let column = 0; column < 256; column++) {
+        const [around, down] = [((column + 0.5) / 256) * Math.PI * 2, ((row + 0.5) / 128) * Math.PI]
+        const [x, y, z] = [-Math.cos(around) * Math.sin(down), Math.cos(down), Math.sin(around) * Math.sin(down)]
+        // White patches are larger than black ones.
+        const near = patches.map(({ at, isBlack }) => ({ close: x * at[0] + y * at[1] + z * at[2] - (isBlack ? 0.012 : 0), isBlack })).sort((a, b) => b.close - a.close)
+        const shade = near[0].close - near[1].close < 0.008 ? 70 : near[0].isBlack ? 32 : 218
+        picture.data.set([shade, shade, shade * 0.97, 255], (row * 256 + column) * 4)
+      }
+    }
+    c.putImageData(picture, 0, 0)
+  })
+}

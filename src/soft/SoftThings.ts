@@ -1,9 +1,10 @@
-import { Frustum, Group, Matrix4, type Camera, type Object3D, type Vector3 } from 'three'
+import { Frustum, Group, Matrix4, type Camera, type Object3D, Vector3 } from 'three'
 import type { Combatant } from '../ai/DamageSystem'
 import type { SoftSpawn } from '../maps/layoutTypes'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Scene } from '../Scene'
 import { settings, watchSettings } from '../settings'
+import type { Vehicle } from '../vehicle/Vehicle'
 import { hang, type Hanging } from './HangingThings'
 import { layDown, shapeTyre, type Loose } from './LooseThings'
 import { STEP, type Pusher, type Wind } from './PointCloth'
@@ -21,11 +22,14 @@ const FEET = 0.9
 
 const _frustum = new Frustum()
 const _view = new Matrix4()
+const _place = new Vector3()
 
-type Person = Pick<Combatant, 'position' | 'bodyTop' | 'alive'>
+/** What a car needs to have for pushing things away. */
+type Car = Pick<Vehicle, 'position' | 'velocity' | 'kind' | 'placeBeside'>
+type Person = Pick<Combatant, 'position' | 'velocity' | 'bodyTop' | 'alive'>
 
 /**
- * The flags, nets, ropes, sandbags and tyres of the current map. All of it is only
+ * Cloth, ropes and what lies around on the current map. All of it is only
  * for the eyes: it gives way to everyone, and each computer online moves its own.
  */
 export class SoftThings {
@@ -79,9 +83,9 @@ export class SoftThings {
     const makeTyre = () => shapeTyre(tyre!)
     for (const spawn of spawns) {
       const hanging = hang(spawn, this.wind, makeTyre)
-      if (hanging) {
-        this.hanging.push(hanging)
-        this.object.add(hanging.object)
+      if (hanging.length) {
+        this.hanging.push(...hanging)
+        this.object.add(...hanging.map(({ object }) => object))
         continue
       }
       const loose = await layDown(this.physics, spawn, makeTyre)
@@ -107,13 +111,13 @@ export class SoftThings {
   }
 
   /** `strength` of the wind is 1 on a usual day. */
-  update(dt: number, camera: Camera, people: Iterable<Person>, strength: number) {
+  update(dt: number, camera: Camera, people: Iterable<Person>, cars: Iterable<Car>, strength: number) {
     if (!this.isOn || dt <= 0 || (!this.hanging.length && !this.loose.length)) return
     this.strength = strength
     this.rest += dt
     const steps = Math.min(MAX_STEPS, Math.floor(this.rest / STEP))
     this.rest = steps === MAX_STEPS ? 0 : this.rest - steps * STEP
-    this.gather(people)
+    this.gather(people, cars)
     const eyes = camera.position
     _frustum.setFromProjectionMatrix(_view.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix))
     for (const thing of this.hanging) {
@@ -132,10 +136,21 @@ export class SoftThings {
     for (const thing of this.loose) thing.draw(this.physics.alpha)
   }
 
-  private gather(people: Iterable<Person>) {
+  private gather(people: Iterable<Person>, cars: Iterable<Car>) {
     this.pushers.length = 0
-    for (const { position, bodyTop, alive } of people) {
-      if (alive) this.pushers.push({ x: position.x, z: position.z, bottom: position.y - FEET, top: position.y + bodyTop + 0.08, radius: PERSON_RADIUS })
+    for (const { position, velocity, bodyTop, alive } of people) {
+      if (alive) this.pushers.push({ x: position.x, z: position.z, vx: velocity.x, vz: velocity.z, bottom: position.y - FEET, top: position.y + bodyTop + 0.08, radius: PERSON_RADIUS })
+    }
+    // Round ones in a row, from the back of the car to its front.
+    for (const car of cars) {
+      const { half: [wide, high, long] } = car.kind
+      const speed = car.velocity.length()
+      const rest = long - wide
+      const count = Math.ceil(rest / wide) + 1
+      for (let i = 0; i < count; i++) {
+        const { x, y, z } = car.placeBeside(0, 0, -rest + (2 * rest * i) / (count - 1), _place)
+        this.pushers.push({ x, z, bottom: y - high - 0.3, top: y + high, radius: wide, speed })
+      }
     }
   }
 

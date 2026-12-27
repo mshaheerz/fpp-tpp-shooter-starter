@@ -63,17 +63,17 @@ export interface PropSpawn {
  * draws it, so nobody can stand on it or hide behind it.
  */
 export interface SoftSpawn {
-  kind: 'flag' | 'net' | 'rope' | 'swing' | 'bag' | 'tyre'
+  kind: 'flag' | 'net' | 'pennants' | 'washing' | 'windsock' | 'rope' | 'swing' | 'punchbag' | 'bag' | 'tyre' | 'ball'
   x: number
   z: number
-  /** Ropes and swings: where they are tied. Everything else: the ground below it. */
+  /** Ropes, swings and punching bags: where they are tied. Everything else: the ground below it. */
   y?: number
   rotY?: number
-  /** Flags and nets: how high the poles are (m). */
+  /** Everything on poles: how high they are (m). */
   height?: number
   /** Nets: how large they are (m). */
   size?: [width: number, depth: number]
-  /** Ropes and swings (m). */
+  /** Of the rope, or between the poles of pennants and washing (m). */
   length?: number
   /** Flags. */
   color?: 'red' | 'blue'

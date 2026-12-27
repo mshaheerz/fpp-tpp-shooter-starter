@@ -11,6 +11,11 @@ export interface Pusher {
   bottom: number
   top: number
   radius: number
+  /** Of a car (m/s): it throws things faster than feet do. */
+  speed?: number
+  /** How someone on foot moves (m/s). */
+  vx?: number
+  vz?: number
 }
 
 /** The air at a place; writes its velocity (m/s) into `out`. */

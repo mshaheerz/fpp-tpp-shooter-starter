@@ -29,8 +29,9 @@ You build a map by writing a JSON list of steps. They run in order and add to wh
 - {"do": "enemy", "at": [10, -20], "face": [0, 0], "patrol": [[10, -20], [20, -20]]} adds an enemy. With "patrol" it walks that loop; without, it wanders near its place.
 - {"do": "soft", "kind": "flag", "at": [5, 5]} adds something that moves in the wind and gives way to people. Nobody can hide behind it or stand on it, so it is never cover. Use a few, at most 40 on a map. "clear" with "what": "soft" removes them. The kinds:
   - "flag": on a pole, "height" 5 m, "color" red or blue, and "net": a camouflage net over four poles, "height" 2.7 m, "size" [5, 4]. The poles are solid.
-  - "rope" and "swing" (a tyre on a rope) hang from "y", which must be under something, such as 2.35 below a bridge-wood at that height. "length" is that of the rope.
-  - "bag" (a sandbag, 0.6 x 0.4 x 0.2 m) and "tyre" (0.7 m wide, 0.2 m high) lie on the ground or at "y", and can be kicked, shot and blown away. Stack them with "y".
+  - "pennants": a string of small flags between two poles, "length" 9 m apart and "height" 3.6 m. "washing": clothes on a line, "length" 5 m, "height" 2.05 m. Both run along x at turn 0. "windsock": on a pole, "height" 5 m. Their poles are solid too.
+  - "rope", "swing" (a tyre on a rope) and "punchbag" (1 m long) hang from "y", which must be under something, such as 2.35 below a bridge-wood at that height. "length" is that of the rope.
+  - "bag" (a sandbag, 0.6 x 0.4 x 0.2 m) and "tyre" (0.7 m wide, 0.2 m high) and "ball" (a football) lie on the ground or at "y", and can be kicked, shot and blown away. Stack them with "y".
 - {"do": "enemies", "area": [-20, -50, 20, -35], "count": 6, "face": [0, 0]} adds several at random places in an area.
 
 Settings for props (place, line, box, scatter): "y" height in metres, "size" (1 is life size), "onShot" ("nothing", "crate", "barrel", "target"), "health".
