@@ -1,4 +1,5 @@
 import type { MapLayout } from '../layoutTypes'
+import { placeOnTrack, trackPath } from '../raceTrack'
 import { contains, footprintOf, type BoundsOf } from './geometry'
 import { propName } from './steps'
 
@@ -6,13 +7,14 @@ const MAX_COLUMNS = 80
 const LEGEND = 'P player, E enemy, 1-9 route points, # tall (over 2.2 m), + cover, T tree, = flat ground such as roads, . empty'
 
 /** What is on a map, in words. */
-export function summarize({ playerSpawn, enemies = [], waypoints = [], props = [] }: MapLayout): string {
+export function summarize({ playerSpawn, raceTrack, enemies = [], waypoints = [], props = [] }: MapLayout): string {
   const counts = new Map<string, number>()
   for (const { asset } of props) counts.set(propName(asset), (counts.get(propName(asset)) ?? 0) + 1)
   const list = [...counts].sort((a, b) => b[1] - a[1]).map(([name, count]) => `${count} ${name}`)
   return [
     `Player: ${playerSpawn ? `at ${playerSpawn.x}, ${playerSpawn.z}` : 'no spawn'}`,
     `Enemies: ${enemies.length}, routes: ${waypoints.length}`,
+    ...(raceTrack ? [`Race track: ${Math.round(trackPath(raceTrack).length)} m, ${raceTrack.cars ?? 0} cars at the start, ${raceTrack.parked?.length ?? 0} vehicles beside it`] : []),
     `Props: ${props.length}${list.length ? ` (${list.join(', ')})` : ''}`,
   ].join('\n')
 }
@@ -43,6 +45,15 @@ export function drawMap(layout: MapLayout, boundsOf: BoundsOf, playArea: number)
     for (let row = index(footprint.z - reach); row <= index(footprint.z + reach); row++) {
       for (let column = index(footprint.x - reach); column <= index(footprint.x + reach); column++) {
         if (contains(footprint, (column - half) * cell, (row - half) * cell, cell * 0.25)) mark(row, column, symbol)
+      }
+    }
+  }
+  if (layout.raceTrack) {
+    const path = trackPath(layout.raceTrack)
+    for (let along = 0; along < path.length; along += cell / 2) {
+      for (let off = -path.width / 2; off <= path.width / 2; off += cell / 2) {
+        const { x, z } = placeOnTrack(path, along, off)
+        mark(index(z), index(x), '=')
       }
     }
   }

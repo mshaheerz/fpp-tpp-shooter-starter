@@ -70,8 +70,8 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       _hitPoint.set(hit.point.x, hit.point.y, hit.point.z)
       _hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z)
 
-      const bullet = stats.id === 'knife' ? undefined : { point: _hitPoint, direction: shotDir }
-      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player, bullet)) {
+      const wound = { point: _hitPoint, direction: shotDir, isBullet: stats.id !== 'knife' }
+      if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player, wound)) {
         spawnCombatantSmoke(_hitPoint, _hitNormal)
         deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
         return

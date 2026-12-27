@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { ZONE_TEAM, type Combatant, type DamageSystem, type Team } from '../ai/DamageSystem'
 import { StepTracker } from '../audio/StepTracker'
+import type { Blow } from '../character/Ragdoll'
 import { getCharacterDefinition } from '../character/characterRegistry'
 import { disposeSkeletons } from '../character/rigHelpers'
 import { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
@@ -68,6 +69,8 @@ export class RemotePlayer implements Combatant {
   private readonly steps = new StepTracker()
   private pose: PersonPose | null = null
   private pitch = 0
+  /** They just died; the body falls once it can be seen. */
+  private falls: { blow?: Blow } | null = null
 
   constructor(private deps: RemotePlayerDeps, readonly playerId: number, readonly name: string, private soldier: string, public team: Team) {
     this.id = `p${playerId}`
@@ -113,15 +116,15 @@ export class RemotePlayer implements Combatant {
     return this.character.getHeadMiddle(out)
   }
 
-  takeDamage(amount: number, fromTeam: Team): boolean {
+  takeDamage(amount: number, fromTeam: Team, _source?: Combatant, blow?: Blow): boolean {
     if (!this.alive || amount <= 0) return false
     if (fromTeam !== ZONE_TEAM) amount -= this.shelter?.(amount) ?? 0
     const absorbed = takenByVest(this.armor, amount, fromTeam)
-    this.setHealth(Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed)
+    this.setHealth(Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed, blow)
     return !this.alive
   }
 
-  setHealth(hp: number, armor: number) {
+  setHealth(hp: number, armor: number, blow?: Blow) {
     this.hp = hp
     this.armor = armor
     if (hp > 0 || !this.alive) return
@@ -129,7 +132,7 @@ export class RemotePlayer implements Combatant {
     this.collider.setEnabled(false)
     this.head.setEnabled(false)
     this.lyingBody.place(null, 0)
-    this.character.die()
+    this.falls = { blow }
   }
 
   give(armor: number) {
@@ -147,6 +150,7 @@ export class RemotePlayer implements Combatant {
     this.yaw = yaw
     this.position.copy(at)
     this.velocity.set(0, 0, 0)
+    this.falls = null
     this.leanOut(0)
     this.lie(null)
     this.body.setTranslation(at, true)
@@ -238,6 +242,9 @@ export class RemotePlayer implements Combatant {
     character.object.visible = shown
     if (!shown) return
     if (!this.alive) {
+      // In a car there is no body to see until they are out of it.
+      if (this.falls) character.die(this.position, this.bodyTop, { velocity: this.velocity, held: weapons.getCurrentObject(), ...this.falls })
+      this.falls = null
       character.updateDead(this.position, this.bodyTop, dt)
       return
     }
@@ -261,6 +268,7 @@ export class RemotePlayer implements Combatant {
 
   dispose() {
     this.deps.damage.unregister(this)
+    this.character.endFall()
     this.character.object.removeFromParent()
     disposeSkeletons(this.character.object)
     try { this.deps.physics.world.removeRigidBody(this.body) } catch { /* already gone */ }

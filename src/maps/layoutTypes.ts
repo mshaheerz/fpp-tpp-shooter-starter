@@ -58,6 +58,27 @@ export interface PropSpawn {
   desiredHeight?: number
 }
 
+/** A vehicle that waits at a fixed place. */
+export interface ParkedVehicle {
+  /** One of the models in `src/vehicle/kinds.ts`. */
+  vehicle: string
+  x: number
+  z: number
+  rotY: number
+}
+
+/** A closed race track, flat on the ground. */
+export interface RaceTrack {
+  /** The middle of the track, in driving order. The first point is the start line. */
+  points: Array<[x: number, z: number]>
+  /** In metres; 10 if left out. */
+  width?: number
+  /** How many cars wait at the start; none if left out. */
+  cars?: number
+  /** Others that stand beside it. */
+  parked?: ParkedVehicle[]
+}
+
 /** Full layout definition for a single map. */
 export interface MapLayout {
   version: number
@@ -65,6 +86,7 @@ export interface MapLayout {
   mapId?: string
   /** Single player spawn point. */
   playerSpawn?: Vec3
+  raceTrack?: RaceTrack
   /** Array of enemy spawns. */
   enemies?: EnemySpawn[]
   /** Named patrol routes for enemies. */

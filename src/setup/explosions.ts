@@ -5,6 +5,7 @@ import type { CameraRig } from '../Camera'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Player } from '../Player'
 import type { Scene } from '../Scene'
+import { throwBodies } from '../character/Ragdoll'
 import { clamp } from '../common/math'
 import { ExplosionFx } from '../particle/ExplosionFx'
 
@@ -15,6 +16,8 @@ const BLAST_DAMAGE = 140
 /** Players get less, so one mistake at a few metres isn't the end. */
 const PLAYER_SHARE = 0.6
 const SHAKE_RANGE = 35
+/** Speed (m/s) that bodies lying next to it are thrown with. */
+const THROW_SPEED = 7
 /** Seconds until a barrel set off by another one goes too. */
 const CHAIN_DELAY = [0.12, 0.3]
 /** A destroyed barrel only leaves the physics world after a step. */
@@ -66,8 +69,10 @@ export function createExplosions({ scene, physics, damage, player, cam, audio, o
     const distance = cam.three.position.distanceTo(center)
     cam.shake(0.4 * Math.max(0, 1 - distance / SHAKE_RANGE) ** 2)
 
+    // Before anyone dies, who is thrown by what killed them.
+    throwBodies(center, (away) => THROW_SPEED * strengthAt(away))
     // Before the props, so a crate still protects whoever is behind it.
-    damage.applyBlast((target) => damageTo(target, center), source)
+    damage.applyBlast(center, (target) => damageTo(target, center), source)
     onBlast(center, source)
     for (const at of scene.applyBlast(center, BLAST_RADIUS, (away) => BLAST_DAMAGE * strengthAt(away))) {
       pending.push({ at, source, wait: CHAIN_DELAY[0] + Math.random() * (CHAIN_DELAY[1] - CHAIN_DELAY[0]) })

@@ -4,6 +4,7 @@ import type { PhysicsSystem } from './PhysicsSystem'
 import type { InputManager } from './InputManager'
 import type { CameraRig } from './Camera'
 import { ZONE_TEAM, type Combatant, type Team } from './ai/DamageSystem'
+import type { Blow } from './character/Ragdoll'
 import { lerp } from './common/math'
 import { dlog } from './debug/log'
 import { hasHeadroom, updateCrouch } from './player/crouch'
@@ -96,7 +97,7 @@ export class Player implements Combatant {
   /** Fired when damaged (HUD flash / damage indicator). */
   onDamaged?: (amount: number, source: Combatant | undefined, fromTeam: Team) => void
   /** Fired the frame the player dies. */
-  onDeath?: () => void
+  onDeath?: (blow?: Blow) => void
   /** Fired when the player starts a new life or round. */
   onRespawn?: () => void
   /** Rapier collider handle of the capsule — registered with the DamageSystem
@@ -525,21 +526,28 @@ export class Player implements Combatant {
     this.jumping = true
   }
 
+  /** Send the player flying. */
+  toss(velocity: Vector3) {
+    this.velocity.copy(velocity)
+    this.body.setLinvel(velocity, true)
+    this.grounded = false
+  }
+
   // ── Combatant implementation ────────────────────────────────────────────────
 
   getPosition(out: Vector3): Vector3 {
     return out.copy(this.position)
   }
 
-  takeDamage(amount: number, fromTeam: Team, source?: Combatant): boolean {
+  takeDamage(amount: number, fromTeam: Team, source?: Combatant, blow?: Blow): boolean {
     if (!this.alive || amount <= 0) return false
     if (fromTeam !== ZONE_TEAM) amount -= this.shelter?.(amount) ?? 0
     const absorbed = takenByVest(this.armor, amount, fromTeam)
-    return this.suffer(amount, Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed, fromTeam, source)
+    return this.suffer(amount, Math.max(0, this.hp - (amount - absorbed)), this.armor - absorbed, fromTeam, source, blow)
   }
 
   /** Damage that leaves this much health and armour. Returns true if the player died. */
-  suffer(amount: number, hp: number, armor: number, fromTeam: Team, source?: Combatant): boolean {
+  suffer(amount: number, hp: number, armor: number, fromTeam: Team, source?: Combatant, blow?: Blow): boolean {
     this.armor = armor
     this.hp = hp
     this.onDamaged?.(amount, source, fromTeam)
@@ -547,7 +555,7 @@ export class Player implements Combatant {
       this.alive = false
       this.jumping = false
       releaseLedge(this)
-      this.onDeath?.()
+      this.onDeath?.(blow)
       return true
     }
     return false

@@ -3,6 +3,23 @@ import type { BufferGeometry, Matrix4 } from 'three'
 import { Vector3 } from 'three'
 import { dlog } from './debug/log'
 
+/**
+ * What bumps into what: the groups something is in, and those it touches. The
+ * map, props and cars are in all of them, so only these need any.
+ */
+const groups = (memberships: number, filter: number) => (memberships << 16 | filter) >>> 0
+const MAP = 1
+const BODY = 2
+const CHARACTER = 4
+const LOOSE = 8
+/** The parts of dead bodies. The living walk through them. */
+export const BODY_GROUPS = groups(BODY, MAP | BODY)
+/** Things that lie around and only touch the map, like a dropped gun. */
+export const LOOSE_GROUPS = groups(LOOSE, MAP)
+const CHARACTER_GROUPS = groups(CHARACTER, 0xffff)
+/** For looking and shooting: everything but dead bodies and what they dropped. */
+export const SOLID = groups(0xffff, 0xffff & ~(BODY | LOOSE))
+
 export interface HitInfo {
   point: { x: number; y: number; z: number }
   normal: { x: number; y: number; z: number }
@@ -26,6 +43,11 @@ export class PhysicsSystem {
   readonly seeThrough = new Set<number>()
   /** Colliders of vehicles, which take no marks of bullets because they drive away from under them. */
   readonly vehicles = new Set<number>()
+
+  /** Called after every step with its length in seconds. */
+  readonly afterStep = new Set<(dt: number) => void>()
+  /** How far the picture is between the last two steps, from 0 to 1. */
+  alpha = 1
 
   /** Map mesh-userdata pointer → THREE matrix; useful for hit lookups (filled later). */
   private constructor() {
@@ -67,6 +89,7 @@ export class PhysicsSystem {
     const colliderDesc = RAPIER.ColliderDesc.capsule(halfHeight, radius)
       .setFriction(0)
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setCollisionGroups(CHARACTER_GROUPS)
       .setRestitution(0)
     const collider = this.world.createCollider(colliderDesc, body)
     return { body, collider }
@@ -122,7 +145,7 @@ export class PhysicsSystem {
       maxToi,
       true,
       undefined,
-      undefined,
+      SOLID,
       undefined,
       excludeBody,
       accepts,
@@ -173,7 +196,7 @@ export class PhysicsSystem {
       maxToi,
       true,
       undefined,
-      undefined,
+      SOLID,
       undefined,
       excludeBody,
     )
@@ -198,7 +221,7 @@ export class PhysicsSystem {
       maxToi,
       true,
       undefined,
-      undefined,
+      SOLID,
       undefined,
       excludeBody,
       (collider) => accepts(collider.handle),
@@ -230,7 +253,7 @@ export class PhysicsSystem {
       { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
       shape,
       undefined,
-      undefined,
+      SOLID,
       undefined,
       exclude,
     )
@@ -258,7 +281,7 @@ export class PhysicsSystem {
       maxToi,
       true,
       undefined,
-      undefined,
+      SOLID,
       undefined,
       excludeBody,
     )
@@ -278,10 +301,11 @@ export class PhysicsSystem {
   ): boolean {
     const shape = new RAPIER.Capsule(halfHeight, radius)
     const upright = { x: 0, y: 0, z: 0, w: 1 }
-    return this.world.intersectionWithShape(center, upright, shape, undefined, undefined, undefined, exclude) !== null
+    return this.world.intersectionWithShape(center, upright, shape, undefined, SOLID, undefined, exclude) !== null
   }
 
   step(_dt: number) {
     this.world.step(this.eventQueue)
+    for (const listener of this.afterStep) listener(this.world.timestep)
   }
 }

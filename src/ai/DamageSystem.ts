@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { BODY_MASS, blastPush, type Blow } from '../character/Ragdoll'
 
 /** Members of a team can't hurt each other. The player is on `blue`, bots are on
  *  `red`; when everyone fights for themselves, each bot is a team of its own. */
@@ -34,9 +35,10 @@ export interface Combatant {
   /** A person, here or on another computer. */
   readonly isHuman?: boolean
   /** Apply `amount` damage from `fromTeam`. `source` is who caused it. Returns true if this hit killed it.
+   *  `blow` says how the body falls if it does.
    *  Implementations should clamp hp at 0 and flip `alive` + fire their own
    *  death reaction. */
-  takeDamage(amount: number, fromTeam: Team, source?: Combatant): boolean
+  takeDamage(amount: number, fromTeam: Team, source?: Combatant, blow?: Blow): boolean
 }
 
 export interface DamageEvent {
@@ -48,16 +50,42 @@ export interface DamageEvent {
   headshot?: boolean
   /** Hit by a car instead of a bullet. */
   byVehicle?: boolean
+  blow?: Blow
 }
 
 /** A hit this computer saw, for the one that keeps everyone's health to deal with. */
-export type DamageClaim = Pick<DamageEvent, 'target' | 'amount' | 'source' | 'headshot' | 'byVehicle'>
+export type DamageClaim = Pick<DamageEvent, 'target' | 'amount' | 'source' | 'headshot' | 'byVehicle' | 'blow'>
 
 /** A bullet that passes this close (m) to the middle of the head hits it. */
 const HEAD_RADIUS = 0.17
 const HEADSHOT_FACTOR = 2.5
 const _head = new Vector3()
 const _toHead = new Vector3()
+
+/** Push (kg·m/s) of a bullet for each point of damage. Far more than a real one has, like in films. */
+const PUSH_PER_DAMAGE = 1.3
+const PUSH_LIMITS = [30, 130]
+const pushOf = (damage: number) => Math.min(PUSH_LIMITS[1], Math.max(PUSH_LIMITS[0], damage * PUSH_PER_DAMAGE))
+/** Speed (m/s) a body gets from an explosion: at the edge, and more by damage. */
+const BLAST_SPEED = 2.5
+const BLAST_SPEED_PER_DAMAGE = 0.045
+/** Share of a car's speed that someone it hits is thrown with, and how much of that goes up. */
+const CAR_THROW = 0.9
+const CAR_LIFT = 0.25
+
+/** What a car that moves at `velocity` does to someone it runs over. */
+export function carBlow(velocity: Vector3): Blow {
+  const push = velocity.clone().multiplyScalar(CAR_THROW)
+  push.y += push.length() * CAR_LIFT
+  return { push: push.multiplyScalar(BODY_MASS) }
+}
+
+/** A shot from `source` that hit the chest of `target`. */
+function shotBlow(source: Combatant, target: Combatant, damage: number): Blow {
+  const at = target.position.clone()
+  at.y += 0.3 * target.bodyTop
+  return { push: at.clone().sub(source.position).normalize().multiplyScalar(pushOf(damage)), at }
+}
 
 /**
  * Central router from a physics collider handle to the Combatant that owns it,
@@ -117,21 +145,22 @@ export class DamageSystem {
    * Apply a hit identified by collider handle. Returns true if the handle
    * mapped to a combatant (whether or not damage was dealt — e.g. friendly
    * fire is ignored but still "absorbed" by the body so it doesn't punch
-   * through to a prop behind it). With `bullet`, hits to the head hurt more.
+   * through to a prop behind it). Bullets hurt more at the head.
    */
-  applyHitByCollider(handle: number, amount: number, fromTeam: Team, source?: Combatant, bullet?: { point: Vector3; direction: Vector3 }): boolean {
+  applyHitByCollider(handle: number, amount: number, fromTeam: Team, source?: Combatant, hit?: { point: Vector3; direction: Vector3; isBullet: boolean }): boolean {
     const target = this.byCollider.get(handle)
     if (!target) return false
     if (!target.alive || this.isPaused) return true
     if (!this.friendlyFire && target.team === fromTeam) return true
-    const headshot = !!bullet && this.passesHead(target, bullet.point, bullet.direction)
+    const headshot = !!hit?.isBullet && this.passesHead(target, hit.point, hit.direction)
+    const blow = hit && { push: hit.direction.clone().multiplyScalar(pushOf(amount)), at: headshot ? _head.clone() : hit.point.clone(), isHeadshot: headshot }
     if (headshot) amount = Math.round(amount * HEADSHOT_FACTOR)
     if (this.claim) {
-      this.claim({ target, amount, source, headshot })
+      this.claim({ target, amount, source, headshot, blow })
       return true
     }
-    const killed = target.takeDamage(amount, fromTeam, source)
-    this.report({ target, amount, fromTeam, source, killed, headshot })
+    const killed = target.takeDamage(amount, fromTeam, source, blow)
+    this.report({ target, amount, fromTeam, source, killed, headshot, blow })
     return true
   }
 
@@ -144,10 +173,10 @@ export class DamageSystem {
   }
 
   /**
-   * An explosion caused by `source`: it hurts everyone, `source` included, by
+   * An explosion at `center` caused by `source`: it hurts everyone, `source` included, by
    * what `damageTo` returns for them.
    */
-  applyBlast(damageTo: (target: Combatant) => number, source: Combatant) {
+  applyBlast(center: Vector3, damageTo: (target: Combatant) => number, source: Combatant) {
     // The computer that runs the match sees the same explosion.
     if (this.claim || this.isPaused) return
     for (const target of [...this.combatants]) {
@@ -156,30 +185,32 @@ export class DamageSystem {
       if (amount <= 0) continue
       // Nobody is their own attacker, so their screen shouldn't point at one.
       const attacker = target === source ? undefined : source
-      const killed = target.takeDamage(amount, source.team, attacker)
-      this.report({ target, amount, fromTeam: source.team, source: attacker, killed })
+      const blow = { push: blastPush(center, target.position, BLAST_SPEED + amount * BLAST_SPEED_PER_DAMAGE) }
+      const killed = target.takeDamage(amount, source.team, attacker, blow)
+      this.report({ target, amount, fromTeam: source.team, source: attacker, killed, blow })
     }
   }
 
-  /** Direct damage (used by enemies, which already know the target). */
-  applyDamage(target: Combatant, amount: number, fromTeam: Team, source?: Combatant, weapon: 'gun' | 'vehicle' = 'gun'): boolean {
+  /** Direct damage (used by enemies, which already know the target), by a shot unless `carBlow` is given. */
+  applyDamage(target: Combatant, amount: number, fromTeam: Team, source?: Combatant, carBlow?: Blow): boolean {
     if (!target.alive || this.isPaused) return false
     if (!this.friendlyFire && target.team === fromTeam) return false
-    const byVehicle = weapon === 'vehicle'
+    const byVehicle = !!carBlow
+    const blow = carBlow ?? (source && shotBlow(source, target, amount))
     if (this.claim) {
-      this.claim({ target, amount, source, byVehicle })
+      this.claim({ target, amount, source, byVehicle, blow })
       return false
     }
-    const killed = target.takeDamage(amount, fromTeam, source)
-    this.report({ target, amount, fromTeam, source, killed, byVehicle })
+    const killed = target.takeDamage(amount, fromTeam, source, blow)
+    this.report({ target, amount, fromTeam, source, killed, byVehicle, blow })
     return killed
   }
 
   /** A hit seen on another computer. */
-  hurt({ target, amount, fromTeam, source, headshot, byVehicle }: Omit<DamageEvent, 'killed'>) {
+  hurt({ target, amount, fromTeam, source, headshot, byVehicle, blow }: Omit<DamageEvent, 'killed'>) {
     if (!target.alive || this.isPaused || target.team === fromTeam) return
-    const killed = target.takeDamage(amount, fromTeam, source)
-    this.report({ target, amount, fromTeam, source, killed, headshot, byVehicle })
+    const killed = target.takeDamage(amount, fromTeam, source, blow)
+    this.report({ target, amount, fromTeam, source, killed, headshot, byVehicle, blow })
   }
 
   /** Living combatants on a team — used by the match to detect a wipe. */

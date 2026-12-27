@@ -21,6 +21,7 @@ import { SpineAim } from './SpineAim'
 import { LegIK } from './LegIK'
 import { SLIDE_HIPS, SlidePose } from './SlidePose'
 import { PronePose } from './PronePose'
+import { Ragdoll, type Fall } from './Ragdoll'
 import { BodyWeight } from './BodyWeight'
 import type { Lying } from '../player/prone'
 import type { PhysicsSystem } from '../PhysicsSystem'
@@ -96,6 +97,7 @@ export class ThirdPersonCharacter {
   readonly weight = new BodyWeight()
   private readonly slide = new SlidePose()
   private prone: PronePose
+  private ragdoll: Ragdoll | null = null
   private soleY = 0
   private aimYaw = 0
   /** Share of leaning out of cover; see `BodyAction`. */
@@ -134,6 +136,7 @@ export class ThirdPersonCharacter {
     this.feetOffset = assets.feetOffset
 
     // Replace the placeholder or the previous soldier.
+    this.endFall()
     disposeSkeletons(this.object)
     this.object.clear()
     this.object.add(baseRoot)
@@ -174,9 +177,7 @@ export class ThirdPersonCharacter {
     // and locomotion-from-velocity logic doesn't apply — we want the character
     // to face the wall and play a dedicated state. We still pin the mesh to
     // the capsule transform so the rest of the camera/anchor code keeps working.
-    this.prone.restore()
-    this.spineAim.restore()
-    this.legIK.restore()
+    this.undoPose()
     if (ledge) {
       this.weight.reset()
       this.slide.reset()
@@ -340,13 +341,37 @@ export class ThirdPersonCharacter {
     this.prone.apply(this.object, { soleY: this.soleY, aimYaw: this.aimYaw, lean: this.leanOut })
   }
 
-  /** Fall over and stay down until `revive()`. */
-  die() {
-    this.animator.playDeath('death')
+  /** Fall over at `place`, the middle of the body, and stay down until `revive()`. */
+  die(place: Vector3, capsuleBottom: number, fall: Omit<Fall, 'undoPose'>) {
+    this.animator.releaseArms()
+    // Someone who just left a car is still drawn where they got in.
+    this.object.position.set(place.x, place.y - capsuleBottom + this.feetOffset, place.z)
+    this.ragdoll?.end()
+    this.ragdoll = Ragdoll.start(this.physics, this.object, { ...fall, undoPose: () => this.undoPose() })
+    if (!this.ragdoll) this.animator.playDeath('death')
+  }
+
+  /** Where the body lies, or null if it isn't thrown around by physics. */
+  get fallenAt(): Vector3 | null {
+    return this.ragdoll?.position ?? null
+  }
+
+  /** Take the dead body out of the physics. */
+  endFall() {
+    this.ragdoll?.end()
+    this.ragdoll = null
+  }
+
+  /** Back to the pose of the clips alone. */
+  private undoPose() {
+    this.prone.restore()
+    this.spineAim.restore()
+    this.legIK.restore()
   }
 
   /** Get back up at once, for a new life. */
   revive() {
+    this.endFall()
     this.animator.revive()
     this.jump = null
     this.airTime = 0
@@ -360,9 +385,11 @@ export class ThirdPersonCharacter {
 
   /** Use instead of `update()` while dead: lie where the body is, facing the same way. */
   updateDead(playerPos: Vector3, capsuleBottom: number, dt: number) {
-    this.prone.restore()
-    this.spineAim.restore()
-    this.legIK.restore()
+    if (this.ragdoll) {
+      this.ragdoll.pose()
+      return
+    }
+    this.undoPose()
     this.object.position.set(playerPos.x, playerPos.y - capsuleBottom + this.feetOffset, playerPos.z)
     this.object.rotation.x *= Math.exp(-YAW_LERP_RATE * dt)
     this.object.rotation.z *= Math.exp(-YAW_LERP_RATE * dt)

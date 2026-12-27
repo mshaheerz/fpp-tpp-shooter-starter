@@ -17,13 +17,15 @@ You build a map by writing a JSON list of steps. They run in order and add to wh
 - A character is 1.8 m tall and 0.7 m wide. Leave gaps of at least 1.5 m to walk through.
 
 ## Steps
-- {"do": "clear"} removes all props, enemies and routes. Narrow it with "what" ("props", "enemies", "routes"), "prop" (one kind) or "area".
+- {"do": "clear"} removes all props, enemies, routes and the race track. Narrow it with "what" ("props", "enemies", "routes"), "prop" (one kind) or "area".
 - {"do": "player", "at": [0, 30]} sets where the player starts.
 - {"do": "place", "prop": "crate", "at": [5, 5]} places a prop. "at" can also be a list of points.
 - {"do": "line", "prop": "wall", "from": [-20, 0], "to": [20, 0]} puts copies end to end, turned along the line. "gap" adds metres between them.
 - {"do": "box", "prop": "wall", "area": [-30, -30, 30, 30], "open": ["south"], "opening": 8} is a line on all four sides, with an 8 m gap in the middle of the open sides.
 - {"do": "scatter", "prop": ["tree-large", "tree-small"], "area": [-50, -50, 50, -30], "count": 20} spreads props at random where there is room. "spacing" is the free space around each (default 1). It keeps off roads unless you add "onRoads": true. Another "seed" gives another arrangement.
 - {"do": "road", "points": [[-48, 0], [0, 0], [0, 48]]} lays 8 m wide road tiles along x or z, on multiples of 8. Roads that meet are joined.
+- {"do": "track", "points": [[40, 0], [40, -60], [80, -60], [80, 40], [40, 40]], "width": 10, "cars": 4} lays one closed race track in smooth bends through the points, in driving order. The first point is the start line, and "cars" wait behind it. A second one replaces the first. Keep points of a bend at least 20 m apart. Cars and lap times are only there in a map for training.
+- {"do": "park", "vehicle": "tank", "at": [60, 40], "face": [70, 40]} parks a vehicle beside the race track: suv, pickup, sports, van, sedan, race, truck, armoured or tank. It comes back when it blows up. Leave 5 m between two of them, and 7 m of length.
 - {"do": "enemy", "at": [10, -20], "face": [0, 0], "patrol": [[10, -20], [20, -20]]} adds an enemy. With "patrol" it walks that loop; without, it wanders near its place.
 - {"do": "enemies", "area": [-20, -50, 20, -35], "count": 6, "face": [0, 0]} adds several at random places in an area.
 

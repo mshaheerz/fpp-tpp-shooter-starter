@@ -5,6 +5,8 @@ interface SignPlace {
   title: string
   hint?: string
   at: [x: number, z: number]
+  /** Radians; it can be read from the south if left out. */
+  turn?: number
   /** Width of the board (m). */
   width: number
 }
@@ -26,6 +28,7 @@ const SIGNS: SignPlace[] = [
   { title: 'Peek', hint: 'Lean with Q and E', at: [22, 85], width: 2.6 },
   { title: 'Climb', hint: 'Jump at an edge', at: [40, 85], width: 2.6 },
   { title: 'Moving targets', hint: 'Dummies that walk and run', at: [18, 25], width: 3.4 },
+  { title: 'Race track', hint: 'F to drive', at: [51, 91], width: 3.4, turn: -Math.PI / 2 },
 ]
 
 const POST = 0.09
@@ -55,6 +58,7 @@ export function createSigns(): Signs {
     const top = 2.9 + height
     const holder = new Group()
     holder.position.set(x, 0, z)
+    holder.rotation.y = sign.turn ?? 0
     for (const side of [-1, 1]) {
       const post = part(new BoxGeometry(POST, top, POST), wood)
       post.position.set(side * (width / 2 - POST), top / 2, -0.08)

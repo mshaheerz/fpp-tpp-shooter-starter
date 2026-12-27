@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Group, Quaternion, Vector3 } from 'three'
 import { clamp, wrapAngle } from '../common/math'
 import type { Combatant } from '../ai/DamageSystem'
-import type { PhysicsSystem } from '../PhysicsSystem'
+import { SOLID, type PhysicsSystem } from '../PhysicsSystem'
 import type { VehicleKind } from './kinds'
 import { Turret } from './Turret'
 import type { VehicleModel } from './vehicleModel'
@@ -254,7 +254,7 @@ export class Vehicle {
       this.car.setWheelSideFrictionStiffness(i, handbrake && !steers && !parked && !tracked ? 0.35 : SIDE_GRIP)
     }
     const turning = tracked ? this.turnRate : 0
-    this.car.updateVehicle(dt, undefined, undefined, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
+    this.car.updateVehicle(dt, undefined, SOLID, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
     if (tracked) this.turnOnTracks(dt, steer, turning)
     if (!parked) this.stayUpright(dt)
 

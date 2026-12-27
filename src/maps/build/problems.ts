@@ -1,4 +1,5 @@
 import type { MapLayout, PropSpawn } from '../layoutTypes'
+import { trackPath } from '../raceTrack'
 import { contains, footprintOf, type BoundsOf, type Footprint } from './geometry'
 import { isClimbable, isRoadTile } from '../../studio/catalog'
 import { propName } from './steps'
@@ -58,6 +59,14 @@ export function findLayoutProblems(layout: MapLayout, boundsOf: BoundsOf, playAr
     if (!enemies.some(({ patrolId }) => patrolId === id)) report(`No enemy follows route ${id}.`, ...points)
   }
 
+  if (layout.raceTrack) {
+    const path = trackPath(layout.raceTrack)
+    for (const { prop, name, footprint } of solids) {
+      if (footprint.bottom < 3 && footprint.top > 0.3 && path.points.some(({ x, z }) => contains(footprint, x, z, path.width / 2))) {
+        report(`${name} at ${at(footprint)} stands on the race track.`, prop)
+      }
+    }
+  }
   reportOverlaps(solids, report)
   return problems
 }
