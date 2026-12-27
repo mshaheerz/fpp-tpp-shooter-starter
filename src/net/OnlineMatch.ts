@@ -28,7 +28,7 @@ import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 import { HostBattleground, HostTdm, type BotSpawn, type HostRules, type Person, type Stage } from './hostRules'
 import { lerpVehicle } from './lerpVehicle'
 import {
-  brief, pack, packAll, POSE_FLAGS,
+  brief, pack, packAll, packBlow, POSE_FLAGS, unpackBlow,
   type BattlegroundScore, type BotState, type GameMessage, type Init, type PersonPose, type PersonState, type Score, type TdmScore, type Vec, type World,
 } from './messages'
 import { RemotePlayer } from './RemotePlayer'
@@ -178,8 +178,8 @@ export class OnlineMatch implements Match {
       }
     } else {
       scene.breaksProps = false
-      damage.claim = ({ target, amount, headshot, byVehicle }) =>
-        this.send({ t: 'hit', who: this.idOf(target), n: amount, head: headshot || undefined, car: byVehicle || undefined })
+      damage.claim = ({ target, amount, headshot, byVehicle, blow }) =>
+        this.send({ t: 'hit', who: this.idOf(target), n: amount, head: headshot || undefined, car: byVehicle || undefined, blow: packBlow(blow) })
     }
   }
 
@@ -515,12 +515,12 @@ export class OnlineMatch implements Match {
     if (person && kind === 'vest') person.give(this.deps.player.maxArmor)
   }
 
-  private tellDamage({ target, amount, fromTeam, source, headshot, byVehicle, killed }: DamageEvent) {
+  private tellDamage({ target, amount, fromTeam, source, headshot, byVehicle, killed, blow }: DamageEvent) {
     const { player } = this.deps
     const armor = target === player ? player.armor : target instanceof RemotePlayer ? target.armor : 0
     this.send({
       t: 'hurt', who: this.idOf(target), n: brief(amount), hp: brief(target.hp), armor: brief(armor), team: fromTeam,
-      by: source && this.idOf(source), head: headshot || undefined, car: byVehicle || undefined,
+      by: source && this.idOf(source), head: headshot || undefined, car: byVehicle || undefined, blow: killed ? packBlow(blow) : undefined,
     })
     this.countKill(target, source, killed)
     if (killed && target.isHuman && this.loot) leaveBelongings(this.loot, this.deps.nav, target.position)
@@ -556,7 +556,7 @@ export class OnlineMatch implements Match {
       case 'hit': {
         const target = this.find(message.who)
         if (!target || !person.alive || !(message.n > 0)) return
-        damage.hurt({ target, amount: Math.min(MAX_HIT, message.n), fromTeam: person.team, source: person, headshot: message.head, byVehicle: message.car })
+        damage.hurt({ target, amount: Math.min(MAX_HIT, message.n), fromTeam: person.team, source: person, headshot: message.head, byVehicle: message.car, blow: unpackBlow(message.blow) })
         return
       }
       case 'prop': {
@@ -735,14 +735,15 @@ export class OnlineMatch implements Match {
     this.backpack?.empty()
   }
 
-  private applyHurt({ who, n, hp, armor, team, by, head, car }: Extract<GameMessage, { t: 'hurt' }>) {
+  private applyHurt({ who, n, hp, armor, team, by, head, car, blow: packed }: Extract<GameMessage, { t: 'hurt' }>) {
     const { player, damage } = this.deps
     const target = this.find(who)
     const source = by ? this.find(by) : undefined
     if (!target?.alive) return
-    if (target === player) player.suffer(n, hp, armor, team, source)
-    else if (target instanceof RemotePlayer) target.setHealth(hp, armor)
-    else this.bot(who)?.setHealth(hp)
+    const blow = unpackBlow(packed)
+    if (target === player) player.suffer(n, hp, armor, team, source, blow)
+    else if (target instanceof RemotePlayer) target.setHealth(hp, armor, blow)
+    else this.bot(who)?.setHealth(hp, blow)
     if (n === 0) return
     const killed = hp <= 0
     this.countKill(target, source, killed)

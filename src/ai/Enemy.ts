@@ -1,10 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Vector3, Object3D } from 'three'
+import { Vector3, type Bone, Object3D } from 'three'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterRig, CharacterPool } from './CharacterPool'
 import type { Combatant, Team } from './DamageSystem'
 import type { NavGrid } from './NavGrid'
 import { StepTracker } from '../audio/StepTracker'
+import { Ragdoll, type Blow } from '../character/Ragdoll'
 import { pickGroundMove, type GroundMove } from '../character/groundMove'
 import { LEG_YAW_LERP_RATE } from '../character/locomotionConstants'
 import { disposeSkeletons } from '../character/rigHelpers'
@@ -152,6 +153,8 @@ const DRAW_RANGE = 200
 const GUN_DRAW_RANGE = 90
 /** Farther than this (m) the small parts of a gun don't show. */
 const FULL_GUN_RANGE = 12
+/** Height (m) of the hips of a body on the ground. */
+const LYING_HEIGHT = 0.12
 /** Seconds between checks that a moving enemy is getting somewhere. */
 const STUCK_CHECK_TIME = 1
 
@@ -216,6 +219,8 @@ export class Enemy implements Combatant {
 
   aiState: EnemyAiState = 'patrol'
   private deadTimer = 0
+  /** The dead body, unless it falls by the death clip. */
+  private ragdoll: Ragdoll | null = null
 
   private path: Vector3[] = []
   private pathIndex = 0
@@ -318,19 +323,19 @@ export class Enemy implements Combatant {
 
   // ── Damage ────────────────────────────────────────────────────────────────
 
-  takeDamage(amount: number, _fromTeam: Team, source?: Combatant): boolean {
+  takeDamage(amount: number, _fromTeam: Team, source?: Combatant, blow?: Blow): boolean {
     if (!this.alive || amount <= 0) return false
-    this.setHealth(Math.max(0, this.hp - amount))
+    this.setHealth(Math.max(0, this.hp - amount), blow)
     if (!this.alive) return true
     if (source) this.underFire(source)
     return false
   }
 
   /** What a hit left; it flinches, or dies at 0. */
-  setHealth(hp: number) {
+  setHealth(hp: number, blow?: Blow) {
     this.hp = hp
     if (hp <= 0) {
-      this.die()
+      this.die(blow)
       return
     }
     this.flinchTimer = FLINCH_TIME
@@ -348,11 +353,12 @@ export class Enemy implements Combatant {
     else if (this.tactic === 'flank' || this.tactic === 'open') this.tacticTimer = 0
   }
 
-  private die() {
+  private die(blow?: Blow) {
     if (!this.alive) return
     this.alive = false
     this.aiState = 'dead'
     this.deadTimer = 0
+    this.fall(blow)
     this.wishVelocity.set(0, 0, 0)
     this.velocity.set(0, 0, 0)
     try {
@@ -361,8 +367,23 @@ export class Enemy implements Combatant {
       this.collider.setEnabled(false)
     } catch {}
     this.cover = null
-    this.rig.animator.playDeath('death')
     this.onDeath?.(this)
+  }
+
+  /** Limp to the ground; far away the death clip will do. */
+  private fall(blow?: Blow) {
+    const { object, animator, spineAim, legIK, rightHand } = this.rig
+    const { y } = this.body.linvel()
+    this.ragdoll = this.hiddenFrom ? null : Ragdoll.start(this.physics, object, {
+      velocity: this.velocity.clone().setY(this.led ? 0 : y),
+      blow,
+      held: rightHand.children.find((part) => part !== this.muzzle && !(part as Bone).isBone),
+      undoPose: () => {
+        spineAim.restore()
+        legIK.restore()
+      },
+    })
+    if (!this.ragdoll) animator.playDeath('death')
   }
 
   // ── Shown on other computers ──────────────────────────────────────────────
@@ -1097,6 +1118,7 @@ export class Enemy implements Combatant {
   }
 
   private animate(dt: number, fitFeet: boolean) {
+    if (this.ragdoll) return
     const { animator, spineAim, legIK, object, feetOffset } = this.rig
     spineAim.restore()
     legIK.restore()
@@ -1142,6 +1164,12 @@ export class Enemy implements Combatant {
     const { object, feetOffset } = this.rig
     const sink = Math.max(0, this.deadTimer - CORPSE_TIME) * 0.4
     object.visible = sink < 0.8
+    if (this.ragdoll) {
+      this.ragdoll.pose(sink)
+      // Those who watch look at the body, not at where it fell from.
+      this.renderPosition.copy(this.ragdoll.position).y += ENEMY_FULL_HALF - LYING_HEIGHT
+      return
+    }
     object.position.copy(this.renderPosition)
     object.position.y += feetOffset - ENEMY_FULL_HALF - sink
     object.rotation.y = this.previousYaw + wrapAngle(this.yaw + this.legYaw - this.previousYaw) * alpha
@@ -1165,6 +1193,8 @@ export class Enemy implements Combatant {
   }
 
   dispose() {
+    this.ragdoll?.end(false)
+    this.ragdoll = null
     try { this.physics.world.removeRigidBody(this.body) } catch {}
     this.rig.object.removeFromParent()
     disposeSkeletons(this.rig.object)

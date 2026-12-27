@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Euler, Group, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
 import type { Combatant } from '../ai/DamageSystem'
-import type { PhysicsSystem } from '../PhysicsSystem'
+import { SOLID, type PhysicsSystem } from '../PhysicsSystem'
 
 /** Sizes in metres, taken from the models at `CAR_SCALE`. */
 export interface VehicleKind {
@@ -240,7 +240,7 @@ export class Vehicle {
       // The back slides when the handbrake holds it.
       this.car.setWheelSideFrictionStiffness(i, handbrake && !front && !parked ? 0.35 : 0.9)
     }
-    this.car.updateVehicle(dt, undefined, undefined, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
+    this.car.updateVehicle(dt, undefined, SOLID, (collider) => collider.shapeType() !== RAPIER.ShapeType.Capsule)
     if (!parked) this.stayUpright(dt)
 
     const { x, y, z } = this.body.linvel()

@@ -15,6 +15,7 @@ export function defineCustomMap({ id, name, scene }: CustomMap): MapDefinition {
     async build(b) {
       if (scene.kind === 'glb') await b.loadGlb(MAPS_FOLDER + scene.file, { scale: scene.scale, yOffset: 0 })
       const layout = await loadLayout(id)
+      if (layout?.raceTrack) await b.layTrack(layout.raceTrack)
       if (layout) await placePropsFromLayout(b, layout)
     },
   }

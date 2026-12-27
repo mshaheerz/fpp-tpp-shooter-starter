@@ -59,7 +59,7 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** Kills this session. */
   kills?: number
   /** How well the shooting goes, on the training ground. */
-  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit'>
+  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit' | 'lap'>
   /** Team deathmatch score. */
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
@@ -98,6 +98,13 @@ const YELLOW = '#ffc233'
 const RED = '#e8432f'
 const BLUE = '#5fb4ff'
 const GREEN = '#7fe08a'
+
+/** Like 1:04.3 */
+const lapTime = (seconds: number | null) => {
+  if (seconds === null) return '-'
+  const tenths = Math.floor(seconds * 10)
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
+}
 
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
@@ -492,11 +499,15 @@ export class HUD {
   }
 
   /** Shots and hits so far, and what the last hit did. */
-  private drawTraining({ shots, hits, lastHit }: NonNullable<HUDFrame['training']>) {
+  private drawTraining({ shots, hits, lastHit, lap }: NonNullable<HUDFrame['training']>) {
     const { ctx } = this
     const cx = this.width / 2
     const share = shots > 0 ? `${Math.round((hits / shots) * 100)}%` : '-'
-    for (const [i, [label, value]] of [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]].entries()) {
+    const counts = lap
+      ? [['Lap', lapTime(lap.time)], ['Last', lapTime(lap.last)], ['Best', lapTime(lap.best)]]
+      : [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]]
+    if (lap?.isCut) this.text("You left out a part of the track, so this lap doesn't count", cx, MARGIN + 56, 21, YELLOW, 'center')
+    for (const [i, [label, value]] of counts.entries()) {
       const x = cx + (i - 1) * 176 - 82
       this.panel(x, MARGIN - 8, 164, 42, PANEL)
       this.text(label, x + 22, MARGIN + 14, 19, MUTED)

@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { DEFAULT_PLAY_AREA, type MapScene } from '../maps/mapScenes'
+import type { RaceTrack } from '../maps/layoutTypes'
+import { buildRaceTrack } from '../maps/raceTrackMesh'
 import type { Entity } from './entity'
 import { castShadows, gltfLoader } from './models'
 import { mapFile } from './paths'
@@ -19,6 +21,7 @@ const pointer = new THREE.Vector2()
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.2)
 const DOWN = new THREE.Vector3(0, -1, 0)
 let mapRoot: THREE.Group | null = null
+let trackRoot: THREE.Group | null = null
 
 export function initView() {
   const container = document.getElementById('viewport')!
@@ -134,6 +137,15 @@ export function showMapScene(root: THREE.Group, { kind, playArea = DEFAULT_PLAY_
   const box = new THREE.Box3().setFromObject(root)
   const size = box.getSize(new THREE.Vector3())
   frameArea(box.getCenter(new THREE.Vector3()).setY(0), Math.max(size.x, size.z, 20))
+}
+
+/** Show a map's race track, or none. */
+export function setRaceTrack(track: RaceTrack | undefined) {
+  state.raceTrack = track
+  trackRoot?.removeFromParent()
+  trackRoot?.traverse(disposeMesh)
+  trackRoot = track ? buildRaceTrack(track).object : null
+  if (trackRoot) scene.add(trackRoot)
 }
 
 function disposeMesh(object: THREE.Object3D) {

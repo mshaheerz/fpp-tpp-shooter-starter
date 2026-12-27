@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { distXZ } from '../ai/enemyConstants'
-import type { Combatant, DamageSystem } from '../ai/DamageSystem'
+import { carBlow, type Combatant, type DamageSystem } from '../ai/DamageSystem'
 import type { NavGrid } from '../ai/NavGrid'
 import type AudioManager from '../audio/AudioManager'
 import type { CameraRig } from '../Camera'
@@ -21,6 +21,10 @@ const COUNT = 9
 const GAP = 55
 const FIRST_REACH = 35
 const ENTER_REACH = 1.6
+/** Cars at fixed places are back this long (s) after they blew up, and mend this much per second. */
+const CAR_BACK = 6
+const MENDING = 15
+const CLEAR_OF_PLAYER = 4
 /** Slower than this (m/s) doesn't hurt anyone. */
 const HARMLESS_SPEED = 4
 const DAMAGE_PER_SPEED = 9
@@ -32,6 +36,8 @@ const CRASH_DAMAGE = 7
 /** Part of the damage to the driver that the car takes instead. */
 const SHELTER = 0.5
 const SMOKE_BELOW = 0.4
+/** Speed (m/s) to the side and up of someone thrown out of a car. */
+const THROW_OUT = [3, 3.5]
 /** Another player's engine is heard within this (m). */
 const ENGINE_RANGE = 70
 
@@ -73,6 +79,8 @@ export class Garage {
   private loading: Promise<void>[] = []
   private readonly recentlyHit = new Map<Combatant, number>()
   private smokeTimer = 0
+  /** Fixed places for cars, by id, with the seconds until a car that blew up is back there. */
+  private stands: Array<{ floor: Vector3; yaw: number; back: number }> = []
   /** The car the player drives. */
   driving: Vehicle | null = null
   /** Set during an online match. */
@@ -120,6 +128,32 @@ export class Garage {
     }
   }
 
+  /** Park cars at fixed places, which always get a car again. */
+  parkAt(places: ReadonlyArray<{ x: number; z: number; yaw: number }>) {
+    this.clear()
+    this.deps.physics.step(0)
+    for (const { x, z, yaw } of places) {
+      const floor = this.freeFloor(_place.set(x, 0, z))
+      if (!floor) continue
+      this.park(floor, yaw, this.stands.length)
+      this.stands.push({ floor, yaw, back: CAR_BACK })
+    }
+  }
+
+  private tendStands(dt: number) {
+    this.stands.forEach((stand, id) => {
+      const vehicle = this.find(id)
+      if (vehicle) {
+        vehicle.health = Math.min(VEHICLE_HEALTH, vehicle.health + MENDING * dt)
+        return
+      }
+      stand.back -= dt
+      if (stand.back > 0 || !this.freeFloor(stand.floor) || distXZ(stand.floor, this.deps.player.position) < CLEAR_OF_PLAYER) return
+      this.park(stand.floor, stand.yaw, id)
+      stand.back = CAR_BACK
+    })
+  }
+
   private placeNear(nav: NavGrid, spawn: Vector3): Vector3 | null {
     for (let tries = 0; tries < 60; tries++) {
       const angle = Math.random() * Math.PI * 2
@@ -161,6 +195,7 @@ export class Garage {
     this.leave()
     for (const vehicle of this.vehicles) vehicle.dispose()
     this.vehicles = []
+    this.stands = []
     this.recentlyHit.clear()
   }
 
@@ -260,6 +295,7 @@ export class Garage {
       if (left <= dt) this.recentlyHit.delete(someone)
       else this.recentlyHit.set(someone, left - dt)
     }
+    this.tendStands(dt)
     for (const vehicle of [...this.vehicles]) {
       const isDriven = vehicle === this.driving
       vehicle.update(dt, isDriven ? readControls(input) : null)
@@ -277,7 +313,7 @@ export class Garage {
     for (const foe of foes) {
       if (!foe.alive || this.recentlyHit.has(foe) || !vehicle.isTouching(foe.position, 0.5, 0.8)) continue
       this.recentlyHit.set(foe, HIT_AGAIN)
-      damage.applyDamage(foe, Math.round(Math.abs(vehicle.speed) * DAMAGE_PER_SPEED), player.team, player, 'vehicle')
+      damage.applyDamage(foe, Math.round(Math.abs(vehicle.speed) * DAMAGE_PER_SPEED), player.team, player, carBlow(vehicle.velocity))
       audio.play('bodyHit', { position: foe.position, volume: 2.5, rate: 0.8 })
     }
   }
@@ -307,13 +343,24 @@ export class Garage {
   }
 
   private destroy(vehicle: Vehicle) {
-    if (vehicle === this.driving) this.leave()
+    if (vehicle === this.driving) {
+      this.leave()
+      this.throwOut(vehicle)
+    }
     this.setTaken(vehicle, false)
     this.vehicles = this.vehicles.filter((other) => other !== vehicle)
     this.link?.onDestroyed(vehicle.id)
     const at = vehicle.position.clone()
     vehicle.dispose()
     if (at.y > FALL_OUT_Y) this.deps.explode(at, vehicle.wornBy ?? undefined)
+  }
+
+  /** The driver flies out of a car that blows up, on from how it moved. */
+  private throwOut({ velocity, position }: Vehicle) {
+    const { player } = this.deps
+    _place.subVectors(player.position, position).setY(0)
+    if (_place.lengthSq() > 0.01) _place.normalize().multiplyScalar(THROW_OUT[0])
+    player.toss(_place.addScaledVector(velocity, 0.6).setY(Math.max(0, velocity.y) + THROW_OUT[1]))
   }
 
   /** The car whose engine is heard: the player's own, or the closest one someone else drives. */
