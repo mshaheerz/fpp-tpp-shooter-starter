@@ -1,4 +1,5 @@
 import { clamp } from '../common/math'
+import { BUTTONS } from './buttons'
 
 /** The buttons on the screen while walking, while driving, and while dead. */
 export type ButtonSet = 'foot' | 'car' | 'dead'
@@ -48,11 +49,45 @@ function store() {
   }
 }
 
+function isPlaced(place: Partial<Arranged> | undefined): place is Arranged {
+  return !!place && [place.x, place.y, place.scale, place.opacity].every(Number.isFinite)
+    && ['left', 'middle', 'right'].includes(place.from!) && ['top', 'bottom'].includes(place.fromY!)
+}
+
+/** The layout as text, to keep in a file. */
+export const exportLayout = () => JSON.stringify({ fppandtppLayout: 1, ...saved }, null, 2)
+
+/** Use a layout from `exportLayout` instead of the player's. Returns whether it was one. */
+export function importLayout(text: string): boolean {
+  let read: Record<string, unknown>
+  try {
+    read = JSON.parse(text)
+  } catch {
+    return false
+  }
+  if (!read || typeof read !== 'object' || !('fppandtppLayout' in read)) return false
+  for (const set of ['foot', 'car'] as const) {
+    const places = (read[set] ?? {}) as Record<string, Partial<Arranged>>
+    const known: Record<string, Arranged> = {}
+    for (const { id, isNeeded } of BUTTONS[set]) {
+      const place = places[id]
+      if (!isPlaced(place)) continue
+      const { from, x, fromY, y, scale, opacity, hidden } = place
+      known[id] = {
+        from, x, fromY, y, scale: clamp(scale, SIZES.min, SIZES.max), opacity: clamp(opacity, OPACITIES.min, OPACITIES.max),
+        hidden: hidden === true && !isNeeded,
+      }
+    }
+    saved[set] = known
+  }
+  store()
+  return true
+}
+
 /** Where a button is: where the player put it, or its usual place. */
 export function arranged(set: ButtonSet, id: string, usual: Place): Arranged {
   const own = set === 'dead' ? undefined : saved[set]?.[id]
-  const isWhole = own && [own.x, own.y, own.scale, own.opacity].every(Number.isFinite)
-  return isWhole ? own : { ...usual, scale: 1, opacity: 1, hidden: false }
+  return isPlaced(own) ? own : { ...usual, scale: 1, opacity: 1, hidden: false }
 }
 
 export function arrange(set: ArrangedSet, id: string, place: Arranged) {

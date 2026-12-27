@@ -2,7 +2,8 @@ import { el } from '../menu/dom'
 import type { HUDFrame } from '../HUD'
 import type { InputManager } from '../InputManager'
 import { BUTTONS, type ButtonId, type ButtonKind } from './buttons'
-import { icon } from './icons'
+import { icon, type IconName } from './icons'
+import type { PictureId } from '../setup/itemPictures'
 import { arranged, unit, type Arranged, type ButtonSet } from './layout'
 
 /** How much further a finger turns the view than a mouse that moves as many pixels. */
@@ -44,7 +45,7 @@ export class TouchControls {
   /** The player asked for the pause menu. */
   onPause?: () => void
 
-  constructor(private input: InputManager) {
+  constructor(private input: InputManager, private pictures: Map<PictureId, string>) {
     this.map.type = 'button'
     this.map.setAttribute('aria-label', 'Whole map')
     document.body.append(this.root)
@@ -118,7 +119,7 @@ export class TouchControls {
     // `promptKey` is set for a message rather than something to do.
     const canUse = state.driving !== undefined || (state.prompt !== undefined && !state.promptKey && !state.isBagFull)
     show('use', canUse)
-    this.write('use', state.driving ? 'Get out' : state.prompt ?? '')
+    if (!state.driving) this.describeUse(state.prompt ?? '')
     show('changeGuns', state.canPickGuns === true)
     show('torch', state.isDark)
     show('medkit', (state.medkits ?? 0) > 0)
@@ -137,9 +138,9 @@ export class TouchControls {
     if (this.buttons.has('guns')) this.showGuns(state)
   }
 
-  private write(id: ButtonId, text: string) {
-    const element = this.buttons.get(id)?.element
-    if (element && element.textContent !== text) element.textContent = text
+  private describeUse(prompt: string) {
+    const element = this.buttons.get('use')?.element
+    if (element && element.textContent !== prompt) label(element, prompt.startsWith('Drive') ? 'car' : 'pickUp', prompt)
   }
 
   /** The player's health, and the guns to switch between. */
@@ -154,10 +155,18 @@ export class TouchControls {
     bar.style.setProperty('--armor', `${armor * 100}%`)
     const rounds = magSize === 0 ? '' : reload !== null ? 'Reloading' : `${ammoMag} / ${ammoReserve}`
     this.buttons.get('guns')!.element.replaceChildren(bar, el('div', 'touch-gun-list', ...weapons.map(({ id, key, name, scope }) => {
-      const gun = el('span', `touch-gun${id === current ? ' is-on' : ''}`, el('b', '', name), el('small', '', id === current && rounds ? rounds : scope ?? ''))
+      const gun = el('span', `touch-gun${id === current ? ' is-on' : ''}`, this.picture(id, name), el('small', '', id === current && rounds ? rounds : scope ?? ''))
       gun.dataset.key = `Digit${key}`
       return gun
     })))
+  }
+
+  private picture(id: PictureId, name: string) {
+    const image = el('img')
+    image.src = this.pictures.get(id) ?? ''
+    image.alt = name
+    image.draggable = false
+    return image
   }
 
   // ── Fingers ───────────────────────────────────────────────────────────────
@@ -326,13 +335,20 @@ export function createButton(kind: ButtonKind): HTMLElement {
   element.dataset.button = kind.id
   element.setAttribute('role', 'button')
   element.setAttribute('aria-label', kind.name)
-  if (kind.icon) element.innerHTML = icon(kind.icon)
+  if (kind.icon && !kind.isWide) element.innerHTML = icon(kind.icon)
   else if (kind.id === 'stick') element.append(el('i'))
   else {
     element.classList.add('is-wide')
-    element.textContent = kind.name
+    if (kind.icon) label(element, kind.icon, kind.name)
+    else element.textContent = kind.name
   }
   return element
+}
+
+/** A drawing with a few words next to it. */
+function label(element: HTMLElement, drawing: IconName, text: string) {
+  element.innerHTML = icon(drawing)
+  element.append(el('span', '', text))
 }
 
 /** Put a button where it belongs, all of it on the screen. */

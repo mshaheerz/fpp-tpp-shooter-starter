@@ -9,6 +9,8 @@ export interface ButtonKind {
   id: ButtonId
   name: string
   icon?: IconName
+  /** Its name stands next to the drawing. */
+  isWide?: boolean
   /** Diameter, or height for those as wide as their text. */
   size: number
   place: Place
@@ -27,7 +29,7 @@ const top = (x: number): Place => ({ from: 'right', x, fromY: 'top', y: 28 })
 
 const PAUSE: ButtonKind = { id: 'pause', name: 'Pause', icon: 'pause', size: 38, place: top(32), isNeeded: true }
 const TORCH: ButtonKind = { id: 'torch', name: 'Torch', icon: 'torch', size: 38, place: top(176), key: 'KeyT' }
-const CHANGE_GUNS: ButtonKind = { id: 'changeGuns', name: 'Change guns', size: 38, place: middle(0, 172), key: 'KeyB' }
+const CHANGE_GUNS: ButtonKind = { id: 'changeGuns', name: 'Change guns', icon: 'changeGuns', isWide: true, size: 38, place: middle(0, 172), key: 'KeyB' }
 
 export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
   foot: [
@@ -36,8 +38,8 @@ export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
     { id: 'peekLeft', name: 'Peek left', icon: 'peekLeft', size: 42, place: left(204, 150), key: 'KeyQ' },
     { id: 'peekRight', name: 'Peek right', icon: 'peekRight', size: 42, place: left(254, 150), key: 'KeyE' },
     { id: 'medkit', name: 'Med kit', icon: 'medkit', size: 42, place: left(204, 96), key: 'KeyH' },
-    { id: 'guns', name: 'Guns', size: 40, place: middle(0, 38) },
-    { id: 'use', name: 'Pick up, drive', size: 40, place: middle(96, 126), key: 'KeyF' },
+    { id: 'guns', name: 'Guns', icon: 'guns', isWide: true, size: 40, place: middle(0, 38) },
+    { id: 'use', name: 'Pick up, drive', icon: 'pickUp', isWide: true, size: 40, place: middle(96, 126), key: 'KeyF' },
     CHANGE_GUNS,
     { id: 'fire', name: 'Fire', icon: 'fire', size: 76, place: right(106, 114), looks: true, isNeeded: true },
     { id: 'aim', name: 'Aim', icon: 'aim', size: 56, place: right(44, 170), looks: true },
@@ -58,7 +60,7 @@ export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
     { id: 'handbrake', name: 'Handbrake', icon: 'handbrake', size: 48, place: right(142, 112), key: 'Space' },
     { id: 'cannon', name: 'Cannon', icon: 'cannon', size: 66, place: right(50, 178), looks: true },
     { id: 'machineGun', name: 'Machine gun', icon: 'machineGun', size: 54, place: right(126, 178), looks: true },
-    { id: 'use', name: 'Get out', size: 38, place: top(104), key: 'KeyF', isNeeded: true },
+    { id: 'use', name: 'Get out', icon: 'getOut', isWide: true, size: 38, place: top(104), key: 'KeyF', isNeeded: true },
     CHANGE_GUNS,
     PAUSE,
     TORCH,

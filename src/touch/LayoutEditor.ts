@@ -1,7 +1,7 @@
 import { clamp } from '../common/math'
 import { el } from '../menu/dom'
 import { BUTTONS, type ButtonKind } from './buttons'
-import { arrange, arranged, OPACITIES, placeAt, resetLayout, SIZES, type Arranged, type ArrangedSet } from './layout'
+import { arrange, arranged, exportLayout, importLayout, OPACITIES, placeAt, resetLayout, SIZES, type Arranged, type ArrangedSet } from './layout'
 import { createButton, placeButton } from './TouchControls'
 
 const SETS: Array<[ArrangedSet, string]> = [['foot', 'Walking'], ['car', 'Driving']]
@@ -135,8 +135,34 @@ function textButton(label: string, onClick: () => void) {
 let editor: LayoutEditor | null = null
 const listeners = new Set<() => void>()
 
+const announce = () => { for (const listener of listeners) listener() }
+
+/** Save the layout as a file. */
+export function saveLayoutFile() {
+  const link = el('a')
+  link.href = URL.createObjectURL(new Blob([exportLayout()], { type: 'application/json' }))
+  link.download = 'button-layout.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+
+/** Let the player choose a file with a layout. `onRead` hears whether it could be used. */
+export function openLayoutFile(onRead: (isLayout: boolean) => void) {
+  const input = el('input')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    const isLayout = importLayout(await file.text().catch(() => ''))
+    if (isLayout) announce()
+    onRead(isLayout)
+  })
+  input.click()
+}
+
 export function openLayoutEditor() {
-  editor ??= new LayoutEditor(() => { for (const listener of listeners) listener() })
+  editor ??= new LayoutEditor(announce)
   editor.open()
 }
 

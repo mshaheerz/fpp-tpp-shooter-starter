@@ -321,8 +321,9 @@ async function main() {
   loading.enter('gear', () => packed)
   await hud.prepareScopes((done) => { packed = done / 2 })
   await loading.coast(2)
+  const itemPictures = await drawItemPictures(renderer.gl, (done) => { packed = 0.5 + done / 2 })
   const bagScreen = new BagScreen({
-    audio, logic, pictures: await drawItemPictures(renderer.gl, (done) => { packed = 0.5 + done / 2 }),
+    audio, logic, pictures: itemPictures,
     getAccess: () => getMatch()?.bag,
     useMedkit: () => getMatch()?.useMedkit?.(),
     hasPickedGuns,
@@ -661,7 +662,7 @@ async function main() {
     else if (!bagScreen.isOpen() && !gunScreen.isOpen() && !mapMenu.isOpen() && !(import.meta.env.DEV && isDebug()) && !debugMenu?.isOpen()) pauseMenu.open(getOnline() !== null)
   }
 
-  const touch = isTouch ? new TouchControls(input) : null
+  const touch = isTouch ? new TouchControls(input, itemPictures) : null
   if (touch) {
     touch.onPause = () => input.letGo()
     onLayoutChange(() => touch.rebuild())

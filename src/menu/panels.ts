@@ -3,7 +3,7 @@ import {
   type GraphicsLevel,
 } from '../settings'
 import { isTouch } from '../common/device'
-import { openLayoutEditor } from '../touch/LayoutEditor'
+import { openLayoutEditor, openLayoutFile, saveLayoutFile } from '../touch/LayoutEditor'
 import { el, slider, stepper } from './dom'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -145,11 +145,20 @@ function createControlsList(): HTMLElement {
 
 /** On a phone, the buttons can be moved around. */
 function createTouchPanel(): HTMLElement {
-  const open = el('button', 'group-button layout-button', 'Arrange the buttons')
-  open.type = 'button'
-  open.dataset.nav = ''
-  open.addEventListener('click', openLayoutEditor)
-  return el('div', 'touch-help', open, el('p', '', 'Move the buttons, make them larger or fainter, or hide those you don\'t use.'),
+  const note = el('p', '', 'Move the buttons, make them larger or fainter, or hide those you don\'t use. Export saves your layout as a file, and Import uses one.')
+  note.setAttribute('role', 'status')
+  const action = (name: string, onClick: () => void) => {
+    const button = el('button', 'group-button layout-button', name)
+    button.type = 'button'
+    button.dataset.nav = ''
+    button.addEventListener('click', onClick)
+    return button
+  }
+  const actions = el('div', 'layout-actions',
+    action('Arrange the buttons', openLayoutEditor),
+    action('Export', () => { saveLayoutFile(); note.textContent = 'Saved as button-layout.json in your downloads.' }),
+    action('Import', () => openLayoutFile((isLayout) => { note.textContent = isLayout ? 'This layout is now in use.' : 'This file has no button layout in it.' })))
+  return el('div', 'touch-help', actions, note,
     el('dl', '', ...TOUCH_HELP.flatMap(([action, how]) => [el('dt', '', action), el('dd', '', how)])))
 }
 
