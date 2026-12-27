@@ -26,6 +26,8 @@ export interface MatchControllerDeps {
   getPlayerSpawn: () => Vector3
   enemyEvents: EnemyEvents
   getViewpoint: () => Vector3
+  /** The middle of the car the player drives. */
+  getCar: () => Vector3 | null
   /** A round or match began, or was won or lost. */
   onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
   onPickUp: () => void
@@ -46,7 +48,7 @@ export function createMatchController(deps: MatchControllerDeps) {
     const { physics, scene, player, damage, logic, enemyEvents } = deps
     return new Training({
       physics, scene, player, damage, logic, enemyEvents, pool: deps.enemyPool, layout: deps.getLayout(), getPlayerSpawn: deps.getPlayerSpawn,
-      getViewpoint: deps.getViewpoint,
+      getViewpoint: deps.getViewpoint, getCar: deps.getCar,
     })
   }
 

@@ -1,3 +1,4 @@
+import type { RaceTrack } from '../maps/layoutTypes'
 import type { Entity } from './entity'
 
 /** Click-to-place tools. Props are `prop:` plus the asset path. */
@@ -8,6 +9,8 @@ export type TransformMode = 'translate' | 'rotate' | 'scale'
 export const state = {
   mapId: '',
   entities: [] as Entity[],
+  /** The Studio shows it and keeps it, but can't change it. */
+  raceTrack: undefined as RaceTrack | undefined,
   /** The entity added last is the main one: the inspector and aligning use it. */
   selection: new Set<Entity>(),
   tool: null as Tool | null,

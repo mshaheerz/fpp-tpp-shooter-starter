@@ -34,6 +34,7 @@ import { createParticles } from './setup/particles'
 import { createSpriteFx } from './setup/spriteFx'
 import AudioManager from './audio/AudioManager'
 import { playAreaOf } from './maps/mapScenes'
+import { startingGrid } from './maps/raceTrack'
 import { clamp } from './common/math'
 import { Spectator } from './modes/Spectator'
 import { BagScreen } from './menu/BagScreen'
@@ -418,6 +419,7 @@ async function main() {
   const roam = createRoamSession({ physics, scene, player, enemyPool, damage, params, enemyEvents, getViewpoint })
   const { startMatch, adoptMatch, endMatch, getMatch } = createMatchController({
     physics, scene, player, enemyPool, damage, enemyEvents, logic, getViewpoint,
+    getCar: () => garage.driving?.position ?? null,
     getNav: () => nav, getLayout: () => layout, getPlayArea: () => playAreaOf(currentMapId), getPlayerSpawn,
     onPickUp,
     onPhaseChange,
@@ -565,7 +567,8 @@ async function main() {
     debugMenu?.begin()
     if (config.mode !== 'roam') startMatch(config)
     else roam.start(nav, layout, getPlayerSpawn())
-    garage.fill(nav, layout, playAreaOf(currentMapId), player.position)
+    if (layout?.raceTrack) garage.parkAt(startingGrid(layout.raceTrack))
+    else garage.fill(nav, layout, playAreaOf(currentMapId), player.position)
     void prepareToDraw()
   }
 
