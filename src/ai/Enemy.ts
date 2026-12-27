@@ -292,6 +292,8 @@ export class Enemy implements Combatant {
     this.renderPosition.copy(spawn)
 
     this.rig = pool.spawnRig()
+    // Someone may be killed before the first picture, and the body falls from where the model is.
+    this.rig.object.position.copy(spawn).y += this.rig.feetOffset - ENEMY_FULL_HALF
     this.gun = attachEnemyGun(this.rig.rightHand)
     this.muzzle = this.gun.muzzle
     this.territoryCenter.copy(spawn)
@@ -304,7 +306,7 @@ export class Enemy implements Combatant {
 
   /** Turn to `yaw` at once, e.g. the direction set in a map layout. */
   face(yaw: number) {
-    this.yaw = this.previousYaw = yaw
+    this.yaw = this.previousYaw = this.rig.object.rotation.y = yaw
   }
 
   /** Walk these points in a loop instead of wandering around the territory. */
