@@ -45,6 +45,7 @@ import { canBatch, PropBatcher } from './maps/PropBatcher'
 import { disposeObject } from './maps/disposeObject'
 import { bodyOfAsset, isBox, isDrum, isHill } from './maps/propTraits'
 import { Surroundings } from './audio/Surroundings'
+import { noteDownload } from './setup/downloads'
 import { surfaceOfAsset, surfaceOfColor, type Surface } from './audio/surfaces'
 
 /** How far (m) the sun stands from the point the shadows are centred on. */
@@ -91,6 +92,8 @@ export class Scene {
   /** What most of the current map's ground is made of. */
   groundSurface: Surface = 'grass'
   private propLoader = new GLTFLoader()
+  /** How many of the props of the map that is being built are in place. */
+  placed = { done: 0, all: 0 }
   private propCache = new Map<string, Promise<Object3D>>()
   private reactiveByCollider = new Map<number, ReactiveTarget>()
   private debris = new Debris()
@@ -344,6 +347,8 @@ export class Scene {
     const colliders = new ColliderBatcher()
 
     const place: MapBuilder['place'] = async (url, pos, rotY = 0, scale = 1, reactive, desiredHeight) => {
+      const { placed } = this
+      placed.all++
       try {
         let o = await this.loadProp(url)
         const real = opts?.realistic && !desiredHeight
@@ -407,6 +412,8 @@ export class Scene {
       } catch (error) {
         // One missing prop shouldn't stop the rest of the map from loading.
         console.warn('[map] could not place', url, error)
+      } finally {
+        placed.done++
       }
     }
 
@@ -475,6 +482,11 @@ export class Scene {
       place,
       layTrack,
       loadGlb,
+      addSolid: (object, surface) => {
+        object.updateMatrixWorld(true)
+        object.traverse((node) => { if ((node as Mesh).isMesh) colliders.addMesh(node as Mesh, surface) })
+        batcher.add(object, null)
+      },
       finish: () => {
         batcher.flush(root)
         colliders.flush(physics, (collider, surface) => {
@@ -813,6 +825,11 @@ export class Scene {
     })
   }
 
+  /** A copy of a model, for things that aren't part of the map itself. */
+  loadModel(url: string): Promise<Object3D> {
+    return this.loadProp(url)
+  }
+
   private async loadProp(url: string): Promise<Object3D> {
     return (await this.fetchModel(url)).clone(true)
   }
@@ -821,7 +838,7 @@ export class Scene {
   private fetchModel(url: string): Promise<Object3D> {
     let template = this.propCache.get(url)
     if (!template) {
-      template = this.propLoader.loadAsync(url).then((gltf) => gltf.scene)
+      template = this.propLoader.loadAsync(url, noteDownload(url)).then((gltf) => gltf.scene)
       // Let a failed download be tried again.
       template.catch(() => this.propCache.delete(url))
       this.propCache.set(url, template)
@@ -957,6 +974,8 @@ export interface MapBuilder {
    * units or pivot are off.
    */
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>
+  /** Add something made in code, already in its place. */
+  addSolid: (object: Object3D, surface: Surface) => void
   /** Lay a race track on the flat ground. */
   layTrack: (track: RaceTrack) => Promise<void>
   /** Call once everything is placed, to draw the props and make them solid. */

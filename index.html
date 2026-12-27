@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://fpp-tpp-shooter-starter.vercel.app/" />
     <meta property="og:image" content="https://fpp-tpp-shooter-starter.vercel.app/social-preview.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc233' d='M7 0h25l-7 32H0z'/%3E%3Cpath stroke='%2316202f' stroke-width='3' d='M16 6v7m0 6v7M6 16h7m6 0h7'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%233fe6c0' d='M7 0h25l-7 32H0z'/%3E%3Cpath stroke='%230c1719' stroke-width='3' d='M16 6v7m0 6v7M6 16h7m6 0h7'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
@@ -20,9 +20,17 @@
     <canvas id="hud"></canvas>
 
     <div id="loading">
-      <h1 class="game-title">FPP TPP</h1>
-      <div id="loading-text" class="loading-status" role="status">Loading</div>
-      <div class="loading-bar" aria-hidden="true"></div>
+      <div class="loading-picture"></div>
+      <div class="loading-head">
+        <h1 class="loading-title">FPP TPP</h1>
+        <p class="loading-detail"></p>
+      </div>
+      <p class="loading-tip"></p>
+      <div class="loading-status">
+        <span id="loading-text" role="status">Loading</span>
+        <strong class="loading-percent"></strong>
+      </div>
+      <div class="loading-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     </div>
 
     <!-- Filled in by src/MapMenu.ts, src/menu/PauseMenu.ts, src/menu/BagScreen.ts and src/menu/GunScreen.ts -->

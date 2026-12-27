@@ -58,6 +58,27 @@ export interface PropSpawn {
   desiredHeight?: number
 }
 
+/**
+ * Something soft that hangs or lies around. It moves only on the computer that
+ * draws it, so nobody can stand on it or hide behind it.
+ */
+export interface SoftSpawn {
+  kind: 'flag' | 'net' | 'pennants' | 'washing' | 'windsock' | 'rope' | 'swing' | 'punchbag' | 'bag' | 'tyre' | 'ball'
+  x: number
+  z: number
+  /** Ropes, swings and punching bags: where they are tied. Everything else: the ground below it. */
+  y?: number
+  rotY?: number
+  /** Everything on poles: how high they are (m). */
+  height?: number
+  /** Nets: how large they are (m). */
+  size?: [width: number, depth: number]
+  /** Of the rope, or between the poles of pennants and washing (m). */
+  length?: number
+  /** Flags. */
+  color?: 'red' | 'blue'
+}
+
 /** A vehicle that waits at a fixed place. */
 export interface ParkedVehicle {
   /** One of the models in `src/vehicle/kinds.ts`. */
@@ -93,4 +114,6 @@ export interface MapLayout {
   waypoints?: PatrolRoute[]
   /** Kenney / custom prop instances (decorative + destructible). */
   props?: PropSpawn[]
+  /** Cloth, ropes and other soft things. */
+  soft?: SoftSpawn[]
 }

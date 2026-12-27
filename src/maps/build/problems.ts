@@ -3,6 +3,7 @@ import { trackPath } from '../raceTrack'
 import { contains, footprintOf, type BoundsOf, type Footprint } from './geometry'
 import { isClimbable, isRoadTile } from '../../studio/catalog'
 import { propName } from './steps'
+import { polesOf } from '../../soft/supports'
 
 export interface Problem {
   text: string
@@ -14,6 +15,8 @@ const SAFE_SPAWN_DISTANCE = 10
 /** Lower things can be walked over. */
 const STEP_HEIGHT = 0.6
 const PERSON_HEIGHT = 1.5
+/** Soft things move on every step. */
+const MOST_SOFT = 40
 
 const at = ({ x, z }: { x: number; z: number }) => `(${Number(x.toFixed(1))}, ${Number(z.toFixed(1))})`
 
@@ -23,9 +26,12 @@ export function findLayoutProblems(layout: MapLayout, boundsOf: BoundsOf, playAr
   const problems: Problem[] = []
   const report = (text: string, ...about: object[]) => problems.push({ text, about })
 
+  /** Everything that a rope can be tied to. */
+  const holders: Footprint[] = []
   const solids: { prop: PropSpawn; name: string; footprint: Footprint }[] = []
   for (const prop of props) {
     const bounds = boundsOf(prop.asset)
+    if (bounds) holders.push(footprintOf(prop, bounds))
     if (bounds && isClimbable(prop.asset)) continue
     if (bounds) solids.push({ prop, name: propName(prop.asset), footprint: footprintOf(prop, bounds) })
     else report(`The model of ${propName(prop.asset)} could not be loaded.`, prop)
@@ -58,6 +64,21 @@ export function findLayoutProblems(layout: MapLayout, boundsOf: BoundsOf, playAr
     if (points.length < 2) report(`Route ${id} has a single point.`, ...points)
     if (!enemies.some(({ patrolId }) => patrolId === id)) report(`No enemy follows route ${id}.`, ...points)
   }
+
+  for (const thing of layout.soft ?? []) {
+    const lies = thing.kind === 'bag' || thing.kind === 'tyre' || thing.kind === 'ball'
+    const feet = (thing.y ?? 0) + 0.1
+    if (thing.kind === 'rope' || thing.kind === 'swing' || thing.kind === 'punchbag') {
+      const top = thing.y ?? 0
+      const holder = holders.some((footprint) => footprint.top > top - 0.1 && footprint.bottom < top + 0.35 && contains(footprint, thing.x, thing.z))
+      if (!holder) report(`A ${thing.kind} at ${at(thing)} hangs from nothing: no object is just above ${top} m there.`, thing)
+    }
+    for (const spot of lies ? [thing] : polesOf(thing)) {
+      const block = solids.find(({ prop, footprint }) => !isRoadTile(prop.asset) && footprint.top > feet && footprint.bottom < feet + 0.2 && contains(footprint, spot.x, spot.z))
+      if (block) report(`A ${lies ? thing.kind : `pole of a ${thing.kind}`} at ${at(spot)} is inside ${block.name}.`, thing)
+    }
+  }
+  if ((layout.soft?.length ?? 0) > MOST_SOFT) report(`There are ${layout.soft!.length} soft things. More than ${MOST_SOFT} slow the game down.`)
 
   if (layout.raceTrack) {
     const path = trackPath(layout.raceTrack)

@@ -171,7 +171,7 @@ export class DebugMenu {
     const style = document.createElement('style')
     style.textContent = `
       #debug-menu { z-index: 99999; top: 12px; right: 12px; max-height: calc(100vh - 24px); --name-width: 52%; user-select: none; }
-      #debug-menu .is-changed > .name { color: #ffc233; }
+      #debug-menu .is-changed > .name { color: #3fe6c0; }
       #debug-menu pre, #debug-menu p { margin: 0; padding: 6px 8px; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
       #debug-menu p { font-family: system-ui, sans-serif; opacity: 0.75; }
     `

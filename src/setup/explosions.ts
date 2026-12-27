@@ -8,6 +8,7 @@ import type { Scene } from '../Scene'
 import { throwBodies } from '../character/Ragdoll'
 import { clamp } from '../common/math'
 import { ExplosionFx } from '../particle/ExplosionFx'
+import type { SoftThings } from '../soft/SoftThings'
 
 /** Everyone this close (m) gets the full damage; it falls to nothing at `BLAST_RADIUS`. */
 const FULL_DAMAGE_RADIUS = 2
@@ -30,6 +31,7 @@ export interface ExplosionDeps {
   player: Player
   cam: CameraRig
   audio: AudioManager
+  soft: SoftThings
   /** Tell the vehicles about it. */
   onBlast: (center: Vector3, source: Combatant) => void
 }
@@ -38,7 +40,7 @@ const _target = new Vector3()
 const _direction = new Vector3()
 
 /** Exploding barrels: what they look and sound like, and whom they hurt. */
-export function createExplosions({ scene, physics, damage, player, cam, audio, onBlast }: ExplosionDeps) {
+export function createExplosions({ scene, physics, damage, player, cam, audio, soft, onBlast }: ExplosionDeps) {
   const fx = new ExplosionFx()
   scene.add(fx.object)
   let pending: Array<{ at: Vector3; wait: number; source: Combatant }> = []
@@ -71,6 +73,7 @@ export function createExplosions({ scene, physics, damage, player, cam, audio, o
 
     // Before anyone dies, who is thrown by what killed them.
     throwBodies(center, (away) => THROW_SPEED * strengthAt(away))
+    soft.blast(center, (away) => THROW_SPEED * strengthAt(away))
     // Before the props, so a crate still protects whoever is behind it.
     damage.applyBlast(center, (target) => damageTo(target, center), source)
     onBlast(center, source)

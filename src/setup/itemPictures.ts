@@ -11,7 +11,7 @@ const HEIGHT = 160
 export type PictureId = ItemKind | WeaponId
 
 /** Pictures of everything that can be in the bag, for its screen. */
-export async function drawItemPictures(gl: WebGLRenderer): Promise<Map<PictureId, string>> {
+export async function drawItemPictures(gl: WebGLRenderer, onProgress?: (done: number) => void): Promise<Map<PictureId, string>> {
   const models = new Map<PictureId, Object3D>()
   for (const kind of Object.keys(ITEM_NAMES) as ItemKind[]) models.set(GUN_KINDS[kind] ?? kind, await buildItemModel(kind))
   for (const id of ['pistol', 'knife'] as const) models.set(id, await createWeaponModel(id))
@@ -28,7 +28,7 @@ export async function drawItemPictures(gl: WebGLRenderer): Promise<Map<PictureId
 
   scene.add(...models.values())
   gl.setRenderTarget(target)
-  const prepared = prepareShaders(gl, scene, camera)
+  const prepared = prepareShaders(gl, scene, camera, onProgress)
   gl.setRenderTarget(null)
   await prepared
   scene.remove(...models.values())

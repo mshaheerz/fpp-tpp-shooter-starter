@@ -1,6 +1,6 @@
 import { MAPS } from '../maps'
 import { getMapScene, type MapScene } from '../maps/mapScenes'
-import type { MapLayout, RaceTrack } from '../maps/layoutTypes'
+import type { MapLayout, RaceTrack, SoftSpawn } from '../maps/layoutTypes'
 import { newMapId } from '../maps/newMapId'
 import type { Entity } from './entity'
 import { commit, onEdit, resetHistory, setEntities } from './history'
@@ -61,7 +61,7 @@ export async function openMap(id: string) {
   const overlay = document.getElementById('loading-map')!
   overlay.classList.remove('hidden')
   try {
-    const [root, { entities, raceTrack, isDraft }] = await Promise.all([loadMapScene(map), loadEntities(id, map)])
+    const [root, { entities, soft, raceTrack, isDraft }] = await Promise.all([loadMapScene(map), loadEntities(id, map)])
     // The user may have picked yet another map in the meantime.
     if (request !== openRequest) {
       for (const entity of entities) entity.dispose()
@@ -73,6 +73,7 @@ export async function openMap(id: string) {
     state.isDraft = isDraft
     state.tool = null
     setEntities(entities)
+    state.soft = soft
     setRaceTrack(raceTrack)
     resetHistory()
     rememberMap(id)
@@ -86,19 +87,19 @@ export async function openMap(id: string) {
   }
 }
 
-async function loadEntities(id: string, map: MapScene): Promise<{ entities: Entity[]; raceTrack?: RaceTrack; isDraft: boolean }> {
+async function loadEntities(id: string, map: MapScene): Promise<{ entities: Entity[]; soft?: SoftSpawn[]; raceTrack?: RaceTrack; isDraft: boolean }> {
   const draft = await loadDraft(id)
   if (draft) {
     try {
       const layout = parseLayout(draft.json)
       if (draft.isOldFormat) fixOldDraft(layout, map)
-      return { entities: createEntities(layout), raceTrack: layout.raceTrack, isDraft: true }
+      return { entities: createEntities(layout), soft: layout.soft, raceTrack: layout.raceTrack, isDraft: true }
     } catch (error) {
       console.warn('[studio] ignoring an unreadable draft of', id, error)
     }
   }
   const layout = await fetchLayout(id)
-  return { entities: layout ? createEntities(layout) : [], raceTrack: layout?.raceTrack, isDraft: false }
+  return { entities: layout ? createEntities(layout) : [], soft: layout?.soft, raceTrack: layout?.raceTrack, isDraft: false }
 }
 
 /** The Studio used to show GLB maps at scale 1, whatever the game did. */
@@ -138,6 +139,7 @@ async function showChangedFile(mapId: string) {
 /** Show what is in the map's file, as a step that can be undone. */
 function showSaved(layout: MapLayout | null) {
   setEntities(layout ? createEntities(layout) : [])
+  state.soft = layout?.soft
   setRaceTrack(layout?.raceTrack)
   commit()
   cancelAutosave()
@@ -246,6 +248,7 @@ export async function discardDraft() {
 export function importLayout(text: string) {
   const layout = parseLayout(text)
   setEntities(createEntities(layout))
+  state.soft = layout.soft
   setRaceTrack(layout.raceTrack)
   commit()
 }

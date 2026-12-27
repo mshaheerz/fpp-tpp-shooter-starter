@@ -17,7 +17,7 @@ import { loadCharacterAssets, type CharacterAssets } from '../character/characte
 import { getCharacterDefinition } from '../character/characterRegistry'
 import { HandGrip } from '../character/HandGrip'
 import { findBoneByAnySuffix } from '../character/rigHelpers'
-import { WEAPONS } from '../weapon/WeaponData'
+import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel, mountWeapon } from '../weapon/weaponModel'
 
 /** Resting angle of the soldier, turned a little toward the menu. */
@@ -46,10 +46,13 @@ export class CharacterPreview {
   private canvas: HTMLCanvasElement | null = null
 
   private current: Object3D | null = null
+  private gun: Object3D | null = null
+  private gunId: WeaponId = 'ak47'
+  /** The gun in the hands now, while `gunId` may still be loading. */
+  private heldId: WeaponId | null = null
   private mixer: AnimationMixer | null = null
   private idleAction: AnimationAction | null = null
   private handGrip: HandGrip | null = null
-  private gun: Object3D | null = null
 
   /** Cache of loaded assets keyed by character id. */
   private readonly cache = new Map<string, CharacterAssets>()
@@ -146,13 +149,9 @@ export class CharacterPreview {
     this.current = model
     this.angle = REST_ANGLE
 
-    const hand = findBoneByAnySuffix(model, ['RightHand'])
-    this.gun = null
     this.handGrip = new HandGrip(model)
-    if (hand) void createWeaponModel('ak47').then((gun) => {
-      mountWeapon(gun, hand, WEAPONS.ak47.mount)
-      if (this.current === model) this.gun = gun
-    })
+    this.gun = null
+    void this.holdGun()
 
     const clip = assets.clips.get('idle') ?? assets.clips.values().next().value ?? null
     if (clip) {
@@ -162,6 +161,26 @@ export class CharacterPreview {
     }
 
     this.frameCamera(model)
+  }
+
+  /** Put another gun in the soldier's hands. */
+  setGun(id: WeaponId) {
+    if (id === this.gunId) return
+    this.gunId = id
+    void this.holdGun()
+  }
+
+  private async holdGun() {
+    const { current: model, gunId } = this
+    if (!model) return
+    const gun = await createWeaponModel(gunId)
+    // Another soldier or gun was picked meanwhile.
+    if (model !== this.current || gunId !== this.gunId) return
+    this.gun?.removeFromParent()
+    this.gun = gun
+    this.heldId = gunId
+    const hand = findBoneByAnySuffix(model, ['RightHand'])
+    if (hand) mountWeapon(gun, hand, WEAPONS[gunId].mount)
   }
 
   /** Fit the model from the knees up, so it stands large in the menu. */
@@ -195,7 +214,7 @@ export class CharacterPreview {
       this.turntable.rotation.y += (this.angle - this.turntable.rotation.y) * (1 - Math.exp(-10 * dt))
       this.handGrip?.restore()
       this.mixer?.update(dt)
-      this.handGrip?.apply(this.gun, 'ak47')
+      this.handGrip?.apply(this.gun, this.heldId)
       this.renderer?.render(this.scene, this.camera)
     }
     this.rafId = requestAnimationFrame(loop)

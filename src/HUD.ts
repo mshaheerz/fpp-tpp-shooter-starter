@@ -95,12 +95,15 @@ interface FeedEntry extends Kill {
 }
 
 const FONT = 'Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif'
-const NAVY = '#16202f'
-const PANEL = 'rgba(22, 32, 47, 0.72)'
-const WHITE = '#f6f8fb'
-const MUTED = '#b9c6d8'
-const YELLOW = '#ffc233'
-const RED = '#e8432f'
+const INK = '#0c1719'
+const PANEL = 'rgba(12, 23, 25, 0.72)'
+const WHITE = '#eef5f3'
+const MUTED = '#a9bdbc'
+/** The colour of the menus: chosen, new or good. */
+const GLOW = '#3fe6c0'
+/** Take care. */
+const ORANGE = '#ff9150'
+const RED = '#f2483d'
 const BLUE = '#5fb4ff'
 const GREEN = '#7fe08a'
 
@@ -126,9 +129,10 @@ const MINIMAP_RADIUS = 98
 const ROSTER_WIDTH = 330
 const ROSTER_LENGTH = 18
 /** `FONT` in the size and style of all lettering. */
-const lettering = (size: number) => `italic 700 condensed ${size}px ${FONT}`
-/** Sideways lean of the panels, matching the italic type. */
-const SLANT = 0.2
+const lettering = (size: number) => `700 condensed ${size}px ${FONT}`
+/** Panels at least this high have a corner cut off, as in the menus. */
+const CUT_FROM = 28
+const CUT = 9
 
 /** The in-game overlay, drawn on its own canvas above the 3D view. */
 export class HUD {
@@ -173,10 +177,12 @@ export class HUD {
   }
 
   /** Show each scope once, behind the loading screen: the browser takes most of a second over the first one. */
-  async prepareScopes() {
+  async prepareScopes(onProgress?: (done: number) => void) {
     const { ctx, canvas } = this
+    let shown = 0
     // Half shown on the way there is drawn in another way than fully shown.
-    for (const view of ALL_SCOPES.flatMap((id) => [{ id, progress: 0.75 }, { id, progress: 1 }])) {
+    const views = ALL_SCOPES.flatMap((id) => [{ id, progress: 0.75 }, { id, progress: 1 }])
+    for (const view of views) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       drawScopeView(ctx, canvas.width, canvas.height, view)
@@ -185,6 +191,7 @@ export class HUD {
         const timer = setTimeout(resolve, 300)
         requestAnimationFrame(() => { clearTimeout(timer); resolve() })
       })
+      onProgress?.(++shown / views.length)
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
@@ -258,7 +265,7 @@ export class HUD {
     const gap = 5 + (1 - ads) * Math.min(speed, 6) * 1.6
     const arm = 9 * (1 - ads)
     // A dark edge keeps it visible against bright walls and sky.
-    for (const [color, width] of [['rgba(22, 32, 47, 0.6)', 4], [WHITE, 2]] as const) {
+    for (const [color, width] of [['rgba(12, 23, 25, 0.6)', 4], [WHITE, 2]] as const) {
       ctx.strokeStyle = color
       ctx.lineWidth = width
       ctx.beginPath()
@@ -283,7 +290,7 @@ export class HUD {
     ctx.globalAlpha = Math.min(1, left * 1.6)
     const thickness = killed || this.headshot ? 3.5 : 2.5
     const length = this.headshot ? 13 : 9
-    for (const [color, width] of [['rgba(22, 32, 47, 0.6)', thickness + 2], [killed ? RED : this.headshot ? YELLOW : WHITE, thickness]] as const) {
+    for (const [color, width] of [['rgba(12, 23, 25, 0.6)', thickness + 2], [killed ? RED : this.headshot ? ORANGE : WHITE, thickness]] as const) {
       ctx.strokeStyle = color
       ctx.lineWidth = width
       ctx.beginPath()
@@ -309,7 +316,7 @@ export class HUD {
       // Straight ahead is the top of the ring; positive yaw turns left.
       ctx.rotate(-wrapAngle(angle - yaw))
       ctx.globalAlpha = Math.min(1, (1 - age / DAMAGE_ARROW_TIME) * 2)
-      for (const [color, width] of [['rgba(22, 32, 47, 0.55)', 11], [RED, 7]] as const) {
+      for (const [color, width] of [['rgba(12, 23, 25, 0.55)', 11], [RED, 7]] as const) {
         ctx.strokeStyle = color
         ctx.lineWidth = width
         ctx.beginPath()
@@ -351,10 +358,10 @@ export class HUD {
 
   private drawFullMap(frame: HUDFrame) {
     const size = Math.min(this.width - (frame.roster ? ROSTER_WIDTH * 2 + 40 : 0), this.height) * 0.8
-    this.ctx.fillStyle = 'rgba(22, 32, 47, 0.55)'
+    this.ctx.fillStyle = 'rgba(12, 23, 25, 0.55)'
     this.ctx.fillRect(0, 0, this.width, this.height)
     this.minimap.drawFull(this.ctx, this.width / 2, this.height / 2, size, frame)
-    this.text('N', this.width / 2, this.height / 2 - size / 2 + 24, 32, YELLOW, 'center')
+    this.text('N', this.width / 2, this.height / 2 - size / 2 + 24, 32, GLOW, 'center')
   }
 
   /** Everyone in the match on the left, teammates first. */
@@ -366,9 +373,9 @@ export class HUD {
     this.text('Kills', MARGIN + ROSTER_WIDTH - 12, y - 16, 18, MUTED, 'right')
     for (const { name, kills, alive, isAlly, isYou } of shown) {
       ctx.globalAlpha = alive ? 1 : 0.5
-      this.panel(MARGIN, y, ROSTER_WIDTH, row - 4, NAVY)
+      this.panel(MARGIN, y, ROSTER_WIDTH, row - 4, INK)
       this.panel(MARGIN, y, 6, row - 4, isAlly ? GREEN : RED)
-      this.text(name, MARGIN + 24, y + 16, 21, isYou ? YELLOW : WHITE)
+      this.text(name, MARGIN + 24, y + 16, 21, isYou ? GLOW : WHITE)
       if (!alive) this.text('Out', MARGIN + ROSTER_WIDTH - 70, y + 16, 17, MUTED, 'right')
       this.text(String(kills), MARGIN + ROSTER_WIDTH - 12, y + 16, 21, WHITE, 'right')
       y += row
@@ -381,7 +388,7 @@ export class HUD {
   private drawHealth({ health, maxHealth, armor }: HUDFrame) {
     const { ctx } = this
     const left = clamp(health / maxHealth, 0, 1)
-    const color = left <= 0.25 ? RED : left <= 0.5 ? YELLOW : WHITE
+    const color = left <= 0.25 ? RED : left <= 0.5 ? ORANGE : WHITE
     const bottom = this.height - MARGIN
     this.panel(MARGIN, bottom - 66, 344, 66, PANEL)
     this.text(String(Math.ceil(health)), MARGIN + 28, bottom - 31, 50, color)
@@ -397,7 +404,7 @@ export class HUD {
     for (let i = 0; i < segments; i++) {
       const filled = clamp(left * segments - i, 0, 1)
       const at = x + i * (width + 2)
-      this.panel(at, bottom - 44, width, 22, 'rgba(246, 248, 251, 0.18)')
+      this.panel(at, bottom - 44, width, 22, 'rgba(238, 245, 243, 0.18)')
       if (filled <= 0) continue
       ctx.globalAlpha = filled
       this.panel(at, bottom - 44, width, 22, color)
@@ -413,22 +420,22 @@ export class HUD {
       const y = this.height * 0.72
       this.text('Using med kit', cx, y, 21, WHITE, 'center')
       this.panel(cx - 110, y + 18, 220, 8, PANEL)
-      this.panel(cx - 110, y + 18, 220 * healing, 8, YELLOW)
+      this.panel(cx - 110, y + 18, 220 * healing, 8, GLOW)
     }
     if (medkits <= 0) return
     const bottom = this.height - MARGIN
     this.panel(MARGIN + 370, bottom - 66, 118, 66, PANEL)
     this.text(String(medkits), MARGIN + 398, bottom - 31, 40, WHITE)
     this.text('Med kit', MARGIN + 432, bottom - 44, 16, WHITE)
-    this.text('H', MARGIN + 432, bottom - 22, 17, YELLOW)
+    this.text('H', MARGIN + 432, bottom - 22, 17, GLOW)
   }
 
-  /** A key in a yellow box and what it does, centred on `cx`. */
+  /** A key in a bright box and what it does, centred on `cx`. */
   private keyHint(key: string, label: string, cx: number, y: number) {
     const width = this.measure(label, 23) + 76
     this.panel(cx - width / 2, y - 18, width, 36, PANEL)
-    this.panel(cx - width / 2, y - 18, 36, 36, YELLOW)
-    this.text(key, cx - width / 2 + 21, y + 1, 22, NAVY, 'center')
+    this.panel(cx - width / 2, y - 18, 36, 36, GLOW)
+    this.text(key, cx - width / 2 + 21, y + 1, 22, INK, 'center')
     this.text(label, cx - width / 2 + 54, y + 1, 23, WHITE)
   }
 
@@ -445,20 +452,20 @@ export class HUD {
       this.text(String(ammoReserve), right - 24, bottom - 27, 26, MUTED, 'right')
       this.text(String(ammoMag), right - 82, bottom - 31, 50, low ? RED : WHITE, 'right')
       const width = 218
-      this.panel(right - 236, bottom - 6, width, 4, 'rgba(246, 248, 251, 0.18)')
+      this.panel(right - 236, bottom - 6, width, 4, 'rgba(238, 245, 243, 0.18)')
       const filled = reload ?? ammoMag / magSize
-      if (filled > 0) this.panel(right - 236, bottom - 6, width * filled, 4, reload !== null || !low ? YELLOW : RED)
+      if (filled > 0) this.panel(right - 236, bottom - 6, width * filled, 4, reload !== null || !low ? GLOW : RED)
       const note = reload !== null ? 'Reloading' : ammoMag === 0 ? (ammoReserve > 0 ? 'Press R' : 'Empty') : ''
-      if (note) this.text(note, right - 224, bottom - 31, 20, YELLOW)
+      if (note) this.text(note, right - 224, bottom - 31, 20, ORANGE)
     }
 
     weapons.forEach(({ id, key, name, scope }, i) => {
       const y = bottom - 80 - (weapons.length - i) * 34
       const held = id === current
-      this.panel(right - 142, y, 142, 30, held ? YELLOW : PANEL)
-      if (scope) this.text(scope, right - 126, y + 16, 17, held ? NAVY : YELLOW)
-      this.text(name, right - 40, y + 16, 19, held ? NAVY : WHITE, 'right')
-      this.text(key, right - 14, y + 16, 17, held ? NAVY : MUTED, 'right')
+      this.panel(right - 142, y, 142, 30, held ? GLOW : PANEL)
+      if (scope) this.text(scope, right - 126, y + 16, 17, held ? INK : GLOW)
+      this.text(name, right - 40, y + 16, 19, held ? INK : WHITE, 'right')
+      this.text(key, right - 14, y + 16, 17, held ? INK : MUTED, 'right')
     })
   }
 
@@ -472,12 +479,12 @@ export class HUD {
     if (!at) return
     const [x, y] = [at.x * this.width, at.y * this.height]
     ctx.lineWidth = 3
-    ctx.strokeStyle = 'rgba(22, 32, 47, 0.55)'
+    ctx.strokeStyle = 'rgba(12, 23, 25, 0.55)'
     ctx.beginPath()
     ctx.arc(x, y, 17, 0, Math.PI * 2)
     ctx.stroke()
     ctx.lineWidth = 2
-    ctx.strokeStyle = loaded < 1 ? YELLOW : WHITE
+    ctx.strokeStyle = loaded < 1 ? GLOW : WHITE
     ctx.beginPath()
     ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(loaded, 0, 1))
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) {
@@ -493,8 +500,8 @@ export class HUD {
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)
     this.text('km/h', right - 24, bottom - 27, 24, MUTED, 'right')
     this.text(String(Math.round(speed)), right - 82, bottom - 31, 50, WHITE, 'right')
-    this.panel(right - 236, bottom - 6, 218, 4, 'rgba(246, 248, 251, 0.18)')
-    this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : YELLOW)
+    this.panel(right - 236, bottom - 6, 218, 4, 'rgba(238, 245, 243, 0.18)')
+    this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : GLOW)
     this.keyHint('F', 'Get out', right - 80, bottom - 96)
     if (!cannon) return
     this.text('Left button: cannon', right, bottom - 128, 17, MUTED, 'right')
@@ -511,7 +518,7 @@ export class HUD {
       const killerWidth = this.measure(killer, 21)
       const width = victimWidth + killerWidth + this.measure(verb, 17) + 72
       this.panel(right - width, y, width, 31, PANEL)
-      if (byPlayer) this.panel(right - width, y, 5, 31, YELLOW)
+      if (byPlayer) this.panel(right - width, y, 5, 31, GLOW)
       this.text(victim, right - 18, y + 16, 21, byPlayer ? '#ff9385' : WHITE, 'right')
       this.text(verb, right - 32 - victimWidth, y + 16, 17, MUTED, 'right')
       this.text(killer, right - width + 22, y + 16, 21, ofPlayer ? '#ff9385' : WHITE)
@@ -540,7 +547,7 @@ export class HUD {
     const counts = lap
       ? [['Lap', lapTime(lap.time)], ['Last', lapTime(lap.last)], ['Best', lapTime(lap.best)]]
       : [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]]
-    if (lap?.isCut) this.text("You left out a part of the track, so this lap doesn't count", cx, MARGIN + 56, 21, YELLOW, 'center')
+    if (lap?.isCut) this.text("You left out a part of the track, so this lap doesn't count", cx, MARGIN + 56, 21, ORANGE, 'center')
     for (const [i, [label, value]] of counts.entries()) {
       const x = cx + (i - 1) * 176 - 82
       this.panel(x, MARGIN - 8, 164, 42, PANEL)
@@ -553,7 +560,7 @@ export class HUD {
     const y = this.height * 0.58
     const width = 3 * 132
     this.panel(cx - width / 2 - 12, y - 18, width + 18, 36, PANEL)
-    parts.forEach((part, i) => this.text(part, cx + (i - 1) * 132, y + 1, 21, i === 0 && lastHit.isBest ? YELLOW : WHITE, 'center'))
+    parts.forEach((part, i) => this.text(part, cx + (i - 1) * 132, y + 1, 21, i === 0 && lastHit.isBest ? GLOW : WHITE, 'center'))
     ctx.globalAlpha = 1
   }
 
@@ -564,13 +571,13 @@ export class HUD {
     const seconds = Math.ceil(timer)
     const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
     const status = closed ? 'No safe zone left' : shrinking ? `Zone shrinking ${clock}` : `Zone shrinks in ${clock}`
-    this.text(status, cx, y, 21, shrinking ? YELLOW : WHITE, 'center')
+    this.text(status, cx, y, 21, shrinking ? ORANGE : WHITE, 'center')
     if (closed || distance <= 0) return
     const label = `${outside ? 'Outside the zone. ' : ''}Safe zone ${Math.ceil(distance)} m`
     const width = this.measure(label, 21) + 78
     this.panel(cx - width / 2, y + 18, width, 36, outside ? RED : PANEL)
     this.text(label, cx - width / 2 + 54, y + 37, 21, WHITE)
-    this.arrow(cx - width / 2 + 28, y + 36, 11, -wrapAngle(angle - yaw), outside ? WHITE : YELLOW)
+    this.arrow(cx - width / 2 + 28, y + 36, 11, -wrapAngle(angle - yaw), outside ? WHITE : GLOW)
   }
 
   /** You on the left, bots on the right, and a mark for each bot still alive. */
@@ -584,7 +591,7 @@ export class HUD {
     this.text(String(you), cx - 98, top + 25, 36, WHITE, 'right')
     this.text(String(bots), cx + 102, top + 25, 36, '#ff9385')
     this.text(allies ? 'Enemies' : 'Bots', cx + 194, top + 25, allies ? 18 : 21, MUTED, 'right')
-    this.text(`Round ${round}`, cx, top + 25, 25, NAVY, 'center')
+    this.text(`Round ${round}`, cx, top + 25, 25, INK, 'center')
     if (allies) {
       this.drawMarks(cx - 146, top + 58, allies.alive, allies.total, GREEN)
       this.drawMarks(cx + 146, top + 58, botsAlive, botsTotal, RED)
@@ -597,7 +604,7 @@ export class HUD {
   private drawMarks(cx: number, y: number, alive: number, total: number, color: string) {
     const step = Math.min(22, 220 / total)
     for (let i = 0; i < total; i++) {
-      this.panel(cx + (i - total / 2) * step, y, step - 5, 11, i < alive ? color : 'rgba(22, 32, 47, 0.5)')
+      this.panel(cx + (i - total / 2) * step, y, step - 5, 11, i < alive ? color : 'rgba(12, 23, 25, 0.5)')
     }
   }
 
@@ -631,9 +638,9 @@ export class HUD {
     const cx = this.width / 2
     const y = this.height * 0.24
     const width = this.measure(title, 64) + 120
-    const color = tone === 'good' ? YELLOW : tone === 'bad' ? RED : WHITE
+    const color = tone === 'good' ? GLOW : tone === 'bad' ? RED : WHITE
     this.panel(cx - width / 2, y, width, 84, color)
-    this.text(title, cx, y + 45, 64, tone === 'bad' ? WHITE : NAVY, 'center')
+    this.text(title, cx, y + 45, 64, tone === 'bad' ? WHITE : INK, 'center')
     if (!detail) return
     const detailWidth = this.measure(detail, 25) + 56
     this.panel(cx - detailWidth / 2 - 14, y + 88, detailWidth, 40, PANEL)
@@ -646,8 +653,8 @@ export class HUD {
     const cx = this.width / 2
     const y = this.height * 0.75
     const shade = ctx.createLinearGradient(0, this.height * 0.45, 0, this.height)
-    shade.addColorStop(0, 'rgba(22, 32, 47, 0)')
-    shade.addColorStop(1, `rgba(22, 32, 47, ${0.9 * shown})`)
+    shade.addColorStop(0, 'rgba(12, 23, 25, 0)')
+    shade.addColorStop(1, `rgba(12, 23, 25, ${0.9 * shown})`)
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, this.width, this.height)
 
@@ -664,15 +671,16 @@ export class HUD {
 
   // ── Drawing helpers ───────────────────────────────────────────────────────
 
-  /** A filled box leaning to the right. */
+  /** A filled box. Larger ones lack their lower right corner. */
   private panel(x: number, y: number, width: number, height: number, color: string) {
     const { ctx } = this
-    const lean = height * SLANT
+    const cut = height >= CUT_FROM && width > height ? CUT : 0
     ctx.fillStyle = color
     ctx.beginPath()
-    ctx.moveTo(x + lean, y)
-    ctx.lineTo(x + width + lean, y)
-    ctx.lineTo(x + width, y + height)
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + width, y)
+    ctx.lineTo(x + width, y + height - cut)
+    ctx.lineTo(x + width - cut, y + height)
     ctx.lineTo(x, y + height)
     ctx.fill()
   }
@@ -709,7 +717,7 @@ export class HUD {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.lineWidth = 4
-    ctx.strokeStyle = 'rgba(22, 32, 47, 0.75)'
+    ctx.strokeStyle = 'rgba(12, 23, 25, 0.75)'
     ctx.strokeText(text, x, y)
     this.text(text, x, y, size, color, 'center')
   }

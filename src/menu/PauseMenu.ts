@@ -1,6 +1,6 @@
 import type AudioManager from '../audio/AudioManager'
 import { el, enableMenuKeys, menuItem } from './dom'
-import { createControlsList, createGraphicsPanel, createSettingsPanel } from './panels'
+import { createSettings } from './panels'
 
 export interface PauseMenuActions {
   resume: () => void
@@ -14,27 +14,30 @@ export class PauseMenu {
   private readonly title = el('h2', 'screen-title', 'Paused')
   private readonly restart: HTMLElement
   private readonly quit: HTMLElement
+  private readonly settings = el('section', 'pause-settings hidden', createSettings())
+  private readonly settingsItem = menuItem('Settings', () => this.showSettings(this.settings.classList.contains('hidden')))
 
   constructor(audio: AudioManager, actions: PauseMenuActions) {
     this.root = document.getElementById('pause-menu')!
     this.restart = menuItem('Restart', actions.restart)
     this.quit = menuItem('Quit to menu', actions.quit)
     this.root.append(
-      this.title,
-      el(
-        'div',
-        'pause-columns',
-        el(
-          'nav',
-          'menu-list',
-          menuItem('Resume', actions.resume),
-          this.restart,
-          this.quit,
-        ),
-        el('div', 'pause-side', createSettingsPanel(), createGraphicsPanel(), createControlsList()),
-      ),
+      el('div', 'pause-main', this.title, el('nav', 'menu-list', menuItem('Resume', actions.resume), this.settingsItem, this.restart, this.quit)),
+      this.settings,
     )
     enableMenuKeys(this.root, audio)
+    document.addEventListener('keydown', ({ code }) => {
+      if (code !== 'Escape' || !this.isOpen() || this.settings.classList.contains('hidden')) return
+      audio.play('uiBack')
+      this.showSettings(false)
+    })
+  }
+
+  private showSettings(shown: boolean) {
+    this.settings.classList.toggle('hidden', !shown)
+    this.settingsItem.setAttribute('aria-expanded', String(shown))
+    if (shown) this.settings.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+    else this.settingsItem.focus()
   }
 
   isOpen(): boolean {
@@ -46,6 +49,7 @@ export class PauseMenu {
     this.restart.classList.toggle('hidden', isOnline)
     this.quit.firstElementChild!.textContent = isOnline ? 'Leave match' : 'Quit to menu'
     this.root.classList.remove('hidden')
+    this.showSettings(false)
     this.root.querySelector<HTMLElement>('.menu-item')?.focus()
   }
 

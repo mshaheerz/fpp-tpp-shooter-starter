@@ -11,6 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDefinition } from './characterRegistry'
 import { lightPlayer } from '../light/playerLight'
+import { noteDownload } from '../setup/downloads'
 import { buildKnifeClips } from './knifeClips'
 import { findBoneByAnySuffix } from './rigHelpers'
 
@@ -148,7 +149,7 @@ export function loadCharacterAssets(definition: CharacterDefinition): Promise<Ch
 
 async function loadFiles(definition: CharacterDefinition): Promise<CharacterAssets> {
   const loader = new GLTFLoader()
-  const baseGltf = await loader.loadAsync(definition.base)
+  const baseGltf = await loader.loadAsync(definition.base, noteDownload(definition.base))
   const baseRoot = baseGltf.scene
   baseRoot.traverse((o) => {
     if ((o as Mesh).isMesh) {

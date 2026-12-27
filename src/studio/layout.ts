@@ -49,6 +49,7 @@ export function buildLayout(sources?: Map<object, Entity>): MapLayout {
   if (enemies.length) layout.enemies = enemies
   if (waypoints.length) layout.waypoints = waypoints
   if (props.length) layout.props = props
+  if (state.soft?.length) layout.soft = state.soft
   return layout
 }
 

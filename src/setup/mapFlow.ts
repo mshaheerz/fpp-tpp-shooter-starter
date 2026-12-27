@@ -1,16 +1,14 @@
-import type { MapMenu } from '../MapMenu'
+import type { MapMenu, MenuSelection } from '../MapMenu'
 import { MAPS } from '../maps'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Scene } from '../Scene'
 import type { CharacterSelection } from '../character/characterRegistry'
 import { dlog } from '../debug/log'
-import type { SessionConfig } from '../modes/session'
-import type { ConditionsChoice } from '../weather/conditions'
-
-export interface LoadingUi {
-  show(text: string): void
-  hide(): void
-}
+import type { GameMode, SessionConfig } from '../modes/session'
+import { measureDownloads } from './downloads'
+import type { LoadingScreen, LoadingSubject } from '../ui/LoadingScreen'
+import { mapPicture, MODES } from '../menu/modes'
+import { CONDITIONS, type ConditionsChoice } from '../weather/conditions'
 
 export interface InitialSelection {
   currentMapId: string
@@ -21,11 +19,13 @@ export interface InitialSelection {
 export function createMapLoader(
   scene: Scene,
   physics: PhysicsSystem,
-  loadingUi: LoadingUi,
+  loading: LoadingScreen,
   setCurrentMapId: (id: string) => void,
 ) {
   return async function loadMap(id: string) {
-    loadingUi.show(`Loading ${MAPS.find((map) => map.id === id)?.name ?? id}`)
+    const downloaded = measureDownloads()
+    scene.placed = { done: 0, all: 0 }
+    loading.enter('map', () => Math.max(scene.placed.done / Math.max(1, scene.placed.all), 0.6 * downloaded()))
     const ok = await scene.loadMapById(id, physics)
     if (!ok) {
       scene.addProceduralGround(physics)
@@ -34,27 +34,33 @@ export function createMapLoader(
       dlog('[map] loaded', id)
     }
     setCurrentMapId(id)
-    loadingUi.hide()
   }
 }
 
 export async function pickInitialMap(
   mapMenu: MapMenu,
   loadMap: (id: string) => Promise<void>,
-  onPicked: () => void,
+  onPicked: (selection: MenuSelection) => void,
   /** The room code in the address, from a friend's link. */
   invitation: string | null,
 ) {
   const picked = mapMenu.show()
   if (invitation) mapMenu.lobby.invite(invitation)
   const firstPick = await picked
-  onPicked()
+  onPicked(firstPick)
   await loadMap(firstPick.mapId)
   return {
     currentMapId: firstPick.mapId,
     session: firstPick.session,
     characterSelection: firstPick.characters,
   } satisfies InitialSelection
+}
+
+/** What the loading screen says about a match. */
+export function describeMatch(mapId: string, mode: GameMode, conditions?: ConditionsChoice): LoadingSubject {
+  const weather = CONDITIONS.find(({ id }) => id === conditions)?.name
+  const names = [MODES.find(({ id }) => id === mode)?.name, weather].filter((name) => name !== undefined)
+  return { title: MAPS.find(({ id }) => id === mapId)?.name ?? mapId, detail: names.join(', '), picture: mapPicture(mapId) }
 }
 
 /** The session asked for in the address, with `?tdm=<bots>` or `?battleground=<bots>`; otherwise training on

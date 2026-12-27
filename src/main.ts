@@ -15,6 +15,7 @@ import { Rockets, SHELL_SPEED } from './weapon/Rockets'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
+import { LOADING_PLANS, LoadingScreen, type LoadingStep } from './ui/LoadingScreen'
 import { Vector3, type Object3D } from 'three'
 import { WeaponTransformDebugger } from './debug/WeaponTransformDebugger'
 import PlayerDebugger from './debug/PlayerDebugger'
@@ -42,11 +43,13 @@ import { GunScreen } from './menu/GunScreen'
 import { PauseMenu } from './menu/PauseMenu'
 import { createCountdownSound, createPlayerSounds } from './setup/audio'
 import { createExplosions } from './setup/explosions'
+import { SoftThings } from './soft/SoftThings'
 import { createWeaponHitHandlers } from './setup/weaponHitHandlers'
 import { createEnemyEvents } from './setup/enemyCombat'
 import { createMatchController } from './setup/matchController'
 import { createRoamSession } from './setup/roamSession'
-import { createMapLoader, getRequestedSession, pickInitialMap } from './setup/mapFlow'
+import { countDownloads, measureDownloads } from './setup/downloads'
+import { createMapLoader, describeMatch, getRequestedSession, pickInitialMap } from './setup/mapFlow'
 import { drawHudFrame } from './setup/hudState'
 import { drawItemPictures } from './setup/itemPictures'
 import { drawMapPicture } from './setup/mapPicture'
@@ -68,37 +71,18 @@ import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
 import { Weather } from './weather/Weather'
 
 const FIXED_DT = 1 / 60
+/** How far (m) a bullet that missed the player still moves cloth. */
+const ENEMY_MISS_LENGTH = 60
+const STORM_WIND = 1.6
 const _eyeTmp = new Vector3()
 const _forwardTmp = new Vector3()
 const _fallenTmp = new Vector3()
 
 async function main() {
-  const loadingEl = document.getElementById('loading')
-  const loadingText = document.getElementById('loading-text')
-  function setLoading(t: string) {
-    if (loadingText) loadingText.textContent = t
-  }
-  let hideTimer = 0
-  function hideLoading() {
-    if (!loadingEl) return
-    clearTimeout(hideTimer)
-    // Fade out (CSS transition), then remove from layout so it can't block clicks.
-    loadingEl.classList.add('fade-out')
-    hideTimer = window.setTimeout(() => { loadingEl.style.display = 'none' }, 500)
-  }
-  const loadingUi = {
-    show(text: string) {
-      setLoading(text)
-      clearTimeout(hideTimer)
-      if (loadingEl) {
-        loadingEl.classList.remove('fade-out')
-        loadingEl.style.display = ''
-      }
-    },
-    hide: hideLoading,
-  }
-
-  setLoading('Starting up')
+  countDownloads()
+  const loading = new LoadingScreen()
+  loading.begin(LOADING_PLANS.page)
+  loading.enter('engine')
   const physics = await PhysicsSystem.init()
   const renderer = new Renderer()
   const scene = new Scene(renderer.gl)
@@ -112,17 +96,24 @@ async function main() {
     cam.three.updateProjectionMatrix()
   })
 
+  loading.enter('menu')
+  await loading.painted()
   const connection = new RoomClient()
   const mapMenu = new MapMenu(audio, connection)
   preloadDuringMenu(mapMenu, scene)
   let currentMapId = 'shootRange'
-  const loadMap = createMapLoader(scene, physics, loadingUi, (id) => {
+  const loadMap = createMapLoader(scene, physics, loading, (id) => {
     currentMapId = id
   })
 
   const params = new URLSearchParams(location.search)
 
-  hideLoading()
+  /** Show the loading screen for a match. */
+  function beginLoading(plan: readonly LoadingStep[], mapId: string, session: SessionConfig) {
+    const room = session.mode === 'online' ? connection.room?.settings : undefined
+    const mode = session.mode === 'online' ? room?.mode ?? 'tdm' : session.mode
+    loading.begin(plan, describeMatch(mapId, mode, (room ?? session).conditions))
+  }
 
   // Check if launched from Studio (query params)
   const launchMap = params.get('map')
@@ -130,14 +121,20 @@ async function main() {
 
   if (launchMap) {
     // Skip menu — launched from Studio's Run button
+    const session = getRequestedSession(params)
+    beginLoading(LOADING_PLANS.firstMatch, launchMap, session)
     await loadMap(launchMap)
     initialSelection = {
       currentMapId: launchMap,
-      session: getRequestedSession(params),
+      session,
       characterSelection: loadStoredCharacterSelection(),
     }
   } else {
-    initialSelection = await pickInitialMap(mapMenu, loadMap, () => void input.capture(), params.get('join'))
+    loading.finish()
+    initialSelection = await pickInitialMap(mapMenu, loadMap, ({ mapId, session }) => {
+      void input.capture()
+      beginLoading(LOADING_PLANS.firstMatch, mapId, session)
+    }, params.get('join'))
   }
 
   let selectedCharacters = initialSelection.characterSelection
@@ -161,10 +158,7 @@ async function main() {
   let rebindCurrentWeapon: (() => Promise<void>) | null = null
   let syncCharacterView: (() => void) | null = null
 
-  async function applyCharacterSelection(
-    nextSelection: CharacterSelection,
-    loadingText = 'Loading soldiers',
-  ) {
+  async function applyCharacterSelection(nextSelection: CharacterSelection) {
     const normalized = normalizeCharacterSelection(nextSelection)
     selectedCharacters = normalized
 
@@ -174,33 +168,31 @@ async function main() {
     const needsEnemyReload = activeEnemyCharacterId !== enemyDefinition.id
     if (!needsPlayerReload && !needsEnemyReload) return
 
-    loadingUi.show(loadingText)
-    try {
-      if (needsPlayerReload) {
-        try {
-          await character.load(playerDefinition)
-          activePlayerCharacterId = playerDefinition.id
-          dlog('[character] loaded player character', playerDefinition.id)
-        } catch (error) {
-          console.warn('[character] using placeholder humanoid for player', playerDefinition.id, error)
-        }
+    loading.enter('soldiers', measureDownloads())
+    if (needsPlayerReload) {
+      try {
+        await character.load(playerDefinition)
+        activePlayerCharacterId = playerDefinition.id
+        dlog('[character] loaded player character', playerDefinition.id)
+      } catch (error) {
+        console.warn('[character] using placeholder humanoid for player', playerDefinition.id, error)
       }
-
-      if (needsEnemyReload) {
-        await enemyPool.init(enemyDefinition)
-        activeEnemyCharacterId = enemyDefinition.id
-        dlog('[character] loaded enemy character', enemyDefinition.id)
-      }
-
-      if (rebindCurrentWeapon) await rebindCurrentWeapon()
-      syncCharacterView?.()
-    } finally {
-      loadingUi.hide()
     }
+
+    if (needsEnemyReload) {
+      await enemyPool.init(enemyDefinition)
+      activeEnemyCharacterId = enemyDefinition.id
+      dlog('[character] loaded enemy character', enemyDefinition.id)
+    }
+
+    if (rebindCurrentWeapon) await rebindCurrentWeapon()
+    syncCharacterView?.()
   }
 
-  await applyCharacterSelection(selectedCharacters, 'Loading soldiers')
+  await applyCharacterSelection(selectedCharacters)
   await preloadEnemyWeapon()
+
+  const soft = new SoftThings(physics, scene)
 
   let layout: MapLayout | null = null
   let nav!: NavGrid
@@ -209,6 +201,7 @@ async function main() {
   /** Read the current map's layout and work out where characters can walk. */
   async function prepareMap() {
     layout = await loadLayout(currentMapId)
+    await soft.setMap(layout?.soft)
     // Rapier's queries only see newly added colliders after a step, and enemy
     // spawning relies on them to check that a spot is free.
     physics.step(0)
@@ -222,6 +215,8 @@ async function main() {
   }
   await prepareMap()
 
+  loading.enter('weapons', measureDownloads())
+  await loading.painted()
   const weapons = new WeaponRenderer()
   await weapons.preload()
   if (import.meta.env.DEV && isDebug()) new WeaponTransformDebugger(weapons)
@@ -229,7 +224,7 @@ async function main() {
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
   const { muzzleFx, impactFx, decals, shells } = particles
-  const explosions = createExplosions({ scene, physics, damage, player, cam, audio, onBlast: (center, by) => garage.blast(center, by) })
+  const explosions = createExplosions({ scene, physics, damage, player, cam, audio, soft, onBlast: (center, by) => garage.blast(center, by) })
 
   const rockets = new Rockets({ scene, physics, smoke: () => smokeSprites, explode: (at, by) => explosions.trigger(at, by) })
 
@@ -241,6 +236,7 @@ async function main() {
       getSquad().hearGunshot(cam.three.position, direction, length)
       getOnline()?.shot(stats, muzzle, direction, length)
       getTraining()?.countShot()
+      soft.shoot(cam.three.position, direction, length)
     },
     onPropHit: (id, amount, point, direction) => {
       getOnline()?.propHit(id, amount, point, direction)
@@ -300,16 +296,21 @@ async function main() {
     debugMenu = new DebugMenu({ renderer, scene, cam, weather, physics, player, weapons, logic, input, getNav: () => nav })
   }
   async function updateMinimap() {
+    let drawn = 0
+    loading.enter('overview', () => drawn)
+    await loading.painted()
     // Seen in daylight, whatever the weather was.
     weather.set(DEFAULT_CONDITIONS)
     const halfExtent = playAreaOf(currentMapId)
-    hud.minimap.setMap(await drawMapPicture(renderer.gl, scene, halfExtent, [character.object]), halfExtent)
+    hud.minimap.setMap(await drawMapPicture(renderer.gl, scene, halfExtent, [character.object, soft.object], (done) => { drawn = done * 0.3 }, () => loading.coast(6)), halfExtent)
   }
-  loadingUi.show('Preparing the map')
   await updateMinimap()
-  await hud.prepareScopes()
+  let packed = 0
+  loading.enter('gear', () => packed)
+  await hud.prepareScopes((done) => { packed = done / 2 })
+  await loading.coast(2)
   const bagScreen = new BagScreen({
-    audio, logic, pictures: await drawItemPictures(renderer.gl),
+    audio, logic, pictures: await drawItemPictures(renderer.gl, (done) => { packed = 0.5 + done / 2 }),
     getAccess: () => getMatch()?.bag,
     useMedkit: () => getMatch()?.useMedkit?.(),
     hasPickedGuns,
@@ -425,6 +426,7 @@ async function main() {
   const { onFire } = enemyEvents
   enemyEvents.onFire = (muzzle, dir, hit, target, shooter) => {
     onFire(muzzle, dir, hit, target, shooter)
+    soft.shoot(muzzle, dir, hit ? muzzle.distanceTo(target.position) : physics.raycastMap(muzzle, dir, ENEMY_MISS_LENGTH)?.toi ?? ENEMY_MISS_LENGTH)
     if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
   }
   const onPickUp = () => audio.play('rustle', { volume: 2 })
@@ -512,7 +514,7 @@ async function main() {
   /** Join the others in the room on the current map. */
   async function startOnline() {
     isPreparing = true
-    loadingUi.show('Waiting for the host')
+    loading.enter('host')
     const online = new OnlineMatch({
       connection, physics, scene, pool: enemyPool, player, damage, logic, cam, spectator, garage, explosions, enemyEvents, nav, layout,
       playArea: playAreaOf(currentMapId), playerSpawn: getPlayerSpawn(),
@@ -525,6 +527,7 @@ async function main() {
           return
         }
         onlineEffects.shot(shooter, weapon, muzzle, direction, length)
+        soft.shoot(muzzle, direction, length)
         if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
       },
       onShell: (shooter, tank, muzzle, direction) => {
@@ -552,15 +555,33 @@ async function main() {
     const turn = ++preparation
     isPreparing = true
     const isCurrent = () => turn === preparation
+    let done = 0
+    const report = (part: number) => { done = part }
+    const enter = (step: LoadingStep) => {
+      done = 0
+      loading.enter(step, () => done)
+    }
     // Restarting a match has nothing to prepare, so don't flash the loading screen.
-    const notice = window.setTimeout(() => { if (isCurrent()) loadingUi.show('Getting ready') }, 80)
+    const notice = window.setTimeout(() => {
+      if (!isCurrent() || loading.isOpen) return
+      beginLoading(LOADING_PLANS.restart, currentMapId, sessionConfig)
+      loading.enter('light', () => done)
+    }, 80)
     try {
+      enter('light')
       await scene.skyReady
       scene.add(scopeRaise.mark)
-      if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three)
-      if (isCurrent()) await uploadTextures(renderer.gl, scene.three)
+      if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three, report)
+      if (isCurrent()) {
+        enter('textures')
+        await uploadTextures(renderer.gl, scene.three, report)
+      }
       // The first picture still takes longer than others; have it done while nobody is looking.
-      if (isCurrent()) renderer.render(scene.three, cam.three)
+      if (isCurrent()) {
+        enter('picture')
+        await loading.coast(3)
+        if (isCurrent()) renderer.render(scene.three, cam.three)
+      }
     } catch (error) {
       console.warn('[loading] could not prepare everything', error)
     }
@@ -568,7 +589,7 @@ async function main() {
     clearTimeout(notice)
     if (!isCurrent()) return
     isPreparing = false
-    loadingUi.hide()
+    loading.finish()
   }
 
   /** Start a match or free roam on the current map. */
@@ -602,6 +623,7 @@ async function main() {
     explosions.clear()
     rockets.clear()
     character.endFall()
+    soft.reset()
   }
 
   // ── Menus ─────────────────────────────────────────────────────────────────
@@ -632,7 +654,7 @@ async function main() {
     pauseMenu.close()
     preparation++
     isPreparing = false
-    loadingUi.hide()
+    loading.hide()
     void mapMenu.show(screen).then(applyMenuSelection)
   }
 
@@ -650,11 +672,11 @@ async function main() {
     input.engaged = false
     void input.capture()
     isPreparing = true
+    beginLoading(LOADING_PLANS.nextMatch, selection.mapId, selection.session)
     await applyCharacterSelection(selection.characters)
     // Online, everyone starts with the same props in the same places.
     if (selection.mapId !== currentMapId || selection.session.mode === 'online') {
       await loadMap(selection.mapId)
-      loadingUi.show('Preparing the map')
       await prepareMap()
       await updateMinimap()
     }
@@ -727,6 +749,9 @@ async function main() {
     scene.update(spectator.viewpoint, dt)
     particles.update(dt)
     explosions.update(dt)
+    // The driver sits in the car.
+    const others = getOnline()?.others ?? getSquad().members
+    soft.update(dt, cam.three, garage.driving ? others : [player, ...others], garage.cars, weather.current.rain ? STORM_WIND : 1)
     getMatch()?.animate?.(dt)
     smokeSprites?.update(dt)
     flashSprites?.update(dt)
@@ -829,7 +854,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, soft, explosions, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 
