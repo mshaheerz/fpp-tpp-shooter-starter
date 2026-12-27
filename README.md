@@ -1,12 +1,12 @@
 # FPP TPP: a multiplayer browser shooter built with Three.js
 
-An open source **first-person and third-person shooter (FPS / TPS) that runs in the browser**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, cars, weather, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
+An open source **first-person and third-person shooter (FPS / TPS) that runs in the browser**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, drivable cars and a tank, a race track, weather, ragdolls, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
 
 **[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
 
 The demo is for playing alone against bots. Online rooms need the [game's own server](#playing-online).
 
-![Third-person view of a soldier firing next to an explosion in the Scrap Yard map](docs/images/hero.webp)
+![Third-person view of a soldier aiming at an explosion in the Scrap Yard map, which throws a bot through the air](docs/images/hero.webp)
 
 ## Quick start
 
@@ -26,32 +26,39 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | | |
 |---|---|
 | **Two views** | Switch between first and third person at any time. Both show the same body and weapon, and bullets go to the crosshair in both. |
-| **Movement** | Sprint, slide, crouch, lean out of cover, jump, climb ledges, walk up stairs and stand still on slopes. |
+| **Movement** | Sprint, slide, crouch, lie down and crawl, lean out of cover, jump, climb ledges, walk up stairs and stand still on slopes. |
 | **Foot IK** | Feet stand on the real ground, tilted like its surface, on stairs, slopes and kerbs. |
 | **Weight** | Characters lean into turns, catch a sudden stop with their feet and bend their knees when they land. |
-| **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, and feedback on every hit. |
+| **Ragdolls** | The dead fall by physics, pushed by the bullet, blast or car that hit them, and drop their gun. |
+| **Combat** | Two rifles, a bolt-action sniper rifle, pistol, knife and rocket launcher, headshots, explosions that spare those behind cover, crates that break, and feedback on every hit. |
+| **Loadout** | Pick two main guns, your soldier and the enemies' soldier in the menu. After dying, pick other guns. |
 | **Scopes and bag** | Fit a 2x, 3x, 4x or 8x sniper scope and look through it. Carry, swap and drop guns, scopes, ammunition and med kits. |
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
 | **Four modes** | Free roam, Team deathmatch, Battleground with loot and a shrinking zone, and Training. |
-| **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
-| **Vehicles** | Eight cars and trucks and a tank with a cannon, all modelled in code. Drive them, crash them, run people over, or shoot them until they blow up. |
-| **Weather and time of day** | Clear day, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
+| **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places, and those who are out watch the others. |
+| **Vehicles** | Eight cars and trucks and a tank with a cannon. Drive them, crash them, run people over, or shoot them until they blow up. |
+| **Race track** | Timed laps in the Training Ground, with your last and best time on the screen. |
+| **Cloth and ropes** | Flags, nets, washing lines, tyre swings and punching bags move in the wind and give way to people, cars and bullets. |
+| **Weather and time of day** | Clear day, a photographed sky with real clouds, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
 | **Bounced light** | Sunlight bounces off walls and ground, so shade is brighter near sunlit surfaces and rooms are darker inside. |
-| **Graphics settings** | Low, medium and high, or your own mix of light, shadows, resolution and view distance. Low suits slow computers. |
+| **Graphics settings** | Low, medium and high, or your own mix of light, shadows, moving cloth, resolution and view distance. Low suits slow computers. |
 | **Sound** | Recorded gunshots, steps and impacts, with distance, direction and travel time. |
-| **Map Studio** | A visual map editor in the browser, and a command that lets an AI build maps. |
+| **Map Studio** | A visual map editor in the browser, a page to correct how guns are held, and a command that lets an AI build maps. |
+| **Our own models** | The soldiers, most guns and all vehicles were made for this game, by scripts you can change. |
 
 ## Screenshots
 
-| First person | Third person |
+| First person | Through the 8x sniper scope |
 |---|---|
-| ![First-person view firing an AK-47 in a Team deathmatch](docs/images/first-person.webp) | ![Third-person view of the same soldier aiming](docs/images/third-person.webp) |
-| **Driving at sunset in a Battleground** | **The whole map with the next safe zone (Tab)** |
-| ![Driving a green pickup truck through Pine Valley at sunset](docs/images/driving.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
-| **Climbing a container** | **Choosing a mode and a map** |
-| ![Soldier hanging from the edge of a red container](docs/images/ledge.webp) | ![Menu with the game modes, weather and maps](docs/images/menu.webp) |
+| ![First-person view firing a VX-9 at running bots in the Scrap Yard](docs/images/first-person.webp) | ![Round scope picture with a dummy and targets at 50 and 75 metres](docs/images/scope.webp) |
+| **Driving at sunset in a Battleground** | **The tank firing its cannon** |
+| ![Driving a red pickup truck through Pine Valley at sunset](docs/images/driving.webp) | ![Tank on a road in Pine Valley with an explosion in front of it](docs/images/tank.webp) |
+| **A timed lap on the race track** | **The whole map with the next safe zone (Tab)** |
+| ![White race car in front of the start line of the race track](docs/images/race-track.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
+| **Choosing a mode and a map** | **Choosing guns and soldiers** |
+| ![Play page of the menu with four modes, six maps and the match options](docs/images/menu.webp) | ![Loadout page with four main guns and a soldier](docs/images/loadout.webp) |
 
-**The same place in every weather:** clear day, sunset, night, rain, fog and rainy night.
+**One place in six kinds of weather:** clear day, sunset, night, rain, fog and rainy night.
 
 ![Six views of one road in clear day, sunset, night, rain, fog and rainy night](docs/images/weather.webp)
 
@@ -63,14 +70,14 @@ Before free roam and team deathmatch, offline or online, you pick two main guns 
 
 - **Free roam**: fight the guards placed on the map, and come back after dying.
 - **Team deathmatch**: you against a squad of bots, one life per round.
-- **Battleground**: everyone for themselves on a large map. You start with a pistol, find the rest, and stay inside the shrinking safe zone. The last one alive wins. Once you are out, you can watch the others until the end.
-- **Training**: every gun and scope with endless rounds, targets up to 200 m away and dummies that come back. Nobody shoots at you.
+- **Battleground**: everyone for themselves on a large map. You start with a pistol and a knife, find the rest, and stay inside the shrinking safe zone. The last one alive wins. Once you are out, you can watch the others until the end.
+- **Training**: every gun and scope with endless rounds, targets up to 200 m away and dummies that come back. Nobody shoots at you. All nine vehicles stand at the race track, which times your laps.
 
 | Map | Modes | What it's like |
 |---|---|---|
 | Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
 | Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
-| Training Ground | Training | A firing range, and courses for sliding, leaning and climbing |
+| Training Ground | Training | A firing range, courses for sliding, leaning and climbing, and a race track |
 | Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
@@ -87,7 +94,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | `/?map=training-ground` | Training |
 | `/?map=scrap-yard&tdm=6` | Team deathmatch against 6 bots (up to 12) |
 | `/?map=pine-valley&battleground=25` | Battleground with 25 opponents (up to 40) |
-| `&weather=night` | Also `sunset`, `rain`, `fog`, `rainyNight` or `random` |
+| `&weather=night` | Also `clouds`, `sunset`, `rain`, `fog`, `rainyNight` or `random` |
 | `/?join=ABCDE` | Join an online room |
 
 ## Controls
@@ -104,7 +111,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Q / E (hold) | Lean left / right, also through a scope |
 | Space | Jump (hold for full height) |
 | 1 / 2 | Your two main guns |
-| 3 / 4 | Pistol, knife |
+| 3 / 4 | Pistol, knife (in Training, 5 and 6 are the other two main guns) |
 | B | Bag: fit scopes, change guns, drop things. After dying or between rounds: pick other guns |
 | R | Reload |
 | F | Pick up (Battleground), get into or out of a vehicle |
@@ -279,6 +286,14 @@ Each layer adds to the one before it:
 
 First person is the same body seen from the head bone, with the head hidden. Third person moves the camera behind the shoulder, and closer when a wall is in the way.
 
+The hands are fitted to the gun last: [HandGrip.ts](src/character/HandGrip.ts) closes them around whichever gun it is, for every soldier. In first person, each gun has its own places at rest and at the eye ([firstPersonHolds.ts](src/weapon/firstPersonHolds.ts)).
+
+### Ragdolls
+
+When someone dies, [Ragdoll.ts](src/character/Ragdoll.ts) turns the body into connected parts in the physics engine. It carries on with the speed it had, and gets a push where the bullet hit. The muscles let go within about half a second, or at once after a headshot.
+
+To save time, at most six bodies fall like this at once, and the others play a death animation. A body that has come to rest costs nothing more.
+
 ### Slopes, stairs and ledges
 
 The player is a capsule in the physics engine. While it stands on the ground, gravity is off and its height follows the surface, so it never slides down a slope or bounces on stairs ([ground.ts](src/player/ground.ts)).
@@ -289,11 +304,13 @@ The player is a capsule in the physics engine. While it stands on the ground, gr
 | Tallest step to walk up | 0.4 m |
 | Jump height | 1.1 m |
 
+![Soldier hanging from the edge of a red container](docs/images/ledge.webp)
+
 Taller edges can be grabbed and climbed ([ledge.ts](src/player/ledge.ts)). The numbers are in [movementConstants.ts](src/player/movementConstants.ts).
 
 ### Bots
 
-![A bot crouching behind the corner of a wall with its rifle ready](docs/images/enemy-cover-wall.webp)
+![A bot crouching behind a wooden crate while another one runs up along a wall](docs/images/enemy-cover.webp)
 
 ```mermaid
 stateDiagram-v2
@@ -344,10 +361,19 @@ Each new circle lies inside the last one. Outside it you lose health every secon
 | | Damage | Magazine | Rounds per minute | Reload |
 |---|---|---|---|---|
 | AK-47 | 35 | 30 | 600 | 2.4 s |
+| VX-9 | 26 | 30 | 780 | 2.2 s |
+| Sniper rifle | 90 | 5 | 45 | 3.2 s |
+| M7 rocket launcher | by its explosion | 1 | 60 | 3 s |
 | Pistol | 24 | 15 | 360 | 1.6 s |
 | Knife | 60 | | 130 | |
 
-A headshot does 2.5 times the damage, and a vest takes half of a hit until it is used up. Each weapon's numbers, and how it sits in the hand, are in [WeaponData.ts](src/weapon/WeaponData.ts). Add `?debug` to the address to adjust the hold while playing.
+A headshot does 2.5 times the damage, and a vest takes half of a hit until it is used up. The rifles take every scope and the pistol the 2x; the rocket launcher has a sight of its own. Each weapon's numbers, and how it sits in the hand, are in [WeaponData.ts](src/weapon/WeaponData.ts). To change how a gun is held, use the Studio's [Guns page](#correcting-how-guns-are-held).
+
+### Cloth and ropes
+
+Cloth is a net of points that pull on each other, moved by gusts of wind ([PointCloth.ts](src/soft/PointCloth.ts)). People and cars push it aside, and bullets make it twitch. Footballs, tyres and loose sandbags are bodies in the physics engine.
+
+None of it stops anyone or gives cover, so each computer in an online match moves its own. Cloth more than 70 m away or out of sight stands still.
 
 ### Light
 
@@ -386,6 +412,14 @@ flowchart LR
     class LAYOUT,GAME result
 ```
 
+### Correcting how guns are held
+
+![The Guns page with a soldier aiming a VX-9, and sliders for the gun and both hands](docs/images/guns-page.webp)
+
+Press **Guns** in the Studio, or open http://localhost:5173/studio-guns. Pick a soldier, a gun and a view, and move the gun and each hand with sliders. **Save** writes the corrections into the project, and an open game shows them at once. It works in development only.
+
+### Generated layouts
+
 `npm run layouts` generates the first versions of Shooting Range, Suburban Street and Industrial Yard again. It **overwrites** what was saved for them since, including their ramps, platforms and hills.
 
 ## Project layout
@@ -396,24 +430,27 @@ src/
 ├── Player.ts      Movement of the player's capsule (more in player/)
 ├── Camera.ts      First-person, third-person, driving and death views
 ├── Scene.ts       Loads maps, light and props
-├── player/        Ground, stairs, crouching, sliding, leaning, ledges
-├── character/     Models, animation, foot IK, aiming
-├── weapon/        Weapon data, shooting, reloading, knife
+├── player/        Ground, stairs, crouching, crawling, sliding, leaning, ledges
+├── character/     Models, animation, foot IK, hands, aiming, ragdolls
+├── weapon/        Weapon data, shooting, scopes, how guns are held, knife
 ├── ai/            Bots: senses, cover, squads, pathfinding, damage
-├── modes/         Team deathmatch, Battleground, loot, safe zone
+├── modes/         Team deathmatch, Battleground, Training, laps, watching others
 ├── net/           Online matches
 ├── vehicle/       Cars, trucks and the tank; see them all at /vehicles/ with `npm run dev`
+├── soft/          Cloth, ropes, and things that lie around
 ├── light/         Light that bounces between surfaces
 ├── weather/       Time of day, rain, fog, torch
 ├── audio/         Sounds, surroundings, footsteps
 ├── particle/      Muzzle flashes, bullet holes, explosions
-├── maps/          Map list and loader; build/ turns steps into maps
-├── studio/        Map Studio
-├── menu/, ui/     Menus, online lobby, minimap, styles
+├── maps/          Map list and loader; realistic/ makes surfaces, props and plants,
+│                  build/ turns steps into maps
+├── studio/        Map Studio and its Guns page
+├── menu/, ui/     Menus, loadout, bag, online lobby, loading screen, minimap, styles
 ├── setup/         Joins the systems for main.ts
 └── debug/         Debug menu and other tools for development
 server/            Serves the built game and its online rooms
-scripts/           Map command, model tools, dev server plugins
+scripts/           Map command, model tools, dev server plugins; models/ makes the
+                   guns and soldiers in Blender
 public/assets/     Models, animations, sounds and map layouts
 ```
 
@@ -433,13 +470,13 @@ public/assets/     Models, animations, sounds and map layouts
 
 `?debug` shows the older tools (F7 for player physics, F8 for the weapon in the hand), also in development only, and `?nav` draws where bots can walk.
 
-**Size:** the code is about 1 MB compressed on the first load, of which Rapier is 770 KB and Three.js 160 KB. Models and sounds come on top, and each map loads when it is chosen.
+**Size:** the code is about 1.9 MB compressed on the first load, of which Rapier is 1.7 MB and Three.js 170 KB. Models and sounds come on top, and each map loads when it is chosen. [physics-speed.md](docs/physics-speed.md) has measurements of the physics engine.
 
 ## Making it your own
 
 - **A new map:** use the Studio's **New map**, then press **Publish** when it is finished to show it in the menu.
-- **A new character:** add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations. After adding animations of your own, run `npm run slim-animations`, or each one downloads a whole body with it.
-- **A new weapon model:** replace a file in `public/assets/weapons/`, then set its length and grip in [WeaponData.ts](src/weapon/WeaponData.ts).
+- **A new character:** change [soldier.py](scripts/models/soldier.py), which builds the three soldiers in [Blender](https://www.blender.org), or add a Mixamo-rigged `.glb` to `public/assets/character/` and an entry in [characterRegistry.ts](src/character/characterRegistry.ts). It uses the existing animations. After adding animations of your own, run `npm run slim-animations`, or each one downloads a whole body with it.
+- **A new weapon model:** change [guns.py](scripts/models/guns.py), or replace a file in `public/assets/weapons/`. Then set its length and grip in [WeaponData.ts](src/weapon/WeaponData.ts) and the places of the hands in [weaponHolds.ts](src/weapon/weaponHolds.ts).
 - **Other weather:** add an entry to [conditions.ts](src/weather/conditions.ts).
 
 ## Contributing
@@ -448,4 +485,4 @@ Bug reports, ideas, maps and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## License and credits
 
-The code is under the [MIT license](LICENSE). Models, animations and sounds have licenses of their own; [CREDITS.md](CREDITS.md) lists sources.
+The code is under the [MIT license](LICENSE). The soldiers, vehicles and all guns but the sniper rifle were made for this game. Animations, sounds, surfaces and some other models come from other people and have licenses of their own; [CREDITS.md](CREDITS.md) lists the sources.
