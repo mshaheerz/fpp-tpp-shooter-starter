@@ -10,8 +10,10 @@ import { arranged, unit, type Arranged, type ButtonSet } from './layout'
 const LOOK_SPEED = 3
 /** Share of the stick's radius in which nothing happens. */
 const DEAD_ZONE = 0.18
-/** Pushed this many radii, and mostly forward, the player sprints. */
+/** Pushed this many radii, in any direction, the player sprints. */
 const SPRINT_FROM = 1.2
+/** Closer to the edge of the screen (px), a finger can hardly get. */
+const EDGE = 14
 /** A touch of the aim button shorter than this (ms) keeps aiming until the next one. */
 const TAP = 250
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']
@@ -287,14 +289,15 @@ export class TouchControls {
   /** A tap crouches until the next one, and slides while sprinting. */
   private crouch() {
     const { input } = this
-    const isSprinting = input.isDown('ShiftLeft')
+    // Only forward: a slide goes nowhere else.
+    const canSlide = input.isDown('ShiftLeft') && input.isDown('KeyW')
     if (this.isCrouching) {
       this.stand()
       return
     }
     input.press('KeyC')
     // Getting up from the ground is a press as well, and ends crouched.
-    if (isSprinting) input.release('KeyC')
+    if (canSlide) input.release('KeyC')
     else this.isCrouching = true
   }
 
@@ -322,8 +325,12 @@ export class TouchControls {
     hold('KeyS', isMoving && dy / length > 0.38)
     hold('KeyA', isMoving && -dx / length > 0.38)
     hold('KeyD', isMoving && dx / length > 0.38)
-    const sprints = length > SPRINT_FROM && -dy / length > 0.7
-    if (sprints) this.stand()
+    // With less room than that up to the edge of the screen, the edge will do.
+    const roomX = (dx < 0 ? this.stickAt.x : innerWidth - this.stickAt.x) - EDGE
+    const roomY = (dy < 0 ? this.stickAt.y : innerHeight - this.stickAt.y) - EDGE
+    const room = Math.min(roomX * length / Math.max(Math.abs(dx), 1e-3), roomY * length / Math.max(Math.abs(dy), 1e-3)) / radius
+    const sprints = length > Math.max(0.7, Math.min(SPRINT_FROM, room))
+    if (sprints && !input.isDown('ShiftLeft')) this.stand()
     hold('ShiftLeft', sprints)
     stick.element.classList.toggle('is-sprinting', sprints)
   }

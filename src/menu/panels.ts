@@ -126,7 +126,7 @@ const CONTROLS: Array<[group: string, controls: Control[]]> = [
 
 const TOUCH_HELP: Array<[action: string, how: string]> = [
   ['Look around', 'Drag on the right side, or drag the fire or aim button'],
-  ['Sprint', 'Push the stick far forward'],
+  ['Sprint', 'Push the stick far, in any direction'],
   ['Slide', 'Tap crouch while sprinting'],
   ['Aim, scope', 'Tap to start and stop. Hold to aim only that long'],
   ['Change guns', 'Tap a gun at the bottom'],
