@@ -35,6 +35,16 @@ Every change is kept in the browser until you save it. **Discard** goes back to 
 | `Ctrl+D` `Ctrl+A` `Ctrl+S` | Duplicate, select all, save |
 | `Del` | Delete |
 
+## Correcting how guns are held
+
+Press **Guns** in the toolbar, or open http://localhost:5173/studio-guns. It needs the dev server.
+
+1. Pick a soldier, a gun and a view: first or third person, aiming or not.
+2. Move and turn the gun, the right hand or the left hand with the sliders, or type a number. **Look from any side** shows the first-person hands from outside.
+3. Press **Save**. An open game shows it at once. **Reset** goes back to how the gun was made.
+
+The gun has its own correction for each first-person view and one for third person. A hand's correction counts everywhere. They are kept in `src/weapon/corrections.json`. The knife isn't there, because its hands follow its own animations.
+
 ## Building maps with an AI
 
 An AI that can run commands, such as Claude Code, uses the same maps without a mouse. Ask it for a map and it finds its way from `AGENTS.md`:

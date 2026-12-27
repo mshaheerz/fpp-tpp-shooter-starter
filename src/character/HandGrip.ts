@@ -159,6 +159,7 @@ export class HandGrip {
       if (target) {
         _gunAt.copy(target.at)
         _gunTurn.copy(target.turn)
+        if (mount.tilt) _gunTurn.multiply(mount.tilt)
       }
       _gun.compose(_gunAt, _gunTurn, _size)
       this.hands.forEach((hand, i) => {

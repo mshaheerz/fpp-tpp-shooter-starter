@@ -13,11 +13,11 @@ const PITCH_LIMIT = Math.PI / 2 - 0.01
 const MOUSE_SENSITIVITY = 0.0022
 
 // A larger near plane gives distant surfaces enough depth precision not to flicker.
-const NEAR = 0.05
+export const NEAR = 0.05
 export const CAMERA_FAR = 400
 
-const FOV_HIP = 75
-const FOV_ADS = 55
+export const FOV_HIP = 75
+export const FOV_ADS = 55
 const ADS_LERP = 10 // 1/s — how fast FOV reaches the target (higher = snappier)
 const ADS_SENS_MULTIPLIER = 0.5
 /** Seconds to bring a scope up to the eye, and to take it down again. */

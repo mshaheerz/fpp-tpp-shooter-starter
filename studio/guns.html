@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guns - Map Studio</title>
+</head>
+<body>
+  <div id="toolbar">
+    <div class="logo">Guns</div>
+    <a class="tb-btn" href="studio">Back to the maps</a>
+    <div class="tb-sep"></div>
+    <div id="soldier-dropdown"></div>
+    <div id="gun-dropdown"></div>
+    <div class="tb-sep"></div>
+    <div id="views" class="choices" role="group" aria-label="View"></div>
+    <label class="tb-check" id="around-label"><input type="checkbox" id="around" /> Look from any side</label>
+    <div class="tb-spacer"></div>
+    <span id="draft-state"></span>
+    <button id="save-btn" class="tb-btn primary" title="Write the corrections into the project (Ctrl+S)">Save</button>
+  </div>
+  <div id="viewport" class="beside-panel"><div id="aim-dot" class="aim-dot"></div></div>
+  <div id="inspector-panel"></div>
+  <div id="status"></div>
+  <div id="toast" role="status"></div>
+  <div id="loading-map">Loading the soldier…</div>
+  <script type="module" src="/src/studio/guns/index.ts"></script>
+</body>
+</html>

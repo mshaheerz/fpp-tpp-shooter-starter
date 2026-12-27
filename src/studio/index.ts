@@ -77,6 +77,8 @@ function setupToolbar() {
   onClick('discard-btn', () => void discardDraft())
   onClick('publish-btn', () => void togglePublished())
   onClick('run-btn', () => void playMap())
+  // It writes into the project, which only the dev server can.
+  byId('guns-link').hidden = !import.meta.env.DEV
   onClick('save-btn', () => void saveToGame())
   // Only the dev server can write files.
   byId('save-btn').hidden = !import.meta.env.DEV

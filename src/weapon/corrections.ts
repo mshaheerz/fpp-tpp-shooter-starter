@@ -22,6 +22,15 @@ export type Corrections = Partial<Record<WeaponId, Partial<Record<CorrectedPart,
 /** Saved by the Studio in `corrections.json`, and changed there while it is open. */
 export const corrections = file as unknown as Corrections
 
+// An open game shows what the Studio saves without starting again.
+if (import.meta.hot) {
+  import.meta.hot.accept('./corrections.json', (changed) => {
+    if (!changed) return
+    for (const id of Object.keys(corrections) as WeaponId[]) delete corrections[id]
+    Object.assign(corrections, changed.default)
+  })
+}
+
 const DEG = Math.PI / 180
 const _euler = new Euler()
 

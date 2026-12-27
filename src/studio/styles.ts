@@ -146,6 +146,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tb-btn.delete { border-color: var(--danger); color: var(--danger); }
 .hint { font-size: 12px; color: var(--text-dim); }
 
+/* === Guns page === */
+a.tb-btn { text-decoration: none; }
+#viewport.beside-panel { inset: 44px var(--panel-width) 0 0; }
+.aim-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.choices { display: flex; gap: 4px; }
+.tb-check { display: flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 12px; white-space: nowrap; }
+.tb-check input { accent-color: var(--accent); }
+.correct-head { display: flex; justify-content: space-between; align-items: center; }
+.correct-head .inspector-section-title { margin: 0; }
+.correct-row { display: grid; grid-template-columns: 62px 1fr 58px 16px; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; }
+.correct-row span, .correct-row small { color: var(--text-dim); }
+.correct-row input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
+.correct-row input[type=number] { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 2px 4px; }
+
 /* === Status Bar === */
 #status {
   position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 90;

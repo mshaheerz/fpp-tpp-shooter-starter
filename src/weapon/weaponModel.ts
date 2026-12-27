@@ -59,7 +59,7 @@ export function mountWeapon(model: Object3D, hand: Object3D, mount: WeaponMount,
   model.scale.setScalar(scale)
   model.position.set(...mount.palm).divideScalar(handScale).sub(_grip)
   // `HandGrip` moves the model with the hand, and needs this place again.
-  model.userData.mount = { position: model.position.clone(), quaternion: model.quaternion.clone() }
+  model.userData.mount = { position: model.position.clone(), quaternion: model.quaternion.clone(), tilt: tilt?.clone() }
   hand.add(model)
 }
 
