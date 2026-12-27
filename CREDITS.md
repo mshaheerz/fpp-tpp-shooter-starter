@@ -19,6 +19,7 @@ All CC0. The recordings were cut, mixed and levelled for the game.
 | Steps on grass and concrete | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) |
 | Steps on sand, bullets hitting soft ground | [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) by Corsica_S, extracted by Iwan Gabovitch |
 | Steps on wood, cloth, knife, empty gun | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) by Kenney |
+| Pulling the pin of a grenade and throwing it | Mixed from the recordings in this table: empty gun, pistol slide, cloth, knife, metal hits and shells |
 | Body hits, falls and landings | [37 hits/punches](https://opengameart.org/content/37-hitspunches) |
 | Bullets hitting concrete, wood and metal, shells | [Impact](https://opengameart.org/content/impact) by qubodup, [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx), [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
 | Wind and leaves in the background | "Autumn Forest" from [CC0 nature, rain and water ambiences](https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min) by yorgen (AustralWaves) |

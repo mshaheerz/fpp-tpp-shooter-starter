@@ -132,25 +132,6 @@ export function rocketLaunch(rate: number): Samples {
     .finish()
 }
 
-/** The ring is pulled out of a grenade and the lever springs off. */
-export function pin(rate: number): Samples {
-  return new Sound(rate, 0.5, 78)
-    .noise(0, 0.05, 2200, 9000, 0.35, (t) => decay(t, 0.03))
-    .metal(0.05, 3100, 0.12, 0.8)
-    .metal(0.17, 2250, 0.16, 0.6)
-    .metal(0.24, 4100, 0.2, 0.3)
-    .finish()
-}
-
-/** An arm that swings and lets go of something heavy. */
-export function toss(rate: number): Samples {
-  return new Sound(rate, 0.5, 79)
-    .noise(0, 0.34, 250, 1500, 1, (t) => Math.sin(Math.PI * Math.min(1, t / 0.34)) ** 2)
-    .noise(0.08, 0.2, 1200, 4500, 0.35, (t) => Math.sin(Math.PI * Math.min(1, t / 0.2)) ** 2)
-    .noise(0, 0.12, 400, 2600, 0.3, (t) => decay(t, 0.08))
-    .finish()
-}
-
 /** A bullet that hits a body: a dull thud, and something wet. */
 export function fleshHit(rate: number): Samples {
   return new Sound(rate, 0.3, 80)

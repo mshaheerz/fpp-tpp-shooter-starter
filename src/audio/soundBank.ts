@@ -33,8 +33,6 @@ const GENERATED = {
   explosion: { make: synth.explosion, level: 1, jitter: 0.12, reach: 20, maxDistance: 400 },
   rocketLaunch: { make: synth.rocketLaunch, level: 0.9, jitter: 0.05, reach: 16, maxDistance: 400 },
   smoke: { make: synth.smoke, level: 0.5, jitter: 0.08, reach: 6 },
-  pin: { make: synth.pin, level: 0.4, jitter: 0.04, reach: 4 },
-  toss: { make: synth.toss, level: 0.4, jitter: 0.08, reach: 4 },
   fleshHit: { make: synth.fleshHit, level: 0.55, jitter: 0.14 },
   uiMove: { make: synth.uiMove, level: 0.14 },
   uiSelect: { make: synth.uiSelect, level: 0.3 },
@@ -64,6 +62,8 @@ const RECORDED = {
   pistolSlide: { files: ['weapons/pistol-slide'], level: 0.35, jitter: 0.04 },
   dryFire: { files: ['weapons/dry-fire'], level: 0.35, jitter: 0.05 },
   shell: { files: files('weapons/shell', 3), level: 0.09, jitter: 0.12 },
+  pin: { files: ['weapons/grenade-pin'], level: 0.5, jitter: 0.04, reach: 4 },
+  toss: { files: files('weapons/grenade-throw', 2), level: 0.45, jitter: 0.06, reach: 4 },
   swing: { files: files('weapons/knife', 2), level: 0.35, jitter: 0.1 },
 
   stepGrass: { files: files('steps/grass', 6), level: 0.22, jitter: 0.1 },
