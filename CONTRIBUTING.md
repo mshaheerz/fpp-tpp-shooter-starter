@@ -56,6 +56,6 @@ That's fine. [AGENTS.md](AGENTS.md) has instructions for them. Read and play wha
 
 ## License
 
-By contributing, you agree that your code is released under the project's [MIT license](LICENSE).
+By contributing, you agree that your code is released under the project's [Apache License 2.0](LICENSE), and guns, soldiers and vehicles you make for the game under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Everyone here is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).

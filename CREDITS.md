@@ -1,6 +1,24 @@
 # Credits
 
-Sounds, models and animations made by other people. The MIT license in [LICENSE](LICENSE) covers the game's own code, not these files. Each one keeps its own license, listed below.
+Who made the models, sounds and animations, and what their licenses are. The Apache License 2.0 in [LICENSE](LICENSE) covers the game's own code. It does not cover the files by other people listed here; each one keeps its own license.
+
+## Models made for this game
+
+These are by [mshaheerz](https://github.com/mshaheerz) and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). You may use and change them, also in games you sell, if you name the author, link to the license and say what you changed.
+
+| Models | Where |
+| --- | --- |
+| AK-47, VX-9, pistol, knife and rocket launcher | `ak47.glb`, `vx9.glb`, `pistol.glb`, `knife.glb` and `launcher.glb` in `public/assets/weapons`, and their pictures |
+| Soldiers Ranger, Scout and Breacher | `ranger.glb`, `scout.glb` and `breacher.glb` in `public/assets/character` |
+| All nine vehicles | Built by the code in `src/vehicle/models` when the game runs |
+
+A line you can copy:
+
+> Models from [FPP TPP Shooter Starter](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The scripts and code that build these models are code, under the Apache License 2.0.
+
+## Files by other people
 
 - **CC0:** public domain. Free to use in a game without asking or naming the author. Listed anyway, as thanks and so the source can be checked.
 - **CC BY 4.0:** free to use, but the author must be named.
@@ -8,7 +26,7 @@ Sounds, models and animations made by other people. The MIT license in [LICENSE]
 
 Add a line here when you add a sound or model, and check that its license allows use in a game.
 
-## Sounds (`public/assets/sfx`)
+### Sounds (`public/assets/sfx`)
 
 All CC0. The recordings were cut, mixed and levelled for the game.
 
@@ -26,7 +44,7 @@ All CC0. The recordings were cut, mixed and levelled for the game.
 | Street in the background | [High traffic road sounds](https://opengameart.org/content/high-traffic-road-sounds) by IgnasD |
 | Machines in the background | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) by rubberduck |
 
-## Maps (`public/assets/maps`)
+### Maps (`public/assets/maps`)
 
 | File | Source | License |
 | --- | --- | --- |
@@ -35,7 +53,7 @@ All CC0. The recordings were cut, mixed and levelled for the game.
 
 The other maps were made for this game from the models below.
 
-## Characters and animations (`public/assets/character`)
+### Characters and animations (`public/assets/character`)
 
 | File | Source | License |
 | --- | --- | --- |
@@ -45,13 +63,13 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 
 `ranger.glb`, `scout.glb` and `breacher.glb` were made for this game by `scripts/models/soldier.py`. Their bodies and gear are our own. Their bones have the names and directions of the Mixamo skeleton, so that the animations fit.
 
-## Sky (`public/assets/sky`)
+### Sky (`public/assets/sky`)
 
 | File | Source | License |
 | --- | --- | --- |
 | `clouds.webp`, `clouds-light.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Poly Haven, made smaller | CC0 |
 
-## Weapons (`public/assets/weapons`)
+### Weapons (`public/assets/weapons`)
 
 | File | Source | License |
 | --- | --- | --- |
@@ -59,7 +77,7 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 
 The AK-47, VX-9, pistol, knife and rocket launcher were made for this game. `scripts/models` builds and paints them in Blender.
 
-## Realistic props and surfaces (`public/assets/real`)
+### Realistic props and surfaces (`public/assets/real`)
 
 All CC0, from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), made smaller and lighter for the game.
 
@@ -81,7 +99,7 @@ All CC0, from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambien
 The crates, containers, walls, sandbags, tanks, targets, trees and crops that wear these surfaces are made in code.
 Buildings, roads and fences keep the shape of the Kenney models below.
 
-## Props and effects (`public/assets/kenney`)
+### Props and effects (`public/assets/kenney`)
 
 All CC0.
 
@@ -96,3 +114,7 @@ All CC0.
 | `suburban` | City Kit Suburban by [Kenney](https://kenney.nl) |
 | `survival` | [Survival Kit](https://opengameart.org/content/survival-kit) by Kenney |
 | `structures` | Made for this game by `npm run structures` |
+
+### Rogue Engine files
+
+`_Rogue`, `file-server.js` and `tsconfig.rogue.json` came with the [Rogue Engine](https://rogueengine.io) editor and belong to its makers. The game does not use them, and the licenses above do not cover them.

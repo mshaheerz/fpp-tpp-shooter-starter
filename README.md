@@ -485,4 +485,30 @@ Bug reports, ideas, maps and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## License and credits
 
-The code is under the [MIT license](LICENSE). The soldiers, vehicles and all guns but the sniper rifle were made for this game. Animations, sounds, surfaces and some other models come from other people and have licenses of their own; [CREDITS.md](CREDITS.md) lists the sources.
+You may use, change and sell what you make from this project, as long as you give credit.
+
+| What | License | What you must do |
+|---|---|---|
+| The code | [Apache License 2.0](LICENSE) | When you share a copy or a changed version, include the license, keep the credit in [NOTICE](NOTICE), and mark the files you changed |
+| The guns, soldiers and vehicles made for this game | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Name the author, link to the license and say what you changed |
+| The sniper rifle, animations, sounds, surfaces and other files by other people | Their own, listed in [CREDITS.md](CREDITS.md) | Follow each file's license |
+
+Copies taken while the project was under the MIT license stay under MIT.
+
+### How to credit
+
+Copy this into your README, your website or your game's credits:
+
+```md
+Based on [FPP TPP Shooter Starter](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz (code: Apache 2.0, models: CC BY 4.0).
+```
+
+For plain text, such as a credits screen:
+
+```text
+Based on FPP TPP Shooter Starter by mshaheerz
+https://github.com/mshaheerz/fpp-tpp-shooter-starter
+Code: Apache 2.0. Models: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+```
+
+The code's license asks for the credit in the files you share, not on the screen. Showing it in your game too is appreciated.
