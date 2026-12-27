@@ -39,7 +39,7 @@ export const FIRST_PERSON_HOLDS: Partial<Record<WeaponId, FirstPersonHold>> = {
   pistol: {
     rest: { at: [0.085, -0.15, 0.37], turn: [2, 4, 0] },
     sights: { rear: [-0.09, 0.0757, 0], front: [0.08, 0.0757, 0], distance: 0.42 },
-    shoulders: { right: [0.22, -0.42, 0.05], left: [0.22, -0.42, 0.1] },
+    shoulders: { right: [0.26, -0.3, -0.05], left: [0.08, -0.46, 0.05] },
     magazine: [-0.1, -0.13, -0.02],
   },
   launcher: {
