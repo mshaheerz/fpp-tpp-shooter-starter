@@ -7,7 +7,7 @@ export interface Throwable {
   key: string
   /** Seconds from the throw to the bang, or to the smoke. */
   fuse: number
-  /** Seconds from pulling the pin, for one whose countdown can begin in the hand. */
+  /** Seconds from pulling the pin, for one whose countdown begins in the hand. */
   heldFuse?: number
 }
 

@@ -57,15 +57,34 @@ const THRUST: KnifePose[] = [
   { time: 0.48, ...GUARD },
 ]
 
-/** A grenade in the raised right hand, and throwing it. It leaves the hand after `RELEASE_TIME`. */
-const RAISED: Omit<KnifePose, 'time'> = {
-  right: { at: [0.27, -0.06, 0.27], blade: [-0.45, 0.75, -0.1] },
-  left: { at: [-0.13, -0.24, 0.36], blade: [0.5, 0.8, 0.2] },
-  turn: 0.45,
+/** A grenade carried low in front of the chest. */
+const CARRIED: Omit<KnifePose, 'time'> = {
+  right: { at: [0.16, -0.15, 0.4], blade: [-0.3, 0.9, 0.25] },
+  left: { at: [-0.17, -0.36, 0.24], blade: [0.4, 0.85, 0.2] },
+  turn: 0.05,
 }
+const THROW_READY: KnifePose[] = [
+  { time: 0, ...CARRIED },
+  { time: 1.4, ...CARRIED, right: { ...CARRIED.right, at: [0.16, -0.157, 0.397] } },
+  { time: 2.8, ...CARRIED },
+]
+/** With the pin out, the arm is drawn back and the other one points ahead. */
+const RAISED: Omit<KnifePose, 'time'> = {
+  right: { at: [0.3, 0, 0.2], blade: [-0.45, 0.75, -0.3] },
+  left: { at: [-0.12, -0.15, 0.48], blade: [0.5, 0.8, 0.2] },
+  turn: 0.6,
+}
+/** The left hand comes to the grenade and pulls the pin out. */
+const PULL: KnifePose[] = [
+  { time: 0, ...CARRIED },
+  { time: 0.12, right: { at: [0.1, -0.15, 0.4], blade: [-0.3, 0.9, 0.2] }, left: { at: [0.01, -0.12, 0.41], blade: [0.5, 0.8, 0.2] }, turn: 0.05 },
+  { time: 0.22, right: { at: [0.16, -0.16, 0.34], blade: [-0.35, 0.85, 0.1] }, left: { at: [-0.16, -0.2, 0.36], blade: [0.5, 0.8, 0.2] }, turn: 0.25 },
+  { time: 0.42, ...RAISED },
+]
+/** Throwing it. It leaves the hand after `RELEASE_TIME`. */
 const THROW_HOLD: KnifePose[] = [
   { time: 0, ...RAISED },
-  { time: 1.2, ...RAISED, right: { ...RAISED.right, at: [0.27, -0.067, 0.265] } },
+  { time: 1.2, ...RAISED, right: { ...RAISED.right, at: [0.3, -0.007, 0.196] } },
   { time: 2.4, ...RAISED },
 ]
 const THROW: KnifePose[] = [
@@ -77,7 +96,7 @@ const THROW: KnifePose[] = [
 ]
 export const RELEASE_TIME = 0.17
 export const THROW_TIME = 0.5
-const CLIPS: Record<string, KnifePose[]> = { knife_hold: HOLD, knife_slash: SLASH, knife_thrust: THRUST, throw_hold: THROW_HOLD, throw: THROW }
+const CLIPS: Record<string, KnifePose[]> = { knife_hold: HOLD, knife_slash: SLASH, knife_thrust: THRUST, throw_ready: THROW_READY, throw_pull: PULL, throw_hold: THROW_HOLD, throw: THROW }
 
 const FRAME_TIME = 1 / 60
 /** Radians the chest leans forward. */

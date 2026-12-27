@@ -1,11 +1,9 @@
 import { Vector3, type Object3D } from 'three'
 import type { CameraRig } from '../Camera'
 import { RELEASE_TIME, THROW_TIME } from '../character/knifeClips'
-import { TAP_TIME } from '../common/HeldButton'
 import type { InputManager } from '../InputManager'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Player } from '../Player'
-import { settings } from '../settings'
 import type { WeaponLogicSystem } from './WeaponLogicSystem'
 import { ALL_THROWABLES, createThrowableModel, THROWABLES, type ThrowableId } from './throwables'
 import type { ThrowPath } from './Thrown'
@@ -40,17 +38,15 @@ export interface ThrowingDeps {
 }
 
 /**
- * Holding a key pulls the pin and shows where a grenade would go; letting go
- * throws it. After a tap it stays in the hand, and holding the key or the
- * trigger goes on from there.
+ * A key takes a grenade in the hand, and puts it away again. Pressing the
+ * trigger pulls the pin, which starts the countdown, and shows where the
+ * grenade would go; letting go throws it.
  */
 export class Throwing {
   /** What the player holds ready. */
   ready: ThrowableId | null = null
   /** The throw that is going on. */
   private thrown: { id: ThrowableId; age: number; hasLeft: boolean } | null = null
-  /** What is held down to throw it on letting go, and for how long (s). */
-  private held: { by: 'key' | 'trigger'; time: number } | null = null
   private isPulled = false
   /** Seconds until it blows up, once the countdown runs. */
   private left: number | null = null
@@ -80,23 +76,25 @@ export class Throwing {
     if (this.thrown) this.goOn(this.thrown, dt)
     else if (this.ready) {
       if (input.wasPressed('Mouse2') || input.wasPressed(CANCEL_KEY) || input.muted) this.cancel()
-      else this.hold(this.ready, isFirePressed, dt)
+      else this.hold(this.ready, isFirePressed)
     } else this.take()
     if (this.left !== null) this.count(dt)
-    logic.throwPose = this.ready || this.thrown ? 'throw_hold' : null
+    logic.throwPose = this.isPulled || this.thrown ? 'throw_hold' : this.ready ? 'throw_ready' : null
     this.showInHand()
   }
 
   /** Show the way it would go, once the view is where it will be drawn from. */
   showPath() {
     const { path, player } = this.deps
-    if (!this.ready) return path.hide()
+    if (!this.isPulled) return path.hide()
     this.aim()
     path.show(_from, _velocity, player.body)
   }
 
   cancel() {
-    this.ready = this.thrown = this.held = this.left = null
+    // The gun must not fire because the trigger is still held.
+    if (this.isPulled) this.deps.input.lmb = false
+    this.ready = this.thrown = this.left = null
     this.isPulled = false
     this.deps.logic.throwPose = null
     this.showInHand()
@@ -110,36 +108,23 @@ export class Throwing {
     if (!id || logic.throwables[id] <= 0) return
     logic.interrupt()
     this.ready = id
-    this.held = { by: 'key', time: 0 }
     this.deps.onReady()
   }
 
-  private hold(id: ThrowableId, isFirePressed: boolean, dt: number) {
+  private hold(id: ThrowableId, isFirePressed: boolean) {
     const { input } = this.deps
-    const { key } = THROWABLES[id]
-    if (!this.held) {
-      const other = ALL_THROWABLES.find((one) => one !== id && input.wasPressed(THROWABLES[one].key))
-      if (other) return this.take()
-      const by = isFirePressed ? 'trigger' : input.wasPressed(key) ? 'key' : null
-      if (!by) return
-      this.held = { by, time: 0 }
-      this.pull(id)
-    }
-    this.held.time += dt
-    const isDown = this.held.by === 'trigger' ? input.lmb : input.isDown(key)
-    if (isDown && this.held.time >= TAP_TIME) this.pull(id)
-    if (isDown && !(this.held.by === 'key' && isFirePressed)) return
-    if (this.isPulled || isDown) this.begin(id)
-    // It was only a tap.
-    else this.held = null
+    if (this.isPulled) {
+      if (!input.lmb) this.begin(id)
+    } else if (isFirePressed) this.pull(id)
+    else if (input.wasPressed(THROWABLES[id].key)) this.cancel()
+    else this.take()
   }
 
   private pull(id: ThrowableId) {
-    if (this.isPulled) return
     this.isPulled = true
+    this.left = THROWABLES[id].heldFuse ?? null
+    this.deps.logic.act('throw_pull', 1)
     this.deps.onPull()
-    const { heldFuse } = THROWABLES[id]
-    if (heldFuse && settings.grenadeCountdown === 'holding') this.left = heldFuse
   }
 
   private count(dt: number) {
@@ -161,7 +146,7 @@ export class Throwing {
   }
 
   private begin(id: ThrowableId) {
-    this.ready = this.held = null
+    this.ready = null
     this.isPulled = false
     this.thrown = { id, age: 0, hasLeft: false }
     this.deps.logic.act('throw', 1)

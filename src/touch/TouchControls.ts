@@ -23,7 +23,6 @@ const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']
 const KIT = [...ALL_THROWABLES, 'knife'] as const
 type KitId = (typeof KIT)[number]
 const KIT_NAMES: Record<KitId, string> = { grenade: THROWABLES.grenade.name, smoke: THROWABLES.smoke.name, knife: 'Knife' }
-const THROW_KEYS = ALL_THROWABLES.map((id) => THROWABLES[id].key)
 const MAP_PLACE = BUTTONS.foot.find(({ id }) => id === 'map')!.place
 
 type Finger = { button: ButtonKind | null; x: number; y: number; isStick: boolean }
@@ -106,7 +105,7 @@ export class TouchControls {
   letGo() {
     for (const id of [...this.fingers.keys()]) this.lift(id, true)
     this.isCrouching = this.isMapOpen = this.isKitOpen = this.isRowOpen = false
-    for (const key of ['KeyC', 'Tab', ...THROW_KEYS]) this.input.release(key)
+    for (const key of ['KeyC', 'Tab']) this.input.release(key)
     this.input.lmb = this.input.rmb = false
   }
 
@@ -260,7 +259,7 @@ export class TouchControls {
       return
     }
     if (this.cancel.contains(target)) {
-      this.putAway()
+      this.tapKey(CANCEL_KEY)
       return
     }
     const element = target.closest<HTMLElement>('[data-button]')
@@ -320,11 +319,10 @@ export class TouchControls {
     if (button.id === 'fire' || button.id === 'fireLeft' || button.id === 'cannon') {
       const isStillHeld = [...this.fingers.values()].some((other) => other.button?.id === 'fire' || other.button?.id === 'fireLeft' || other.button?.id === 'cannon')
       this.input.lmb = isStillHeld
+      // Dragged onto the cross, or taken away: it is not thrown.
+      if (this.state?.throwing && (wasTaken || isInside(this.cancel, finger))) this.tapKey(CANCEL_KEY)
     }
     if (button.id === 'machineGun' || button.id === 'aim') this.input.rmb = false
-    if (button.id !== 'kit' || this.kit === 'knife') return
-    if (wasTaken || isInside(this.cancel, finger)) this.putAway()
-    else this.releaseThrowables()
   }
 
   private press({ id, key }: ButtonKind, target: Element) {
@@ -391,18 +389,7 @@ export class TouchControls {
 
   private useKit() {
     this.isKitOpen = false
-    if (this.kit === 'knife') this.tapKey(this.knifeKey)
-    // It is thrown when the finger is lifted, unless this was a tap.
-    else this.input.press(THROWABLES[this.kit].key)
-  }
-
-  private releaseThrowables() {
-    for (const key of THROW_KEYS) this.input.release(key)
-  }
-
-  private putAway() {
-    this.tapKey(CANCEL_KEY)
-    this.releaseThrowables()
+    this.tapKey(this.kit === 'knife' ? this.knifeKey : THROWABLES[this.kit].key)
   }
 
   /** A tap crouches until the next one, and slides while sprinting. */

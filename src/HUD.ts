@@ -488,7 +488,7 @@ export class HUD {
   private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing, throwing, countdown }: HUDFrame) {
     const cx = this.width / 2
     if (countdown) this.drawCountdown(countdown, cx, this.height * 0.3)
-    if (throwing && !isTouch) this.edgedText(countdown ? 'Let go to throw' : 'Hold the key or the left button, and let go to throw. Right click puts it away', cx, this.height * 0.72, 21, WHITE)
+    if (throwing && !isTouch) this.edgedText(countdown ? 'Let go to throw' : 'Hold the left button to aim, let go to throw. Right click puts it away', cx, this.height * 0.72, 21, WHITE)
     if (prompt && !isTouch) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
     // What can be done has a button there.
     else if (prompt && (promptKey || isBagFull)) this.edgedText(prompt, cx, this.height * 0.64, 23, WHITE)
