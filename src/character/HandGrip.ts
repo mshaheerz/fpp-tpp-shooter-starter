@@ -62,6 +62,7 @@ const _shoulder = new Vector3()
 const _elbow = new Vector3()
 const _wrist = new Vector3()
 const _hand = new Vector3()
+const _unused = new Vector3()
 const _direction = new Vector3()
 const _pole = new Vector3()
 const _from = new Vector3()
@@ -128,7 +129,11 @@ export class HandGrip {
       this.gun = gun
       gun.position.copy(mount.position)
       gun.quaternion.copy(mount.quaternion)
-      gun.updateWorldMatrix(true, false)
+      for (const { upper, lower, hand } of this.hands) {
+        upper.bone.parent!.updateWorldMatrix(true, false)
+        place(upper.bone, lower.bone, hand.bone)
+      }
+      place(gun)
       _gun.copy(gun.matrixWorld).decompose(_gunAt, _gunTurn, _size)
 
       const poses = this.posesFor(id)
@@ -137,7 +142,7 @@ export class HandGrip {
 
       // The hand has moved, the gun stays.
       const { bone } = this.hands[0].hand
-      bone.updateWorldMatrix(true, false)
+      place(bone)
       _gun.premultiply(_grip.copy(bone.matrixWorld).invert()).decompose(gun.position, gun.quaternion, _size)
     }
     for (const hand of this.hands) shareTwist(hand)
@@ -161,9 +166,9 @@ export class HandGrip {
       _gunAt.sub(_wrist).applyQuaternion(_swing).add(_wrist)
 
       _at.copy(poses[1].position).applyQuaternion(_gunTurn).add(_gunAt)
-      leftHand.upper.bone.getWorldPosition(_shoulder)
-      leftHand.lower.bone.getWorldPosition(_elbow)
-      leftHand.hand.bone.getWorldPosition(_wrist)
+      _shoulder.setFromMatrixPosition(leftHand.upper.bone.matrixWorld)
+      _elbow.setFromMatrixPosition(leftHand.lower.bone.matrixWorld)
+      _wrist.setFromMatrixPosition(leftHand.hand.bone.matrixWorld)
       const tooFar = _at.distanceTo(_shoulder) - (_shoulder.distanceTo(_elbow) + _elbow.distanceTo(_wrist)) * EASY_REACH
       if (tooFar > 0) _gunAt.addScaledVector(_shoulder.sub(_at).normalize(), tooFar * left * right)
     }
@@ -175,18 +180,20 @@ export class HandGrip {
     const { upper, lower, hand, fingers } = arm
     _at.copy(pose.position).applyQuaternion(_gunTurn).add(_gunAt)
     _turn.copy(_gunTurn).multiply(pose.rotation)
-    hand.bone.getWorldQuaternion(_swing)
+    worldTurn(hand.bone, _swing)
     _turn.copy(_swing.slerp(_turn, share))
-    _at.lerpVectors(hand.bone.getWorldPosition(_wrist), _at, share)
+    _at.lerpVectors(_wrist.setFromMatrixPosition(hand.bone.matrixWorld), _at, share)
 
     const reach = findElbow(arm, _at)
     _to.copy(_elbow).sub(_shoulder)
-    swing(upper.bone, lower.bone.getWorldPosition(_from).sub(_shoulder), _to)
-    lower.bone.getWorldPosition(_elbow)
-    hand.bone.getWorldPosition(_wrist)
+    swing(upper.bone, _from.setFromMatrixPosition(lower.bone.matrixWorld).sub(_shoulder), _to)
+    place(upper.bone, lower.bone, hand.bone)
+    _elbow.setFromMatrixPosition(lower.bone.matrixWorld)
+    _wrist.setFromMatrixPosition(hand.bone.matrixWorld)
     _to.copy(_shoulder).addScaledVector(_direction, reach).sub(_elbow)
     swing(lower.bone, _from.copy(_wrist).sub(_elbow), _to)
-    hand.bone.parent!.getWorldQuaternion(_parent)
+    place(lower.bone)
+    worldTurn(hand.bone.parent!, _parent)
     hand.bone.quaternion.copy(_parent.invert().multiply(_turn))
 
     fingers.forEach((joints, f) => joints.forEach(({ bone }, j) => bone.quaternion.slerp(pose.fingers[f][j], share)))
@@ -205,14 +212,28 @@ export class HandGrip {
 
 const _grip = new Matrix4()
 
+/** Work out where bones are, each after its parent. Going up the whole body for every question is slow. */
+function place(...bones: Object3D[]) {
+  for (const bone of bones) {
+    bone.updateMatrix()
+    bone.matrixWorld.multiplyMatrices(bone.parent!.matrixWorld, bone.matrix)
+  }
+}
+
+/** The world rotation of a bone that is in place. */
+function worldTurn(bone: Object3D, out: Quaternion): Quaternion {
+  bone.matrixWorld.decompose(_unused, out, _unused)
+  return out
+}
+
 /**
  * Where the elbow goes (`_elbow`) when the hand reaches for `target`, bent the way
  * it is now. Also sets `_shoulder` and `_direction`, and returns the reach.
  */
 function findElbow({ upper, lower, hand }: Hand, target: Vector3): number {
-  upper.bone.getWorldPosition(_shoulder)
-  lower.bone.getWorldPosition(_elbow)
-  hand.bone.getWorldPosition(_hand)
+  _shoulder.setFromMatrixPosition(upper.bone.matrixWorld)
+  _elbow.setFromMatrixPosition(lower.bone.matrixWorld)
+  _hand.setFromMatrixPosition(hand.bone.matrixWorld)
   const upperLength = _shoulder.distanceTo(_elbow)
   const lowerLength = _elbow.distanceTo(_hand)
   _direction.copy(target).sub(_shoulder)
@@ -229,7 +250,7 @@ function findElbow({ upper, lower, hand }: Hand, target: Vector3): number {
 /** Turn `bone` so that what pointed along `from` points along `to` (world directions). */
 function swing(bone: Object3D, from: Vector3, to: Vector3) {
   _swing.setFromUnitVectors(from.normalize(), to.normalize())
-  bone.parent!.getWorldQuaternion(_parent)
+  worldTurn(bone.parent!, _parent)
   bone.quaternion.premultiply(_parent).premultiply(_swing).premultiply(_parent.invert())
 }
 

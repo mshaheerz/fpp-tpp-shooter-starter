@@ -1157,7 +1157,7 @@ export class Enemy implements Combatant {
       this.lookPitch + flinch,
       this.lookYaw - this.legYaw + flinch * this.flinchSide,
     )
-    if (fitFeet) handGrip.apply(this.gun.model, 'ak47', 1, 1 - animator.armActionShare)
+    handGrip.apply(this.gun.model, 'ak47', 1, 1 - animator.armActionShare)
   }
 
   /** Place the model between the last two physics steps, so movement is smooth
