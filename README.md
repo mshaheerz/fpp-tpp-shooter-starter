@@ -53,20 +53,20 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | First person | Through the 8x sniper scope |
 |---|---|
 | ![First-person view firing a VX-9 at running bots in the Scrap Yard](docs/images/first-person.webp) | ![Round scope picture with a dummy and targets at 50 and 75 metres](docs/images/scope.webp) |
-| **Driving at sunset in a Battleground** | **The tank firing its cannon** |
-| ![Driving a red pickup truck through Pine Valley at sunset](docs/images/driving.webp) | ![Tank on a road in Pine Valley with an explosion in front of it](docs/images/tank.webp) |
+| **Driving in a Battleground** | **The tank firing its cannon** |
+| ![Driving a red pickup truck between road barriers in Pine Valley](docs/images/driving.webp) | ![Tank on a road in Pine Valley with an explosion in front of it](docs/images/tank.webp) |
 | **Aiming a grenade** | **Smoke hides what is behind it** |
 | ![Soldier with a raised grenade, a red line that shows its path and a countdown](docs/images/grenade.webp) | ![White smoke across the grenade yard, with dummies in front of it](docs/images/smoke.webp) |
 | **Bots with torches at night** | **The menu on a phone** |
 | ![Soldier in the dark Scrap Yard while the torches of bots light up a wall](docs/images/torches.webp) | ![The main menu on a phone held sideways](docs/images/phone-menu.webp) |
 | **A timed lap on the race track** | **The whole map with the next safe zone (Tab)** |
-| ![White race car in front of the start line of the race track](docs/images/race-track.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
+| ![White race car on the race track, coming up to a bend, with the lap time on top](docs/images/race-track.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
 | **Choosing a mode and a map** | **Choosing guns and soldiers** |
 | ![Play page of the menu with four modes, six maps and the match options](docs/images/menu.webp) | ![Loadout page with four main guns and a soldier](docs/images/loadout.webp) |
 
-**One place in six kinds of weather:** clear day, sunset, night, rain, fog and rainy night.
+**One place in six kinds of weather:** real clouds, sunset, night, rain, fog and rainy night.
 
-![Six views of one road in clear day, sunset, night, rain, fog and rainy night](docs/images/weather.webp)
+![Six views of one road with real clouds, at sunset, night, rain, fog and rainy night](docs/images/weather.webp)
 
 ## Modes and maps
 
@@ -345,7 +345,7 @@ Taller edges can be grabbed and climbed ([ledge.ts](src/player/ledge.ts)). The n
 
 ### Bots
 
-![A bot crouching behind a wooden crate while another one runs up along a wall](docs/images/enemy-cover.webp)
+![A bot kneeling behind a wooden crate with its rifle ready](docs/images/enemy-cover.webp)
 
 ```mermaid
 stateDiagram-v2
@@ -421,7 +421,11 @@ It can be turned off in the settings, and for one map with `bouncedLight: false`
 
 ## Map Studio
 
-![The Map Studio with Pine Valley open, props on the left and the map in the middle](docs/images/map-studio.webp)
+| In the Studio | The same view in the game |
+|---|---|
+| ![The Map Studio with the Scrap Yard open, props on the left and simple models on the map](docs/images/map-studio.webp) | ![The Scrap Yard from the same place in the game, with realistic walls, crates and sand](docs/images/map-in-game.webp) |
+
+The Studio shows simple models; the game gives them their realistic look.
 
 A map editor for props, spawns and patrol routes. Run `npm run studio`, or open http://localhost:5173/studio while `npm run dev` is running. The [Studio guide](studio/README.md) explains every tool.
 
