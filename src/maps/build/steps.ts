@@ -1,5 +1,6 @@
 import { CATALOG, defaultReactive, defaultScale, isRoadTile, REACTIVE_HP, ROAD_TILE_Y } from '../../studio/catalog'
-import type { EnemySpawn, MapLayout, PatrolRoute, PropSpawn, Vec3 } from '../layoutTypes'
+import type { EnemySpawn, MapLayout, PatrolRoute, PropSpawn, RaceTrack, Vec3 } from '../layoutTypes'
+import { findOnTrack, trackPath } from '../raceTrack'
 import { centered, contains, footprintOf, type BoundsOf, type Footprint, type ModelBounds } from './geometry'
 
 /**
@@ -39,6 +40,7 @@ export type Step =
   | ({ do: 'box'; prop: string; area: Area; open?: Side[]; opening?: number; gap?: number } & Omit<PropOptions, 'turn' | 'face'>)
   | ({ do: 'scatter'; prop: string | string[]; area: Area; count: number; spacing?: number; seed?: number; onRoads?: boolean } & PropOptions)
   | { do: 'road'; points: Point[] }
+  | { do: 'track'; points: Point[]; width?: number; cars?: number }
   | ({ do: 'enemy'; at: Point; y?: number; patrol?: Point[] } & EnemyOptions)
   | ({ do: 'enemies'; area: Area; count: number; spacing?: number; seed?: number } & EnemyOptions)
 
@@ -58,6 +60,7 @@ const QUARTER = Math.PI / 2
 /** Where spawns and route points are put above the ground. */
 const SPAWN_Y = 0.5
 const MAX_PROPS_PER_STEP = 2000
+const MAX_CARS = 12
 const ROAD_ASSET = (model: string) => `roads/Models/GLB format/${model}.glb`
 /** Road tiles are 1 unit wide. */
 const ROAD_TILE = defaultScale(ROAD_ASSET('road-straight'))
@@ -147,10 +150,11 @@ class Builder {
       case 'box': return this.box(checked(step, ['prop', 'area', 'open', 'opening', 'gap', ...PROP_FIELDS]))
       case 'scatter': return this.scatter(checked(step, ['prop', 'area', 'count', 'spacing', 'seed', 'onRoads', 'turn', 'face', ...PROP_FIELDS]), label)
       case 'road': return this.road(checked(step, ['points']))
+      case 'track': return this.track(checked(step, ['points', 'width', 'cars']))
       case 'enemy': return this.enemy(checked(step, ['at', 'y', 'patrol', ...ENEMY_FIELDS]))
       case 'enemies': return this.scatterEnemies(checked(step, ['area', 'count', 'spacing', 'seed', ...ENEMY_FIELDS]), label)
       default:
-        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, enemy, enemies; not ${JSON.stringify(kind)}`)
+        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, track, enemy, enemies; not ${JSON.stringify(kind)}`)
     }
   }
 
@@ -282,6 +286,21 @@ class Builder {
     }
   }
 
+  private track({ points, width, cars }: StepOf<'track'>) {
+    if (!Array.isArray(points) || points.length < 4) throw new StepError('"points" needs at least four points')
+    if (cars !== undefined && (!Number.isInteger(cars) || cars < 0 || cars > MAX_CARS)) throw new StepError(`"cars" must be a whole number up to ${MAX_CARS}`)
+    const track: RaceTrack = {
+      points: points.map((value, i) => point(value, `points[${i}]`)),
+      width: optionalNumber(width, 'width', 5),
+      cars,
+    }
+    this.layout.raceTrack = track
+    const path = trackPath(track)
+    const sharpest = 1 / Math.max(...path.points.map(({ bend }) => Math.abs(bend)))
+    this.notes.push(`The track is ${Math.round(path.length)} m long. Its sharpest bend has a radius of ${sharpest.toFixed(1)} m.`)
+    if (sharpest < path.width / 2 + 2) this.notes.push('That bend is too sharp for the width: the inner edge folds over itself.')
+  }
+
   // ── Characters ────────────────────────────────────────────────────────────
 
   private enemy(step: StepOf<'enemy'>) {
@@ -319,6 +338,7 @@ class Builder {
     if (!['props', 'enemies', 'routes', 'all'].includes(what)) throw new StepError('"what" must be props, enemies, routes or all')
     const asset = step.prop === undefined ? null : findAsset(step.prop)
     const box = step.area === undefined ? null : area(step.area)
+    if (what === 'all' && !box) delete this.layout.raceTrack
     const inArea = (x: number, z: number) => !box || (x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3])
     if (what === 'props' || what === 'all') {
       this.remove((prop) => {
@@ -368,7 +388,8 @@ class Builder {
     const solids = this.props
       .map((prop) => ({ footprint: this.footprint(prop), isRoad: isRoad(prop.asset) }))
       .filter(({ footprint, isRoad }) => (isRoad ? !onRoads : footprint.top > 0.3))
-    const { playerSpawn } = this.layout
+    const { playerSpawn, raceTrack } = this.layout
+    const path = raceTrack && trackPath(raceTrack)
     const people: { x: number; z: number }[] = [...this.enemies, ...(playerSpawn ? [playerSpawn] : [])]
     const spots: Point[] = []
     for (let tries = 0; spots.length < wanted && tries < wanted * 60; tries++) {
@@ -377,7 +398,8 @@ class Builder {
       const isFree =
         spots.every((other) => Math.hypot(other[0] - x, other[1] - z) >= spacing) &&
         people.every((person) => Math.hypot(person.x - x, person.z - z) >= margin) &&
-        !solids.some(({ footprint, isRoad }) => contains(footprint, x, z, isRoad ? 0.5 : margin))
+        !solids.some(({ footprint, isRoad }) => contains(footprint, x, z, isRoad ? 0.5 : margin)) &&
+        !(path && !onRoads && findOnTrack(path, x, z).off < path.width / 2 + margin)
       if (isFree) spots.push([x, z])
     }
     if (spots.length < wanted) this.notes.push(`${label}: only ${spots.length} of ${wanted} fit in the area.`)
