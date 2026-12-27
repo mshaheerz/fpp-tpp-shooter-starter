@@ -422,6 +422,66 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .menu-hints { display: none; }
 }
 
+/* ── Touch controls ──────────────────────────────────────────────────────── */
+
+.is-touch, .is-touch body { overscroll-behavior: none; }
+.touch-controls, .layout-field { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--white); font: 700 14px/1.1 var(--font); font-stretch: 80%; }
+.touch-controls { z-index: 60000; }
+.touch-controls.hidden, .touch-controls .hidden, .layout-editor.hidden { display: none; }
+.touch-button {
+  position: absolute; box-sizing: border-box; display: grid; place-items: center;
+  width: var(--size); height: var(--size); transform: translate(-50%, -50%);
+  background: rgba(12, 23, 25, 0.42); border: 2px solid rgba(238, 245, 243, 0.5); border-radius: 50%;
+}
+.touch-button svg { width: 56%; height: 56%; pointer-events: none; filter: drop-shadow(0 0 1px rgba(12, 23, 25, 0.9)); }
+.touch-button.is-on { border-color: var(--glow); color: var(--glow); }
+.touch-button.is-held { background: rgba(238, 245, 243, 0.34); }
+.touch-button.is-wide { width: auto; padding: 0 calc(var(--size) * 0.42); border-radius: 0; border: 0; background: var(--glow); color: var(--ink); font-size: calc(var(--size) * 0.4); white-space: nowrap; clip-path: var(--cut-corner); }
+.touch-button.is-stick { background: rgba(12, 23, 25, 0.28); }
+.touch-button.is-stick i { width: 42%; height: 42%; border-radius: 50%; background: rgba(238, 245, 243, 0.6); pointer-events: none; }
+.touch-button.is-stick.is-sprinting { border-color: var(--glow); }
+.touch-button.is-stick.is-sprinting i { background: var(--glow); }
+.touch-button.is-medkit[data-count]::after { content: attr(data-count); position: absolute; right: -4px; top: -4px; min-width: 18px; padding: 2px 0; background: var(--white); color: var(--ink); font-size: 13px; text-align: center; }
+.touch-button.is-guns { display: grid; gap: 4px; height: auto; padding: 0; background: none; color: var(--white); clip-path: none; font-size: calc(var(--size) * 0.33); }
+/* Between the stick and the reload button. */
+.touch-gun-list { display: flex; gap: 4px; max-width: calc(100vw - 396 * var(--unit)); }
+.touch-gun { box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 1px; flex: 0 1 auto; min-width: 0; width: calc(var(--size) * 1.7); height: var(--size); padding: 0 4px; text-align: center; background: rgba(12, 23, 25, 0.6); }
+.touch-gun small { min-height: 1.1em; font-size: 0.86em; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.touch-gun.is-on { background: var(--glow); color: var(--ink); }
+.touch-gun.is-on small { color: inherit; }
+.touch-health { box-sizing: border-box; display: flex; width: 100%; padding-right: 2em; align-items: center; gap: 6px; text-shadow: 0 0 3px var(--ink); }
+.touch-health strong { min-width: 2em; font-size: 1.25em; text-align: right; }
+.touch-health i { flex: 1; height: 8px; background: linear-gradient(#5fb4ff, #5fb4ff) 0 0 / var(--armor) 2px no-repeat, linear-gradient(var(--white), var(--white)) 0 0 / var(--health) 100% no-repeat, rgba(12, 23, 25, 0.6); }
+.touch-health.is-low strong { color: var(--red); }
+.touch-health.is-low i { background: linear-gradient(var(--red), var(--red)) 0 0 / var(--health) 100% no-repeat, rgba(12, 23, 25, 0.6); }
+/* Over the round map, which is drawn below it. */
+.touch-map { position: absolute; left: 0; top: 0; width: 42vh; height: 42vh; padding: 0; border: 0; background: none; }
+.has-map .touch-map { inset: 0; width: 100%; height: 100%; z-index: 1; }
+.has-map .touch-button { visibility: hidden; }
+
+.layout-editor { position: fixed; inset: 0; z-index: 105000; background: linear-gradient(rgba(12, 23, 25, 0.86), rgba(12, 23, 25, 0.86)), #3a5052; }
+.layout-field .touch-button { cursor: move; }
+.layout-field .touch-button.is-off { opacity: 0.35 !important; border-style: dashed; filter: grayscale(1); }
+.layout-field .touch-button.is-chosen { outline: 2px solid var(--glow); outline-offset: 3px; clip-path: none; }
+.layout-field .touch-button.is-guns { padding: 0 24px; height: var(--size); background: rgba(12, 23, 25, 0.6); }
+/* Over the small map, where no buttons are. */
+.layout-bar { position: absolute; left: calc(8px + env(safe-area-inset-left)); top: 8px; display: grid; gap: 8px; padding: 8px 10px; background: var(--panel); color: var(--white); font: 600 15px/1.2 var(--font); font-stretch: 85%; }
+.layout-bar > div { display: flex; align-items: center; gap: 8px; }
+.layout-bar strong { flex: 1; min-width: 104px; }
+.layout-bar button { min-height: 38px; padding: 0 14px; border: 0; background: rgba(196, 226, 224, 0.18); color: inherit; font: inherit; }
+.layout-bar button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--glow); }
+.layout-bar button.is-main { margin-left: auto; background: var(--glow); color: var(--ink); }
+.layout-bar button:disabled { opacity: 0.4; }
+.layout-bar label { display: grid; font-size: 13px; }
+.layout-bar input { width: 86px; height: 24px; margin: 0; accent-color: var(--glow); touch-action: none; }
+
+.touch-help p { margin: 10px 0; color: var(--muted); }
+.touch-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 18px; margin: 0; }
+.touch-help dd { margin: 0; color: var(--muted); }
+.close-button { position: absolute; right: var(--edge); top: 10px; min-height: 42px; padding: 0 22px; }
+#bag-screen .close-button, #gun-screen .close-button { background: var(--glow); color: var(--ink); font-weight: 700; }
+.is-touch .bag-hint { display: none; }
+
 /* ── Phones ──────────────────────────────────────────────────────────────── */
 
 /* Keys mean nothing there. */
@@ -533,6 +593,19 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .pause-settings .settings { height: 100%; }
 
   #start-prompt p { padding: 8px 30px; font-size: 24px; }
+
+  #bag-screen { gap: 8px; padding: 12px var(--edge); }
+  .bag-columns { flex-wrap: nowrap; gap: 12px; margin-top: 6px; }
+  .bag-column, .bag-column.is-guns { flex: 1 1 0; min-width: 0; max-width: none; padding: 10px 12px; }
+  .bag-column.is-guns { flex-grow: 1.35; }
+  .bag-column h3 { margin-bottom: 6px; font-size: 18px; }
+  .bag-space { font-size: 15px; }
+  .bag-picture { width: 46px; height: 28px; }
+  .gun-hold .bag-picture { width: 70px; height: 32px; }
+  .gun-name { font-size: 17px; }
+  .gun-extras { padding: 0 8px 8px; }
+  #bag-screen .bag-button { min-height: 36px; padding: 2px 11px; }
+  #gun-screen { justify-content: flex-start; gap: 8px; padding: 12px var(--edge); }
 }
 
 /* Coming back to a room, the button is all there is below the guns. */

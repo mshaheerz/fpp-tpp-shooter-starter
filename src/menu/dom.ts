@@ -23,6 +23,14 @@ export function focusEntry(entry: HTMLElement | null | undefined) {
   if (!isTouch) entry?.focus({ preventScroll: true })
 }
 
+/** Closes a screen on a phone, in its upper right corner. */
+export function closeButton(onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'close-button', 'Close')
+  button.type = 'button'
+  button.addEventListener('click', onClick)
+  return button
+}
+
 /** A large menu entry, with what is behind it if the name doesn't say enough. */
 export function menuItem(label: string, onClick: () => void, hint = ''): HTMLButtonElement {
   const button = el('button', 'menu-item', el('span', '', label))

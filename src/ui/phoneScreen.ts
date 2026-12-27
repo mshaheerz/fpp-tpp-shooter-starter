@@ -22,6 +22,7 @@ export async function fillScreen() {
 export function setUpPhoneScreen() {
   if (!isTouch) return
   document.documentElement.classList.add('is-touch')
+  document.querySelector('#start-prompt p')!.textContent = 'Tap to start'
   document.addEventListener('fullscreenchange', () => { wasLeft = !document.fullscreenElement })
   document.addEventListener('click', ({ target }) => {
     // The keyboard is about to open.

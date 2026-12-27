@@ -3,6 +3,7 @@ import {
   type GraphicsLevel,
 } from '../settings'
 import { isTouch } from '../common/device'
+import { openLayoutEditor } from '../touch/LayoutEditor'
 import { el, slider, stepper } from './dom'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -123,6 +124,15 @@ const CONTROLS: Array<[group: string, controls: Control[]]> = [
   ]],
 ]
 
+const TOUCH_HELP: Array<[action: string, how: string]> = [
+  ['Look around', 'Drag on the right side, or drag the fire or aim button'],
+  ['Sprint', 'Push the stick far forward'],
+  ['Slide', 'Tap crouch while sprinting'],
+  ['Aim, scope', 'Tap to start and stop. Hold to aim only that long'],
+  ['Change guns', 'Tap a gun at the bottom'],
+  ['Whole map', 'Tap the small map'],
+]
+
 function createControlsList(): HTMLElement {
   return el('div', 'controls', ...CONTROLS.map(([group, controls]) => {
     const list = el('dl')
@@ -133,14 +143,23 @@ function createControlsList(): HTMLElement {
   }))
 }
 
+/** On a phone, the buttons can be moved around. */
+function createTouchPanel(): HTMLElement {
+  const open = el('button', 'group-button layout-button', 'Arrange the buttons')
+  open.type = 'button'
+  open.dataset.nav = ''
+  open.addEventListener('click', openLayoutEditor)
+  return el('div', 'touch-help', open, el('p', '', 'Move the buttons, make them larger or fainter, or hide those you don\'t use.'),
+    el('dl', '', ...TOUCH_HELP.flatMap(([action, how]) => [el('dt', '', action), el('dd', '', how)])))
+}
+
 /** All settings, one group at a time. The main menu and the pause menu each have one. */
 export function createSettings(): HTMLElement {
   const groups = ([
     ['Graphics', createGraphicsPanel()],
     ['Sound', createSoundPanel()],
     ['Game', createGamePanel()],
-    // The list is about the keyboard.
-    ...(isTouch ? [] : [['Controls', createControlsList()]] as const),
+    ['Controls', isTouch ? createTouchPanel() : createControlsList()],
   ] as const).map(([name, panel]) => {
     const button = el('button', 'group-button', name)
     button.type = 'button'

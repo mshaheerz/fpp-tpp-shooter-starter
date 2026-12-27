@@ -308,6 +308,11 @@ export class Player implements Combatant {
       wx += cosY
       wz -= sinY
     }
+    if (input.stick && !input.muted) {
+      const { x, y } = input.stick
+      wx = cosY * x - sinY * y
+      wz = -sinY * x - cosY * y
+    }
     const wLen = Math.hypot(wx, wz)
     if (wLen > 0) {
       wx /= wLen

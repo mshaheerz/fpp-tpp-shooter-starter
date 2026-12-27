@@ -55,7 +55,11 @@ import { createMapLoader, describeMatch, getRequestedSession, pickInitialMap } f
 import { setUpPhoneScreen } from './ui/phoneScreen'
 import { drawHudFrame } from './setup/hudState'
 import { drawItemPictures } from './setup/itemPictures'
+import { useLightPictures } from './setup/lightPictures'
 import { drawMapPicture } from './setup/mapPicture'
+import { onLayoutChange } from './touch/LayoutEditor'
+import { TouchControls } from './touch/TouchControls'
+import { isTouch } from './common/device'
 import { preloadDuringMenu } from './setup/preload'
 import { prepareShaders, uploadTextures } from './setup/prepareShaders'
 import type { DebugMenu } from './debug/DebugMenu'
@@ -83,6 +87,7 @@ const _fallenTmp = new Vector3()
 
 async function main() {
   setUpPhoneScreen()
+  useLightPictures()
   countDownloads()
   const loading = new LoadingScreen()
   loading.begin(LOADING_PLANS.page)
@@ -354,7 +359,7 @@ async function main() {
     // Before the mouse is let go, so that this doesn't pause the game.
     screen.open()
     input.keepsKeys = true
-    document.exitPointerLock()
+    input.letGo()
   }
 
   function closeBag(goOn = true) {
@@ -656,6 +661,16 @@ async function main() {
     else if (!bagScreen.isOpen() && !gunScreen.isOpen() && !mapMenu.isOpen() && !(import.meta.env.DEV && isDebug()) && !debugMenu?.isOpen()) pauseMenu.open(getOnline() !== null)
   }
 
+  const touch = isTouch ? new TouchControls(input) : null
+  if (touch) {
+    touch.onPause = () => input.letGo()
+    onLayoutChange(() => touch.rebuild())
+    // Leaving the full screen or the page pauses, like Escape on a computer.
+    const pause = () => { if (!mapMenu.isOpen() && !isPreparing) input.letGo() }
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause() })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+  }
+
   function openMenu(screen?: 'online' | 'room') {
     endSession()
     pauseMenu.close()
@@ -716,7 +731,7 @@ async function main() {
       if (input.wasPressed('KeyV')) cam.toggleMode()
       for (const { id, key } of logic.carried) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
     }
-    if (input.wasPressed('KeyM')) document.exitPointerLock()
+    if (input.wasPressed('KeyM')) input.letGo()
     const match = getMatch()
     if (input.wasPressed('KeyF') && player.alive) {
       const tookSomething = !garage.driving && match?.pickUp?.()
@@ -838,7 +853,8 @@ async function main() {
     const match = getMatch()?.state ?? null
     const online = getOnline()
     updateCountdownSound(input.engaged || online ? match : null)
-    drawHudFrame({ hud, cam, logic, player, garage, spectator }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, canPickGuns: canPickGuns(), online: online ?? undefined }, dt)
+    const shown = drawHudFrame({ hud, cam, logic, player, garage, spectator }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, canPickGuns: canPickGuns(), online: online ?? undefined }, dt)
+    touch?.update(input.locked ? { ...shown, isDark: weather.current.isDark, isProne: player.prone.active } : null)
   }
 
   function frame(now: number) {
@@ -858,7 +874,10 @@ async function main() {
       input.endStep()
       input.endFrame()
     }
-    if (isWaiting) return
+    if (isWaiting) {
+      touch?.update(null)
+      return
+    }
 
     const speed = isOnline ? 1 : paused ? 0 : debugMenu?.timeScale ?? 1
     const dt = elapsed * speed

@@ -1,5 +1,6 @@
 import type AudioManager from './audio/AudioManager'
 import { PLAYABLE_MAPS, type MapMeta } from './maps'
+import { isTouch } from './common/device'
 import { clamp } from './common/math'
 import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
@@ -66,7 +67,8 @@ export class MapMenu {
   private mode: GameMode = 'roam'
   private map: MapMeta = PLAYABLE_MAPS[0]
   private bots = 4
-  private opponents = 20
+  /** Fewer on a phone, which is slower. */
+  private opponents = isTouch ? 10 : 20
   private conditions: ConditionsChoice = 'day'
   private rounds = 2
 

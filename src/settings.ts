@@ -1,3 +1,4 @@
+import { isTouch } from './common/device'
 import { clamp } from './common/math'
 
 export const SHADOWS = ['off', 'low', 'high'] as const
@@ -38,7 +39,7 @@ export interface Settings extends Graphics {
 }
 
 const STORAGE_KEY = 'fppandtpp:settings'
-const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true, ...GRAPHICS_LEVELS.high }
+const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true, ...(isTouch ? GRAPHICS_LEVELS.low : GRAPHICS_LEVELS.high) }
 
 export const MIN_SENSITIVITY = 0.2
 export const MAX_SENSITIVITY = 3
@@ -58,8 +59,8 @@ function load(): Settings {
       sensitivity: number('sensitivity', MIN_SENSITIVITY, MAX_SENSITIVITY),
       showFps: saved.showFps === true,
       sliding: saved.sliding !== false,
-      bouncedLight: saved.bouncedLight !== false,
-      softThings: saved.softThings !== false,
+      bouncedLight: typeof saved.bouncedLight === 'boolean' ? saved.bouncedLight : DEFAULTS.bouncedLight,
+      softThings: typeof saved.softThings === 'boolean' ? saved.softThings : DEFAULTS.softThings,
       shadows: oneOf(SHADOWS, saved.shadows, DEFAULTS.shadows),
       resolution: oneOf(RESOLUTIONS, saved.resolution, DEFAULTS.resolution),
       viewDistance: oneOf(VIEW_DISTANCES, saved.viewDistance, DEFAULTS.viewDistance),
