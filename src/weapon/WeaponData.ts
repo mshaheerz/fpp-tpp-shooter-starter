@@ -6,7 +6,10 @@ import type { WeaponStance } from '../character/locomotionBindings'
 
 type Vec3 = readonly [number, number, number]
 
-/** How a weapon is sized and held. See `weaponModel.ts` for the model's axes. */
+/**
+ * How a weapon is sized and held. See `weaponModel.ts` for the model's axes.
+ * `scripts/models/guns.py` prints these places for the guns it makes.
+ */
 export interface WeaponMount {
   /** Real length in metres, whatever the character's scale. */
   length: number
@@ -80,11 +83,11 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     reloadTime: 2.4,
     switchTime: 0.4,
     mount: {
-      length: 0.7,
-      grip: [-0.42, -0.02, 0],
-      muzzle: [0.5, 0.11, 0],
-      eject: [-0.1, 0.13, 0.03],
-      rail: -0.18,
+      length: 0.875,
+      grip: [-0.182, 0.04, -0.012],
+      muzzle: [0.508, 0.111, -0.012],
+      eject: [-0.035, 0.123, 0.0065],
+      rail: -0.086,
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
@@ -106,11 +109,11 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     reloadTime: 1.6,
     switchTime: 0.3,
     mount: {
-      length: 0.21,
-      grip: [-0.32, 0, 0],
-      muzzle: [0.5, 0.22, 0],
-      eject: [0.1, 0.28, 0.05],
-      rail: -0.05,
+      length: 0.2,
+      grip: [-0.252, 0.026, 0],
+      muzzle: [0.5, 0.276, 0],
+      eject: [0.102, 0.339, 0.0625],
+      rail: -0.039,
       palm: [0, 0.08, 0.03],
       rotation: [-2.94, 0.01, -1.65],
     },
@@ -134,8 +137,8 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     switchTime: 0.3,
     mount: {
       length: 0.3,
-      grip: [-0.28, 0, 0],
-      muzzle: [0.5, 0, 0],
+      grip: [-0.28, 0.0115, 0],
+      muzzle: [0.5, 0.0115, 0],
       eject: [0, 0, 0],
       // Across the palm and out past the thumb; see FIST_AXIS in knifeClips.ts.
       palm: [0, 0.085, 0.035],
@@ -160,11 +163,11 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     reloadTime: 2.2,
     switchTime: 0.4,
     mount: {
-      length: 0.72,
-      grip: [-0.0625, -0.1, 0],
-      muzzle: [0.5, 0.068, 0],
-      eject: [-0.22, 0.1, 0.055],
-      rail: 0,
+      length: 0.748,
+      grip: [-0.0884, 0.0141, 0.0104],
+      muzzle: [0.5, 0.0944, 0.0104],
+      eject: [-0.2676, 0.1051, 0.0398],
+      rail: -0.1205,
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
@@ -190,9 +193,9 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     switchTime: 0.6,
     mount: {
       length: 1,
-      grip: [-0.005, -0.12, 0],
-      muzzle: [0.5, 0.047, 0],
-      eject: [-0.5, 0.047, 0],
+      grip: [-0.011, -0.077, 0],
+      muzzle: [0.5, 0.0234, 0],
+      eject: [-0.5, 0.0234, 0],
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },

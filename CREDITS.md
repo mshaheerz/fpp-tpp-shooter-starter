@@ -40,9 +40,11 @@ The other maps were made for this game from the models below.
 | File | Source | License |
 | --- | --- | --- |
 | `steve.glb`, `ybot.glb` and everything in `animations` | [Mixamo](https://www.mixamo.com) by Adobe | [Royalty free in games](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) |
-| `soldier.glb` | The operator from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D. Made lighter and put on the Mixamo skeleton for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
+| `soldier.glb` | The operator from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D. Made lighter and put on the Mixamo skeleton for this game | [MIT, notice below](#mit-notice-for-the-soldier) |
 
 The knife poses, and the leaning, braking steps and landings on top of the animations, were made for this game in code.
+
+`ranger.glb` was made for this game by `scripts/models/soldier.py`. Its body and gear are our own. Its bones have the names and directions of the Mixamo skeleton, so that the animations fit.
 
 ## Sky (`public/assets/sky`)
 
@@ -54,9 +56,9 @@ The knife poses, and the leaning, braking steps and landings on top of the anima
 
 | File | Source | License |
 | --- | --- | --- |
-| `ak47.glb`, `pistol.glb`, `knife.glb` | Most likely the [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) by Quaternius, going by the look and the names inside the files | CC0 |
-| `vx9.glb`, `launcher.glb` | The rifle and rocket launcher from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D, made lighter for this game | [MIT, notice below](#mit-notice-for-the-soldier-vx-9-and-m7) |
 | `sniper.glb` | [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by Mateusz Sadek, Poly Haven, without its scope and made smaller | CC0 |
+
+The AK-47, VX-9, pistol, knife and rocket launcher were made for this game. `scripts/models` builds and paints them in Blender.
 
 ## Realistic props and surfaces (`public/assets/real`)
 
@@ -96,7 +98,7 @@ All CC0.
 | `survival` | [Survival Kit](https://opengameart.org/content/survival-kit) by Kenney |
 | `structures` | Made for this game by `npm run structures` |
 
-## MIT notice for the soldier, VX-9 and M7
+## MIT notice for the soldier
 
 ```
 MIT License

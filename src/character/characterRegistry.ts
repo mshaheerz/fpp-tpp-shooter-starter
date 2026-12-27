@@ -84,6 +84,14 @@ export const CHARACTER_DEFINITIONS: CharacterDefinition[] = [
     targetHeight: 1.85,
   },
   {
+    id: 'ranger',
+    label: 'Ranger',
+    base: './assets/character/ranger.glb',
+    animations: SHARED_ANIMATIONS,
+    roles: ['player', 'enemy'],
+    targetHeight: 1.85,
+  },
+  {
     id: 'ybot',
     label: 'Y Bot',
     base: './assets/character/ybot.glb',

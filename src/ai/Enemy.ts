@@ -11,7 +11,7 @@ import { disposeSkeletons } from '../character/rigHelpers'
 import { clamp, lerp, wrapAngle } from '../common/math'
 import { CROUCHED_TOP, FALL_OUT_Y, RUN_SPEED } from '../player/movementConstants'
 import { findCover, hidesBody, pathLength, type CoverSpot } from './cover'
-import { attachEnemyGun } from './EnemyWeapon'
+import { attachEnemyGun, type EnemyGun } from './EnemyWeapon'
 import {
   ACCELERATION,
   ADVANCE_TIME,
@@ -150,6 +150,8 @@ const FAR_ANIMATION_STEP = 1 / 15
 const DRAW_RANGE = 200
 /** Farther than this (m) the rifle is too small to make out. */
 const GUN_DRAW_RANGE = 90
+/** Farther than this (m) the small parts of a gun don't show. */
+const FULL_GUN_RANGE = 12
 /** Seconds between checks that a moving enemy is getting somewhere. */
 const STUCK_CHECK_TIME = 1
 
@@ -184,6 +186,7 @@ export class Enemy implements Combatant {
   private readonly collider: RAPIER.Collider
   readonly rig: CharacterRig
   readonly muzzle: Object3D
+  private readonly gun: EnemyGun
 
   readonly position = new Vector3()
   private readonly previousPosition = new Vector3()
@@ -284,7 +287,8 @@ export class Enemy implements Combatant {
     this.renderPosition.copy(spawn)
 
     this.rig = pool.spawnRig()
-    this.muzzle = attachEnemyGun(this.rig.rightHand)
+    this.gun = attachEnemyGun(this.rig.rightHand)
+    this.muzzle = this.gun.muzzle
     this.territoryCenter.copy(spawn)
   }
 
@@ -1146,6 +1150,7 @@ export class Enemy implements Combatant {
   private setDetail(distance: number) {
     const { object, setCoarse } = this.rig
     setCoarse(distance > FULL_DETAIL_RANGE)
+    this.gun.setCoarse(distance > FULL_GUN_RANGE)
     for (const part of this.rig.rightHand.children) {
       if (part !== this.muzzle) part.visible = distance < GUN_DRAW_RANGE
     }
