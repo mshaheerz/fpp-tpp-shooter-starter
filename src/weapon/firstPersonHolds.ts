@@ -18,6 +18,8 @@ export interface FirstPersonHold {
    * and how far the rear one is from the eye.
    */
   sights: { rear: Vec3; front: Vec3; distance: number }
+  /** Where the shoulders are, to the outside, up and ahead of the eye in metres; lower ones show more of the hands. */
+  shoulders?: { right: Vec3; left: Vec3 }
   /** Where the left wrist goes to change the magazine, along the gun's axes in metres. */
   magazine: Vec3
 }
@@ -35,8 +37,9 @@ export const FIRST_PERSON_HOLDS: Partial<Record<WeaponId, FirstPersonHold>> = {
     magazine: [-0.2, -0.1, -0.05],
   },
   pistol: {
-    rest: { at: [0.095, -0.165, 0.43], turn: [2, 4, 0] },
+    rest: { at: [0.085, -0.15, 0.37], turn: [2, 4, 0] },
     sights: { rear: [-0.09, 0.0757, 0], front: [0.08, 0.0757, 0], distance: 0.42 },
+    shoulders: { right: [0.22, -0.42, 0.05], left: [0.22, -0.42, 0.1] },
     magazine: [-0.1, -0.13, -0.02],
   },
   launcher: {

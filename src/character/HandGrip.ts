@@ -26,7 +26,7 @@ const CLEAR_ROUNDS = 4
 /** In first person, how far the elbows are out to the side for each metre that they hang down. */
 const ELBOW_OUT = 0.35
 /** Where the shoulders are then, to the outside, up and ahead of the eye (m). From the clips they come too close to it. */
-const SHOULDERS = { right: [0.2, -0.27, 0], left: [0.17, -0.27, 0.14] }
+const SHOULDERS: NonNullable<GunTarget['shoulders']> = { right: [0.2, -0.27, 0], left: [0.17, -0.27, 0.14] }
 
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
@@ -202,9 +202,9 @@ export class HandGrip {
   }
 
   /** The clips hold the shoulders high and the elbows out, where they cover the view from the eye. */
-  private moveShoulder({ side, upper, lower, hand }: Hand, { eye, eyeAt }: GunTarget) {
+  private moveShoulder({ side, upper, lower, hand }: Hand, { eye, eyeAt, shoulders = SHOULDERS }: GunTarget) {
     this.shoulders.push(upper.bone.position.clone())
-    const [out, up, ahead] = side === 1 ? SHOULDERS.right : SHOULDERS.left
+    const [out, up, ahead] = side === 1 ? shoulders.right : shoulders.left
     _at.set(side * out, up, -ahead).applyQuaternion(eye).add(eyeAt)
     upper.bone.position.copy(_at.applyMatrix4(_grip.copy(upper.bone.parent!.matrixWorld).invert()))
     place(upper.bone, lower.bone, hand.bone)

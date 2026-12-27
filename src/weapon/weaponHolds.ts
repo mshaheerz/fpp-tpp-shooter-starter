@@ -49,8 +49,8 @@ export const WEAPON_HOLDS: Partial<Record<WeaponId, WeaponHold>> = {
     left: { kind: 'below', at: [0.215, 0.07, 0.008], half: [0.0195, 0.022], thumb: [0.287, 0.084, -0.02] },
   },
   pistol: {
-    right: { kind: 'grip', at: [-0.05, -0.006, 0], half: [0.0145, 0.0245], lean: 0.31, thumb: [-0.015, 0.03, -0.026], index: [0.038, 0.028, 0.02] },
-    left: { kind: 'grip', at: [-0.043, -0.014, 0], half: [0.032, 0.043], lean: 0.31, around: -0.25, thumb: [0.005, 0.022, -0.03] },
+    right: { kind: 'grip', at: [-0.05, -0.006, 0], half: [0.0145, 0.0245], lean: 0, around: 0.35, thumb: [-0.015, 0.03, -0.026], index: [0.038, 0.028, 0.02] },
+    left: { kind: 'grip', at: [-0.043, -0.014, 0], half: [0.027, 0.041], lean: 0.31, around: -0.9, thumb: [0.005, 0.022, -0.03] },
   },
   launcher: {
     // The tube lies on the shoulder.

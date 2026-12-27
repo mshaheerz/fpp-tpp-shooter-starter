@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { correctView } from './corrections'
-import { FIRST_PERSON_HOLDS } from './firstPersonHolds'
+import { FIRST_PERSON_HOLDS, type FirstPersonHold } from './firstPersonHolds'
 import { WEAPON_HOLDS } from './weaponHolds'
 import type { WeaponId } from './WeaponData'
 
@@ -60,6 +60,7 @@ export interface GunTarget {
   /** The eye itself; the shoulders are below it. */
   eye: Quaternion
   eyeAt: Vector3
+  shoulders: FirstPersonHold['shoulders']
   /** Where the left wrist is while it changes the magazine, and how much (0 to 1) it is there. */
   busy: { at: Vector3; share: number }
 }
@@ -70,7 +71,7 @@ export interface GunTarget {
  * sights are beside the target.
  */
 export class FirstPersonGun {
-  readonly target: GunTarget = { at: new Vector3(), turn: new Quaternion(), eye: new Quaternion(), eyeAt: new Vector3(), busy: { at: new Vector3(), share: 0 } }
+  readonly target: GunTarget = { at: new Vector3(), turn: new Quaternion(), eye: new Quaternion(), eyeAt: new Vector3(), shoulders: undefined, busy: { at: new Vector3(), share: 0 } }
   private walked = 0
   private swing = 0
   private run = 0
@@ -117,6 +118,7 @@ export class FirstPersonGun {
 
     // From the grip to the middle of the gun, and from the eye to the world.
     const { target } = this
+    target.shoulders = hold.shoulders
     toMiddle(id, _at, _turn)
     eye.matrixWorld.decompose(target.eyeAt, target.eye, _size)
     target.at.copy(_at).applyQuaternion(target.eye).add(target.eyeAt)

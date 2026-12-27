@@ -93,22 +93,25 @@ def box(name, size, at, mat, bevel=0.001, turn=(0, 0, 0), **kw):
 
 
 def lathe(name, profile, mat, at=(0, 0, 0), axis='x', sides=20, bevel=0.0, **kw):
-    """Spin (along, radius) pairs around an axis. A radius of 0 closes the end."""
+    """Spin (along, radius) pairs around an axis. A radius of 0 closes the end. A profile that ends where it began makes a ring with a hole."""
     bm = bmesh.new()
     rings = []
+    is_ring = profile[0] == profile[-1]
+    if is_ring:
+        profile = profile[:-1]
     for along, r in profile:
         if r <= 1e-6:
             rings.append([bm.verts.new((along, 0, 0))])
         else:
             rings.append([bm.verts.new((along, r * math.cos(2 * math.pi * i / sides), r * math.sin(2 * math.pi * i / sides))) for i in range(sides)])
-    for a, b in zip(rings, rings[1:]):
+    for a, b in zip(rings, rings[1:] + (rings[:1] if is_ring else [])):
         for i in range(sides):
             j = (i + 1) % sides
             quad = [a[i % len(a)], a[j % len(a)], b[j % len(b)], b[i % len(b)]]
             unique = list(dict.fromkeys(quad))
             if len(unique) > 2:
                 bm.faces.new(unique)
-    for ring in (rings[0], rings[-1]):
+    for ring in () if is_ring else (rings[0], rings[-1]):
         if len(ring) > 2:
             bm.faces.new(ring)
     turn = {'x': Matrix(), 'y': Matrix.Rotation(math.pi / 2, 4, 'Z'), 'z': Matrix.Rotation(-math.pi / 2, 4, 'Y')}[axis] if isinstance(axis, str) else Vector((1, 0, 0)).rotation_difference(Vector(axis)).to_matrix().to_4x4()
