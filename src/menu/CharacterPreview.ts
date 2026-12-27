@@ -15,6 +15,7 @@ import {
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import { getCharacterDefinition } from '../character/characterRegistry'
+import { HandGrip } from '../character/HandGrip'
 import { findBoneByAnySuffix } from '../character/rigHelpers'
 import { WEAPONS } from '../weapon/WeaponData'
 import { createWeaponModel, mountWeapon } from '../weapon/weaponModel'
@@ -47,6 +48,8 @@ export class CharacterPreview {
   private current: Object3D | null = null
   private mixer: AnimationMixer | null = null
   private idleAction: AnimationAction | null = null
+  private handGrip: HandGrip | null = null
+  private gun: Object3D | null = null
 
   /** Cache of loaded assets keyed by character id. */
   private readonly cache = new Map<string, CharacterAssets>()
@@ -144,7 +147,12 @@ export class CharacterPreview {
     this.angle = REST_ANGLE
 
     const hand = findBoneByAnySuffix(model, ['RightHand'])
-    if (hand) void createWeaponModel('ak47').then((gun) => mountWeapon(gun, hand, WEAPONS.ak47.mount))
+    this.gun = null
+    this.handGrip = new HandGrip(model)
+    if (hand) void createWeaponModel('ak47').then((gun) => {
+      mountWeapon(gun, hand, WEAPONS.ak47.mount)
+      if (this.current === model) this.gun = gun
+    })
 
     const clip = assets.clips.get('idle') ?? assets.clips.values().next().value ?? null
     if (clip) {
@@ -185,7 +193,9 @@ export class CharacterPreview {
       const dt = this.lastTime ? Math.min(0.05, (t - this.lastTime) / 1000) : 0
       this.lastTime = t
       this.turntable.rotation.y += (this.angle - this.turntable.rotation.y) * (1 - Math.exp(-10 * dt))
+      this.handGrip?.restore()
       this.mixer?.update(dt)
+      this.handGrip?.apply(this.gun, 'ak47')
       this.renderer?.render(this.scene, this.camera)
     }
     this.rafId = requestAnimationFrame(loop)

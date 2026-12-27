@@ -283,8 +283,8 @@ def rail(x0, x1, z, mat, width=0.021, pitch=0.01):
 # stain: how much the shine changes from place to place. rust, dust, scratch: how much of each.
 # Steel is all metal, and dark steel is a little lighter than in life, because the game's shade is deep.
 SURFACES = {
-    'gunmetal': dict(a=(0.250, 0.253, 0.262), b=(0.335, 0.335, 0.338), rough=0.50, metal=1.0, wear=1.0, under=(0.52, 0.50, 0.47), under_rough=0.30, bump=0.16, kind='steel', stain=0.17, rust=0.55, dust=0.8, scratch=0.7),
-    'blued': dict(a=(0.185, 0.198, 0.232), b=(0.270, 0.276, 0.296), rough=0.36, metal=1.0, wear=0.95, under=(0.54, 0.52, 0.49), under_rough=0.26, bump=0.10, kind='steel', stain=0.20, rust=0.40, dust=0.7, scratch=0.7),
+    'gunmetal': dict(a=(0.250, 0.253, 0.262), b=(0.335, 0.335, 0.338), rough=0.50, metal=1.0, wear=1.0, under=(0.52, 0.50, 0.47), under_rough=0.30, bump=0.16, kind='steel', stain=0.17, rust=0.25, dust=0.8, scratch=0.7),
+    'blued': dict(a=(0.185, 0.198, 0.232), b=(0.270, 0.276, 0.296), rough=0.36, metal=1.0, wear=0.95, under=(0.54, 0.52, 0.49), under_rough=0.26, bump=0.10, kind='steel', stain=0.20, rust=0.25, dust=0.7, scratch=0.7),
     'steel': dict(a=(0.46, 0.45, 0.44), b=(0.33, 0.325, 0.32), rough=0.32, metal=1.0, wear=0.5, under=(0.62, 0.61, 0.59), under_rough=0.20, bump=0.12, kind='steel', stain=0.16, rust=0.35, dust=0.7, scratch=0.5),
     'blade': dict(a=(0.270, 0.274, 0.286), b=(0.350, 0.351, 0.357), rough=0.46, metal=1.0, wear=1.0, under=(0.58, 0.57, 0.55), under_rough=0.24, bump=0.14, kind='steel', stain=0.17, rust=0.35, dust=0.5, scratch=1.0),
     'edge': dict(a=(0.62, 0.62, 0.61), b=(0.50, 0.50, 0.50), rough=0.24, metal=1.0, wear=0.3, under=(0.7, 0.7, 0.7), under_rough=0.18, bump=0.10, kind='steel', stain=0.10, rust=0.1, dust=0.2, scratch=0.6),
@@ -485,7 +485,7 @@ def _build_surface(name, s):
         rim = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('ABSOLUTE', n.math('SUBTRACT', smear, 0.56)), 45.0), True)
         rough = n.math('ADD', rough, n.math('MULTIPLY', n.math('SUBTRACT', n.ramp(smear, 0.32, 0.68), 0.5), stain * 2))
         rough = n.math('ADD', rough, n.math('MULTIPLY', rim, stain * 0.55), True)
-        color = n.mix(n.math('MULTIPLY', n.ramp(smear, 0.46, 0.70), 0.20), color, tuple(v * 0.55 for v in s['b']))
+        color = n.mix(n.math('MULTIPLY', n.ramp(smear, 0.46, 0.70), 0.20), color, tuple(v * (0.85 if kind == 'steel' else 0.55) for v in s['b']))
     rough = n.blend(worn, rough, s['under_rough'])
     if s.get('rust'):
         # Rust starts where the coat is gone or water stays.

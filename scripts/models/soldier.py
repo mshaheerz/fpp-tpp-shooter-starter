@@ -1110,7 +1110,8 @@ def main():
     rest = set(kit.parts)
     head()
     for part in kit.parts:
-        if part not in rest:
+        # Armour on the shoulders and neck would fill the corner of the screen in first person.
+        if part not in rest or part.name.startswith(('shoulderp', 'neckguard')):
             mark = part.data.attributes.new('head', 'FLOAT', 'POINT')
             mark.data.foreach_set('value', [1.0] * len(part.data.vertices))
     counts = {}
