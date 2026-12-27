@@ -34,7 +34,7 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **Smart bots** | They see, hear, warn each other, hide behind cover, peek, suppress and flank. |
 | **Four modes** | Free roam, Team deathmatch, Battleground with loot and a shrinking zone, and Training. |
 | **Online multiplayer** | Rooms for up to 10 people, joined with a link. Bots fill the empty places. |
-| **Cars** | Drive them, crash them, run people over, or shoot them until they blow up. |
+| **Vehicles** | Eight cars and trucks and a tank with a cannon, all modelled in code. Drive them, crash them, run people over, or shoot them until they blow up. |
 | **Weather and time of day** | Clear day, sunset, night, rain, fog and rainy night. Bots see less far in the dark. |
 | **Bounced light** | Sunlight bounces off walls and ground, so shade is brighter near sunlit surfaces and rooms are darker inside. |
 | **Graphics settings** | Low, medium and high, or your own mix of light, shadows, resolution and view distance. Low suits slow computers. |
@@ -107,7 +107,8 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | 3 / 4 | Pistol, knife |
 | B | Bag: fit scopes, change guns, drop things. After dying or between rounds: pick other guns |
 | R | Reload |
-| F | Pick up (Battleground), get into or out of a car |
+| F | Pick up (Battleground), get into or out of a vehicle |
+| Left / right mouse in a tank | Cannon / machine gun |
 | H | Use a med kit (Battleground) |
 | T | Torch or headlights, at night |
 | Tab | Hold to see the whole map, and the players online |
@@ -401,7 +402,7 @@ src/
 ├── ai/            Bots: senses, cover, squads, pathfinding, damage
 ├── modes/         Team deathmatch, Battleground, loot, safe zone
 ├── net/           Online matches
-├── vehicle/       Cars
+├── vehicle/       Cars, trucks and the tank; see them all at /vehicles/ with `npm run dev`
 ├── light/         Light that bounces between surfaces
 ├── weather/       Time of day, rain, fog, torch
 ├── audio/         Sounds, surroundings, footsteps

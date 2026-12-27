@@ -1,6 +1,7 @@
 import { CATALOG, defaultReactive, defaultScale, isRoadTile, REACTIVE_HP, ROAD_TILE_Y } from '../../studio/catalog'
 import type { EnemySpawn, MapLayout, PatrolRoute, PropSpawn, RaceTrack, Vec3 } from '../layoutTypes'
 import { findOnTrack, trackPath } from '../raceTrack'
+import { VEHICLE_KINDS } from '../../vehicle/kinds'
 import { centered, contains, footprintOf, type BoundsOf, type Footprint, type ModelBounds } from './geometry'
 
 /**
@@ -41,6 +42,7 @@ export type Step =
   | ({ do: 'scatter'; prop: string | string[]; area: Area; count: number; spacing?: number; seed?: number; onRoads?: boolean } & PropOptions)
   | { do: 'road'; points: Point[] }
   | { do: 'track'; points: Point[]; width?: number; cars?: number }
+  | { do: 'park'; vehicle: string; at: Point; face?: Point; turn?: number }
   | ({ do: 'enemy'; at: Point; y?: number; patrol?: Point[] } & EnemyOptions)
   | ({ do: 'enemies'; area: Area; count: number; spacing?: number; seed?: number } & EnemyOptions)
 
@@ -151,10 +153,11 @@ class Builder {
       case 'scatter': return this.scatter(checked(step, ['prop', 'area', 'count', 'spacing', 'seed', 'onRoads', 'turn', 'face', ...PROP_FIELDS]), label)
       case 'road': return this.road(checked(step, ['points']))
       case 'track': return this.track(checked(step, ['points', 'width', 'cars']))
+      case 'park': return this.park(checked(step, ['vehicle', 'at', 'face', 'turn']))
       case 'enemy': return this.enemy(checked(step, ['at', 'y', 'patrol', ...ENEMY_FIELDS]))
       case 'enemies': return this.scatterEnemies(checked(step, ['area', 'count', 'spacing', 'seed', ...ENEMY_FIELDS]), label)
       default:
-        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, track, enemy, enemies; not ${JSON.stringify(kind)}`)
+        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, track, park, enemy, enemies; not ${JSON.stringify(kind)}`)
     }
   }
 
@@ -286,6 +289,17 @@ class Builder {
     }
   }
 
+  private park({ vehicle, at, face, turn }: StepOf<'park'>) {
+    const { raceTrack } = this.layout
+    if (!raceTrack) throw new StepError('Vehicles are parked beside a race track. Lay one with "track" first')
+    const names = VEHICLE_KINDS.map(({ model }) => model as string)
+    if (!names.includes(vehicle)) throw new StepError(`"vehicle" must be one of ${names.join(', ')}`)
+    const [x, z] = point(at, 'at')
+    const [tx, tz] = face ? point(face, 'face') : [x, z + 1]
+    const rotY = face ? Math.atan2(tx - x, tz - z) : (optionalNumber(turn, 'turn') ?? 0) * RADIANS
+    raceTrack.parked = [...(raceTrack.parked ?? []).filter((other) => Math.hypot(other.x - x, other.z - z) > 1), { vehicle, x, z, rotY }]
+  }
+
   private track({ points, width, cars }: StepOf<'track'>) {
     if (!Array.isArray(points) || points.length < 4) throw new StepError('"points" needs at least four points')
     if (cars !== undefined && (!Number.isInteger(cars) || cars < 0 || cars > MAX_CARS)) throw new StepError(`"cars" must be a whole number up to ${MAX_CARS}`)
@@ -293,6 +307,7 @@ class Builder {
       points: points.map((value, i) => point(value, `points[${i}]`)),
       width: optionalNumber(width, 'width', 5),
       cars,
+      parked: this.layout.raceTrack?.parked,
     }
     this.layout.raceTrack = track
     const path = trackPath(track)

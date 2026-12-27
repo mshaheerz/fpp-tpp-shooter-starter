@@ -3,7 +3,7 @@ import { getCharacterDefinitionForSelection, loadStoredCharacterSelection } from
 import type { MapMenu } from '../MapMenu'
 import { OPEN_MAP_PLAY_AREA, playAreaOf } from '../maps/mapScenes'
 import type { Scene } from '../Scene'
-import { preloadCars } from '../vehicle/carModels'
+import { prepareVehicleModels } from '../vehicle/vehicleModel'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel } from '../weapon/weaponModel'
 
@@ -22,7 +22,7 @@ export function preloadDuringMenu(menu: MapMenu, scene: Scene) {
       // Started meanwhile, or looking at another map.
       if (!menu.isOpen() || menu.shownMap !== id) return
       void scene.preloadMap(id)
-      if (playAreaOf(id) >= OPEN_MAP_PLAY_AREA) preloadCars()
+      if (playAreaOf(id) >= OPEN_MAP_PLAY_AREA) void prepareVehicleModels()
     }, PAUSE)
   }
 }

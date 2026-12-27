@@ -7,16 +7,25 @@ import type { CameraRig } from '../Camera'
 import { clamp } from '../common/math'
 import type { InputManager } from '../InputManager'
 import type { MapLayout } from '../maps/layoutTypes'
+import type { Stand } from '../maps/raceTrack'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Player } from '../Player'
 import { FALL_OUT_Y } from '../player/movementConstants'
 import type { Scene } from '../Scene'
 import { OPEN_MAP_PLAY_AREA } from '../maps/mapScenes'
-import { loadCarModel } from './carModels'
-import { Vehicle, VEHICLE_HEALTH, VEHICLE_KINDS, type VehiclePose } from './Vehicle'
+import { Gunner, type GunnerDeps } from './Gunner'
+import { VEHICLE_KINDS, type VehicleKind } from './kinds'
+import { Vehicle, type VehiclePose } from './Vehicle'
+import { createVehicleModel } from './vehicleModel'
 
-const COUNT = 9
+/** Which kinds are parked first on a map without room for all; the first one stands near the player. */
+const PARKED = ['suv', 'tank', 'sports', 'armoured', 'pickup', 'race', 'truck', 'sedan', 'van']
+  .map((model) => VEHICLE_KINDS.findIndex((kind) => kind.model === model))
+/** Room (m) left free beside a parked one, ahead of it, and ahead of the barrel of a tank. */
+const ROOM_BESIDE = 0.9
+const ROOM_AHEAD = 0.4
+const ROOM_BARREL = 2
 /** How far apart they stand (m), and how close the first one is to the player. */
 const GAP = 55
 const FIRST_REACH = 35
@@ -24,7 +33,7 @@ const ENTER_REACH = 1.6
 /** Cars at fixed places are back this long (s) after they blew up, and mend this much per second. */
 const CAR_BACK = 6
 const MENDING = 15
-const CLEAR_OF_PLAYER = 4
+const CLEAR_OF_PLAYER = 5
 /** Slower than this (m/s) doesn't hurt anyone. */
 const HARMLESS_SPEED = 4
 const DAMAGE_PER_SPEED = 9
@@ -33,8 +42,11 @@ const HIT_AGAIN = 0.7
 /** A change of speed (m/s) within one step that counts as a crash. */
 const CRASH_JOLT = 3.5
 const CRASH_DAMAGE = 7
-/** Part of the damage to the driver that the car takes instead. */
-const SHELTER = 0.5
+/** Heavier ones (kg) take less harm from a crash. */
+const CRASH_MASS = 2000
+/** An explosion at its side does this much damage, and none from this far (m) on. */
+const BLAST_DAMAGE = 360
+const BLAST_REACH = 5
 const SMOKE_BELOW = 0.4
 /** Speed (m/s) to the side and up of someone thrown out of a car. */
 const THROW_OUT = [3, 3.5]
@@ -55,7 +67,7 @@ export interface GarageLink {
 /** What another computer needs to put up the same car. */
 export type CarState = [id: number, kind: number, health: number, taken: 0 | 1, pose: VehiclePose]
 
-export interface GarageDeps {
+export interface GarageDeps extends Pick<GunnerDeps, 'fireShell' | 'fireGun'> {
   physics: PhysicsSystem
   scene: Scene
   player: Player
@@ -76,23 +88,26 @@ const UP = new Vector3(0, 1, 0)
 /** The cars on large maps: where they stand, driving them, and what they run into. */
 export class Garage {
   private vehicles: Vehicle[] = []
-  private loading: Promise<void>[] = []
   private readonly recentlyHit = new Map<Combatant, number>()
   private smokeTimer = 0
   /** Fixed places for cars, by id, with the seconds until a car that blew up is back there. */
-  private stands: Array<{ floor: Vector3; yaw: number; back: number }> = []
+  private stands: Array<{ kind: VehicleKind; floor: Vector3; yaw: number; back: number }> = []
   /** The car the player drives. */
   driving: Vehicle | null = null
   /** Set during an online match. */
   link: GarageLink | null = null
+  readonly gunner: Gunner
 
   constructor(private deps: GarageDeps) {
-    deps.player.shelter = (amount) => {
-      if (!this.driving) return 0
-      const taken = amount * SHELTER
-      this.wear(this.driving, taken)
-      return taken
-    }
+    this.gunner = new Gunner(deps)
+    deps.player.shelter = (amount) => (this.driving ? this.shelter(this.driving, amount) : 0)
+  }
+
+  /** What a vehicle keeps from its driver of some damage, and suffers itself. */
+  shelter(vehicle: Vehicle, amount: number): number {
+    const taken = amount * vehicle.kind.shelter
+    this.wear(vehicle, taken * vehicle.kind.armour)
+    return taken
   }
 
   /** Where the cars are, for the map. */
@@ -118,25 +133,31 @@ export class Garage {
     const roads = (layout?.props ?? []).filter(({ asset }) => /roads\/.*\/road-straight\.glb$/.test(asset))
       .map(({ x, y, z, rotY = 0 }) => ({ place: new Vector3(x, y, z), yaw: rotY + Math.PI / 2 }))
       .sort(() => Math.random() - 0.5)
-    const near = this.placeNear(nav, spawn)
-    if (near) this.park(near, Math.random() * Math.PI * 2)
+    // The second one, a tank, stands at the closest road.
+    const closest = roads.reduce((best, { place }, i) => (distXZ(place, spawn) < distXZ(roads[best].place, spawn) ? i : best), 0)
+    if (roads.length > 0) roads.unshift(...roads.splice(closest, 1))
+    const yaw = Math.random() * Math.PI * 2
+    const near = this.placeNear(nav, spawn, yaw)
+    if (near) this.park(near, yaw)
     for (const { place, yaw } of roads) {
-      if (this.vehicles.length >= COUNT) break
+      if (this.vehicles.length >= PARKED.length) break
       if (this.vehicles.some(({ position }) => distXZ(position, place) < GAP)) continue
-      const floor = this.freeFloor(place)
+      const floor = this.freeFloor(place, yaw, this.nextKind)
       if (floor) this.park(floor, yaw)
     }
   }
 
   /** Park cars at fixed places, which always get a car again. */
-  parkAt(places: ReadonlyArray<{ x: number; z: number; yaw: number }>) {
+  parkAt(places: readonly Stand[]) {
     this.clear()
     this.deps.physics.step(0)
-    for (const { x, z, yaw } of places) {
-      const floor = this.freeFloor(_place.set(x, 0, z))
+    for (const { vehicle, x, z, yaw } of places) {
+      const kind = VEHICLE_KINDS.find(({ model }) => model === vehicle)
+      if (!kind) continue
+      const floor = this.freeFloor(_place.set(x, 0, z), yaw, kind)
       if (!floor) continue
-      this.park(floor, yaw, this.stands.length)
-      this.stands.push({ floor, yaw, back: CAR_BACK })
+      this.park(floor, yaw, this.stands.length, kind)
+      this.stands.push({ kind, floor, yaw, back: CAR_BACK })
     }
   }
 
@@ -144,51 +165,50 @@ export class Garage {
     this.stands.forEach((stand, id) => {
       const vehicle = this.find(id)
       if (vehicle) {
-        vehicle.health = Math.min(VEHICLE_HEALTH, vehicle.health + MENDING * dt)
+        if (vehicle.health > 0) vehicle.health = Math.min(vehicle.kind.health, vehicle.health + MENDING * dt)
         return
       }
       stand.back -= dt
-      if (stand.back > 0 || !this.freeFloor(stand.floor) || distXZ(stand.floor, this.deps.player.position) < CLEAR_OF_PLAYER) return
-      this.park(stand.floor, stand.yaw, id)
+      if (stand.back > 0 || !this.freeFloor(stand.floor, stand.yaw, stand.kind) || distXZ(stand.floor, this.deps.player.position) < CLEAR_OF_PLAYER) return
+      this.park(stand.floor, stand.yaw, id, stand.kind)
       stand.back = CAR_BACK
     })
   }
 
-  private placeNear(nav: NavGrid, spawn: Vector3): Vector3 | null {
+  private placeNear(nav: NavGrid, spawn: Vector3, yaw: number): Vector3 | null {
     for (let tries = 0; tries < 60; tries++) {
       const angle = Math.random() * Math.PI * 2
       const off = FIRST_REACH * (0.3 + 0.7 * Math.random())
       _place.set(spawn.x + Math.cos(angle) * off, spawn.y, spawn.z + Math.sin(angle) * off)
       const place = nav.nearestWalkable(_place, 4)
-      const floor = place && this.freeFloor(place)
+      const floor = place && this.freeFloor(place, yaw, this.nextKind)
       if (floor) return floor
     }
     return null
   }
 
   /** The ground at a place if it is level and nothing stands on it. */
-  private freeFloor({ x, y, z }: Vector3): Vector3 | null {
+  private freeFloor({ x, y, z }: Vector3, yaw: number, { half: [w, , l], cannon }: VehicleKind): Vector3 | null {
     const { physics } = this.deps
     const ground = physics.raycast({ x, y: y + 2.5, z }, { x: 0, y: -1, z: 0 }, 5)
     if (!ground || ground.normal.y < 0.97) return null
     const floor = new Vector3(ground.point.x, ground.point.y, ground.point.z)
-    const isTaken = physics.overlapBox({ x, y: floor.y + 1.4, z }, { x: 2.6, y: 0.9, z: 2.6 })
+    const isTaken = physics.overlapBox({ x, y: floor.y + 1.4, z }, { x: w + ROOM_BESIDE, y: 0.9, z: l + (cannon ? ROOM_BARREL : ROOM_AHEAD) }, undefined, yaw)
     return isTaken ? null : floor
   }
 
-  private park(floor: Vector3, yaw: number, id = this.vehicles.length) {
-    const kind = VEHICLE_KINDS[id % VEHICLE_KINDS.length]
+  private get nextKind(): VehicleKind {
+    return VEHICLE_KINDS[PARKED[this.vehicles.length % PARKED.length]]
+  }
+
+  /** Without a kind, they take turns. */
+  private park(floor: Vector3, yaw: number, id = this.vehicles.length, kind: VehicleKind = this.nextKind) {
     const vehicle = new Vehicle(this.deps.physics, kind, id, floor, yaw)
     this.vehicles.push(vehicle)
     this.deps.scene.add(vehicle.object)
-    this.loading.push(loadCarModel(kind.model).then((model) => vehicle.setModel(model.clone()), (error) => console.warn('[vehicles] could not load', kind.model, error)))
+    // Another colour after each round through the kinds.
+    vehicle.setModel(createVehicleModel(kind, id / VEHICLE_KINDS.length))
     return vehicle
-  }
-
-  /** Resolves once the cars that were parked have their models. */
-  async modelsReady() {
-    await Promise.allSettled(this.loading)
-    this.loading = []
   }
 
   clear() {
@@ -217,8 +237,8 @@ export class Garage {
   /** Put up the cars of the computer that runs the match. */
   copy(cars: CarState[]) {
     this.clear()
-    for (const [id, , health, taken, pose] of cars) {
-      const vehicle = this.park(new Vector3(pose[0], pose[1], pose[2]), 0, id)
+    for (const [id, kind, health, taken, pose] of cars) {
+      const vehicle = this.park(new Vector3(pose[0], pose[1], pose[2]), 0, id, VEHICLE_KINDS[kind])
       vehicle.health = health
       vehicle.follow(pose)
       this.setTaken(vehicle, taken === 1)
@@ -229,8 +249,15 @@ export class Garage {
   setTaken(vehicle: Vehicle, isTaken: boolean) {
     vehicle.isTaken = isTaken
     // Bots and bullets reach the driver, not the car around them.
-    if (isTaken) this.deps.physics.seeThrough.add(vehicle.collider.handle)
-    else this.deps.physics.seeThrough.delete(vehicle.collider.handle)
+    this.setSeeThrough(vehicle, isTaken)
+  }
+
+  private setSeeThrough({ colliders }: Vehicle, isSeeThrough: boolean) {
+    const { seeThrough } = this.deps.physics
+    for (const { handle } of colliders) {
+      if (isSeeThrough) seeThrough.add(handle)
+      else seeThrough.delete(handle)
+    }
   }
 
   /** Blow up a car that was destroyed on the computer that runs the match. */
@@ -255,14 +282,15 @@ export class Garage {
   }
 
   board(vehicle: Vehicle) {
-    const { player, cam, physics } = this.deps
+    const { player, cam } = this.deps
     this.driving = vehicle
     vehicle.release()
     vehicle.body.wakeUp()
     player.board()
     // Enemies see and hit the driver, not the car around it.
-    physics.seeThrough.add(vehicle.collider.handle)
-    cam.startChase(vehicle.cameraYaw, vehicle.body)
+    this.setSeeThrough(vehicle, true)
+    cam.startChase(vehicle.cameraYaw, vehicle.body, vehicle.kind.view)
+    this.gunner.board(vehicle)
     this.deps.showPlayer(false)
   }
 
@@ -281,7 +309,7 @@ export class Garage {
     // With no side free, onto the roof.
     if (!free) _place.copy(vehicle.position).addScaledVector(UP, h + player.capsuleBottomOffset + 0.2)
     this.driving = null
-    physics.seeThrough.delete(vehicle.collider.handle)
+    this.setSeeThrough(vehicle, false)
     cam.endChase()
     player.alight(_place)
     this.deps.showPlayer(true)
@@ -299,6 +327,7 @@ export class Garage {
     for (const vehicle of [...this.vehicles]) {
       const isDriven = vehicle === this.driving
       vehicle.update(dt, isDriven ? readControls(input) : null)
+      if (isDriven) this.gunner.update(dt, vehicle, input)
       if (isDriven) player.ride(vehicle.placeBeside(0.35, 0.1, 0.1, _seat), vehicle.velocity)
       // Online, everyone deals with the car they drive.
       if (Math.abs(vehicle.speed) > HARMLESS_SPEED && (isDriven || !this.link)) this.runOver(vehicle, foes)
@@ -321,7 +350,7 @@ export class Garage {
   private crash(vehicle: Vehicle) {
     const { audio, cam } = this.deps
     const force = vehicle.jolt - CRASH_JOLT
-    this.wear(vehicle, force * CRASH_DAMAGE)
+    this.wear(vehicle, force * CRASH_DAMAGE * Math.min(1, CRASH_MASS / vehicle.kind.mass))
     audio.play('hitMetal', { position: vehicle.position, volume: clamp(1.5 + force * 0.5, 0, 4), rate: 0.5 })
     audio.play('landing', { position: vehicle.position, volume: 2, rate: 0.7 })
     if (vehicle === this.driving) cam.shake(clamp(force * 0.04, 0.05, 0.3))
@@ -329,11 +358,23 @@ export class Garage {
 
   /** A bullet hit something; returns true if it was a car. */
   shoot(colliderHandle: number, damage: number): boolean {
-    const vehicle = this.vehicles.find(({ collider }) => collider.handle === colliderHandle)
+    const vehicle = this.vehicles.find((other) => other.owns(colliderHandle))
     if (!vehicle) return false
     vehicle.wornBy = this.deps.player
-    this.wear(vehicle, damage)
+    this.wear(vehicle, damage * vehicle.kind.armour)
     return true
+  }
+
+  /** Something exploded, and `source` gets the kills. */
+  blast(center: Vector3, source: Combatant) {
+    // The computer that runs the match sees the same explosion.
+    if (this.link?.isHost === false) return
+    for (const vehicle of this.vehicles) {
+      const strength = 1 - vehicle.distanceTo(center) / BLAST_REACH
+      if (strength <= 0) continue
+      vehicle.wornBy = source
+      this.wear(vehicle, BLAST_DAMAGE * strength)
+    }
   }
 
   wear(vehicle: Vehicle, damage: number) {
@@ -379,18 +420,18 @@ export class Garage {
   /** What follows the picture instead of the physics. */
   animate(dt: number, alpha: number) {
     const { audio, smoke } = this.deps
-    for (const vehicle of this.vehicles) vehicle.interpolate(alpha)
+    for (const vehicle of this.vehicles) vehicle.interpolate(alpha, dt)
     const { heard, loudness } = this.nearestEngine()
     const speed = Math.abs(heard?.speed ?? 0)
     // Falls back at each change of gear.
     const gear = speed < 5 ? speed / 5 : 0.45 + 0.55 * (((speed - 5) % 5.5) / 5.5)
-    audio.setLoop('engine', heard && dt > 0 ? (0.5 + 0.3 * gear) * loudness : 0, 0.75 + gear * 1.1)
+    audio.setLoop('engine', heard && dt > 0 ? (0.5 + 0.3 * gear) * loudness : 0, (0.75 + gear * 1.1) * (heard?.kind.pitch ?? 1))
 
     this.smokeTimer -= dt
     if (this.smokeTimer > 0) return
     this.smokeTimer = 0.09
     for (const vehicle of this.vehicles) {
-      if (vehicle.health > VEHICLE_HEALTH * SMOKE_BELOW) continue
+      if (vehicle.health > vehicle.kind.health * SMOKE_BELOW) continue
       smoke?.spawn(vehicle.placeBeside(0, vehicle.kind.half[1] * 0.4, vehicle.kind.half[2] * 0.8, _place), {
         count: 1, life: [0.8, 1.5], speed: [0.5, 1.1], size: [0.5, 0.9], grow: 2.4, spread: 0.3, dir: UP, opacity: 0.55, gravity: -0.6, drag: 0.8,
       })

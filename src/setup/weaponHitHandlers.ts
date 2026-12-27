@@ -29,7 +29,7 @@ export interface WeaponHitHandlerDeps {
   /** Fired when a shot destroys a barrel. */
   onBarrelDestroyed: (center: Vector3) => void
   /** Fired when the player's gun goes off, so enemies can hear it. The bullet flew `length` metres. */
-  onGunshot: (direction: Vector3, length: number, stats: WeaponStats) => void
+  onGunshot: (direction: Vector3, length: number, stats: WeaponStats, muzzle: Vector3) => void
   /** Fired when a shot or stab hits a prop that can break or move, with its id. */
   onPropHit?: (id: string, damage: number, point: Vector3, direction: Vector3) => void
 }
@@ -96,7 +96,7 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
     onMuzzle(muzzle: Vector3, shotDir: Vector3, stats?: WeaponStats, length = 300) {
       if (stats && stats.id !== 'knife') deps.audio.play(stats.sound)
       setTimeout(() => deps.audio.play('shell'), SHELL_FALL_TIME + (stats?.bolt?.delay ?? 0) * 1000)
-      if (stats) deps.onGunshot(shotDir, length, stats)
+      if (stats) deps.onGunshot(shotDir, length, stats, muzzle)
 
       spawnMuzzleFlash(deps.flashSprites, muzzle, shotDir, {
         count: 1,

@@ -41,6 +41,8 @@ export class PhysicsSystem {
 
   /** Colliders that enemies look and shoot through, such as the car the player drives. */
   readonly seeThrough = new Set<number>()
+  /** Colliders of vehicles, which take no marks of bullets because they drive away from under them. */
+  readonly vehicles = new Set<number>()
 
   /** Called after every step with its length in seconds. */
   readonly afterStep = new Set<(dt: number) => void>()
@@ -243,11 +245,12 @@ export class PhysicsSystem {
     center: { x: number; y: number; z: number },
     half: { x: number; y: number; z: number },
     exclude?: RAPIER.RigidBody,
+    yaw = 0,
   ): boolean {
     const shape = new RAPIER.Cuboid(half.x, half.y, half.z)
     const hit = this.world.intersectionWithShape(
       center,
-      { x: 0, y: 0, z: 0, w: 1 },
+      { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
       shape,
       undefined,
       SOLID,

@@ -52,9 +52,7 @@ const WATCH_PITCH = -0.2
 const WATCH_PITCH_LIMIT = 1.2
 const WATCH_RETURN_DELAY = 1.5
 
-/** The view while driving: behind and above the car. */
-const CHASE_DISTANCE = 7.5
-const CHASE_HEIGHT = 1.5
+/** Seconds that the mouse is still before the view turns back along the car. */
 const CHASE_RETURN_DELAY = 1
 
 /**
@@ -116,7 +114,7 @@ export class CameraRig {
   private deathTime: number | null = null
 
   /** Set while driving: what the view must not be blocked by, and the time since the mouse last moved. */
-  private chase: { body: RAPIER.RigidBody; idle: number } | null = null
+  private chase: { body: RAPIER.RigidBody; view: { distance: number; height: number }; idle: number } | null = null
 
   /** Direction someone else looks whom this view follows after dying. */
   watchedYaw: number | null = null
@@ -138,8 +136,8 @@ export class CameraRig {
   }
 
   /** Watch a car from behind; `followChase` keeps the view on it. */
-  startChase(yaw: number, body: RAPIER.RigidBody) {
-    this.chase = { body, idle: 0 }
+  startChase(yaw: number, body: RAPIER.RigidBody, view: { distance: number; height: number }) {
+    this.chase = { body, view, idle: 0 }
     this.dropScope()
     this.yaw = yaw
     this.pitch = -0.15
@@ -254,9 +252,9 @@ export class CameraRig {
     if (this.chase) {
       this.chase.idle = md.x || md.y ? 0 : this.chase.idle + dt
       const pivot = _anchor.copy(playerPos)
-      pivot.y += CHASE_HEIGHT
+      pivot.y += this.chase.view.height
       const back = _back.set(0, 0, 1).applyEuler(_e.set(this.pitch, this.yaw, 0, 'YXZ'))
-      const free = physics.spherecast(pivot, back, this.tppShapecastRadius, CHASE_DISTANCE, this.chase.body)
+      const free = physics.spherecast(pivot, back, this.tppShapecastRadius, this.chase.view.distance, this.chase.body)
       this.three.position.copy(pivot).addScaledVector(back, Math.max(0.5, free - 0.05))
       this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, 0, 'YXZ')
       return

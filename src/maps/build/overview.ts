@@ -14,7 +14,7 @@ export function summarize({ playerSpawn, raceTrack, enemies = [], waypoints = []
   return [
     `Player: ${playerSpawn ? `at ${playerSpawn.x}, ${playerSpawn.z}` : 'no spawn'}`,
     `Enemies: ${enemies.length}, routes: ${waypoints.length}`,
-    ...(raceTrack ? [`Race track: ${Math.round(trackPath(raceTrack).length)} m, ${raceTrack.cars ?? 0} cars`] : []),
+    ...(raceTrack ? [`Race track: ${Math.round(trackPath(raceTrack).length)} m, ${raceTrack.cars ?? 0} cars at the start, ${raceTrack.parked?.length ?? 0} vehicles beside it`] : []),
     `Props: ${props.length}${list.length ? ` (${list.join(', ')})` : ''}`,
   ].join('\n')
 }

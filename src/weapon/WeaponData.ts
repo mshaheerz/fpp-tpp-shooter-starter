@@ -233,3 +233,6 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     },
   },
 }
+
+/** The machine gun of a tank, which never runs out. */
+export const TANK_GUN: WeaponStats = { ...WEAPONS.ak47, name: 'Machine gun', damage: 28 }

@@ -70,18 +70,24 @@ export class WeaponShooter {
       return
     }
 
-    const hit = this.physics.raycast(
-      { x: _origin.x, y: _origin.y, z: _origin.z },
-      { x: _dir.x, y: _dir.y, z: _dir.z },
-      300,
-      playerBody,
-    )
+    this.weapons.getMuzzleWorld(_muzzle)
+    this.fireFrom(_origin, _dir, _muzzle, stats, playerBody)
+
+    // The shell stays in until the bolt is pulled back.
+    if (!stats.bolt) this.throwShell(_dir)
+
+    onCameraShake(stats.cameraShake)
+  }
+
+  /** A bullet along a line, seen to leave from `muzzle`. */
+  fireFrom(origin: Vector3, direction: Vector3, muzzle: Vector3, stats: WeaponStats, ownBody: RAPIER.RigidBody) {
+    const hit = this.physics.raycast(origin, direction, 300, ownBody)
     if (hit) {
       _pointV.set(hit.point.x, hit.point.y, hit.point.z)
       _normalV.set(hit.normal.x, hit.normal.y, hit.normal.z)
       this.impactFx.spawn(_pointV, _normalV)
-      this.decals.spawn(_pointV, _normalV)
-      _dirOut.copy(_dir)
+      if (!this.physics.vehicles.has(hit.colliderHandle)) this.decals.spawn(_pointV, _normalV)
+      _dirOut.copy(direction)
       this.onHit?.(hit, stats, _dirOut)
     }
 
@@ -89,17 +95,11 @@ export class WeaponShooter {
     // weapon model is the same Object3D, just reparented).
     // Small + bright + ultra-brief — additive blending makes large size-px values
     // look like a torch beam, so keep size tiny and life under one frame at 60fps.
-    this.weapons.getMuzzleWorld(_muzzle)
     // Tight spark-like muzzle effect (avoid torch/bomb look).
-    this.muzzleFx.spawn(_muzzle, 1, 0.025, 0.7, 3, _dir)
-    _muzzleOut.copy(_muzzle)
-    _shotDirOut.copy(_dir)
+    this.muzzleFx.spawn(muzzle, 1, 0.025, 0.7, 3, direction)
+    _muzzleOut.copy(muzzle)
+    _shotDirOut.copy(direction)
     this.onShot?.(_muzzleOut, _shotDirOut, stats, hit?.toi)
-
-    // The shell stays in until the bolt is pulled back.
-    if (!stats.bolt) this.throwShell(_dir)
-
-    onCameraShake(stats.cameraShake)
   }
 
   /** The bolt throws out the shell of the last shot. */

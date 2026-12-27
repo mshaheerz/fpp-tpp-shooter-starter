@@ -58,6 +58,15 @@ export interface PropSpawn {
   desiredHeight?: number
 }
 
+/** A vehicle that waits at a fixed place. */
+export interface ParkedVehicle {
+  /** One of the models in `src/vehicle/kinds.ts`. */
+  vehicle: string
+  x: number
+  z: number
+  rotY: number
+}
+
 /** A closed race track, flat on the ground. */
 export interface RaceTrack {
   /** The middle of the track, in driving order. The first point is the start line. */
@@ -66,6 +75,8 @@ export interface RaceTrack {
   width?: number
   /** How many cars wait at the start; none if left out. */
   cars?: number
+  /** Others that stand beside it. */
+  parked?: ParkedVehicle[]
 }
 
 /** Full layout definition for a single map. */
