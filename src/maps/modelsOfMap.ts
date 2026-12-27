@@ -16,5 +16,6 @@ export async function modelsOfMap(id: string): Promise<string[]> {
     if (scene.realistic) urls.add(`${REAL_FOLDER}barrel-red.glb`)
   }
   if (scene?.kind === 'props' && scene.realistic) for (const url of realisticModels(urls)) urls.add(url)
+  if (layout?.soft?.some(({ kind }) => kind === 'tyre' || kind === 'swing')) urls.add(`${REAL_FOLDER}tyre.glb`)
   return [...urls]
 }

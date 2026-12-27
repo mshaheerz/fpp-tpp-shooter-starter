@@ -12,13 +12,15 @@ export interface Graphics {
   /** Share of the screen's pixels that is drawn, along each side. */
   resolution: (typeof RESOLUTIONS)[number]
   viewDistance: (typeof VIEW_DISTANCES)[number]
+  /** Whether flags, nets, ropes, sandbags and tyres move. */
+  softThings: boolean
 }
 
 /** From the lightest to the best looking. */
 export const GRAPHICS_LEVELS = {
-  low: { bouncedLight: false, shadows: 'off', resolution: 0.65, viewDistance: 'near' },
-  medium: { bouncedLight: false, shadows: 'low', resolution: 0.8, viewDistance: 'far' },
-  high: { bouncedLight: true, shadows: 'high', resolution: 1, viewDistance: 'far' },
+  low: { bouncedLight: false, shadows: 'off', resolution: 0.65, viewDistance: 'near', softThings: false },
+  medium: { bouncedLight: false, shadows: 'low', resolution: 0.8, viewDistance: 'far', softThings: true },
+  high: { bouncedLight: true, shadows: 'high', resolution: 1, viewDistance: 'far', softThings: true },
 } as const satisfies Record<string, Graphics>
 export type GraphicsLevel = keyof typeof GRAPHICS_LEVELS
 
@@ -57,6 +59,7 @@ function load(): Settings {
       showFps: saved.showFps === true,
       sliding: saved.sliding !== false,
       bouncedLight: saved.bouncedLight !== false,
+      softThings: saved.softThings !== false,
       shadows: oneOf(SHADOWS, saved.shadows, DEFAULTS.shadows),
       resolution: oneOf(RESOLUTIONS, saved.resolution, DEFAULTS.resolution),
       viewDistance: oneOf(VIEW_DISTANCES, saved.viewDistance, DEFAULTS.viewDistance),

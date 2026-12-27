@@ -54,7 +54,7 @@ const container = (paint: number): Maker => ({ x, y, z }) => {
 }
 
 /** A bag: a box with round edges that sags a little. */
-function bag(length: number, height: number, depth: number) {
+export function bag(length: number, height: number, depth: number) {
   const geometry = new BoxGeometry(2, 2, 2, 5, 3, 3).toNonIndexed()
   const { position, normal } = geometry.attributes
   const point = new Vector3()

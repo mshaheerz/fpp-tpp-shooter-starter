@@ -12,13 +12,16 @@ const MAP = 1
 const BODY = 2
 const CHARACTER = 4
 const LOOSE = 8
+const SOFT = 16
 /** The parts of dead bodies. The living walk through them. */
-export const BODY_GROUPS = groups(BODY, MAP | BODY)
+export const BODY_GROUPS = groups(BODY, MAP | BODY | SOFT)
 /** Things that lie around and only touch the map, like a dropped gun. */
 export const LOOSE_GROUPS = groups(LOOSE, MAP)
+/** Sandbags and tyres. The living kick them away without touching them, which would slow them down. */
+export const SOFT_GROUPS = groups(SOFT, MAP | BODY | SOFT)
 const CHARACTER_GROUPS = groups(CHARACTER, 0xffff)
-/** For looking and shooting: everything but dead bodies and what they dropped. */
-export const SOLID = groups(0xffff, 0xffff & ~(BODY | LOOSE))
+/** For looking and shooting: everything but dead bodies, what they dropped, and soft things. */
+export const SOLID = groups(0xffff, 0xffff & ~(BODY | LOOSE | SOFT))
 
 export interface HitInfo {
   point: { x: number; y: number; z: number }

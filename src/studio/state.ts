@@ -1,3 +1,4 @@
+import type { SoftSpawn } from '../maps/layoutTypes'
 import type { Entity } from './entity'
 
 /** Click-to-place tools. Props are `prop:` plus the asset path. */
@@ -8,6 +9,8 @@ export type TransformMode = 'translate' | 'rotate' | 'scale'
 export const state = {
   mapId: '',
   entities: [] as Entity[],
+  /** Cloth, ropes and the like. The Studio doesn't show them, only keeps them. */
+  soft: undefined as SoftSpawn[] | undefined,
   /** The entity added last is the main one: the inspector and aligning use it. */
   selection: new Set<Entity>(),
   tool: null as Tool | null,

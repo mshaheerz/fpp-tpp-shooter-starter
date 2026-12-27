@@ -1,6 +1,6 @@
 import { MAPS } from '../maps'
 import { getMapScene, type MapScene } from '../maps/mapScenes'
-import type { MapLayout } from '../maps/layoutTypes'
+import type { MapLayout, SoftSpawn } from '../maps/layoutTypes'
 import { newMapId } from '../maps/newMapId'
 import type { Entity } from './entity'
 import { commit, onEdit, resetHistory, setEntities } from './history'
@@ -61,7 +61,7 @@ export async function openMap(id: string) {
   const overlay = document.getElementById('loading-map')!
   overlay.classList.remove('hidden')
   try {
-    const [root, { entities, isDraft }] = await Promise.all([loadMapScene(map), loadEntities(id, map)])
+    const [root, { entities, soft, isDraft }] = await Promise.all([loadMapScene(map), loadEntities(id, map)])
     // The user may have picked yet another map in the meantime.
     if (request !== openRequest) {
       for (const entity of entities) entity.dispose()
@@ -73,6 +73,7 @@ export async function openMap(id: string) {
     state.isDraft = isDraft
     state.tool = null
     setEntities(entities)
+    state.soft = soft
     resetHistory()
     rememberMap(id)
     if (isDraft) toast('Opened this map with your unsaved changes.')
@@ -85,19 +86,19 @@ export async function openMap(id: string) {
   }
 }
 
-async function loadEntities(id: string, map: MapScene): Promise<{ entities: Entity[]; isDraft: boolean }> {
+async function loadEntities(id: string, map: MapScene): Promise<{ entities: Entity[]; soft?: SoftSpawn[]; isDraft: boolean }> {
   const draft = await loadDraft(id)
   if (draft) {
     try {
       const layout = parseLayout(draft.json)
       if (draft.isOldFormat) fixOldDraft(layout, map)
-      return { entities: createEntities(layout), isDraft: true }
+      return { entities: createEntities(layout), soft: layout.soft, isDraft: true }
     } catch (error) {
       console.warn('[studio] ignoring an unreadable draft of', id, error)
     }
   }
   const layout = await fetchLayout(id)
-  return { entities: layout ? createEntities(layout) : [], isDraft: false }
+  return { entities: layout ? createEntities(layout) : [], soft: layout?.soft, isDraft: false }
 }
 
 /** The Studio used to show GLB maps at scale 1, whatever the game did. */
@@ -137,6 +138,7 @@ async function showChangedFile(mapId: string) {
 /** Show what is in the map's file, as a step that can be undone. */
 function showSaved(layout: MapLayout | null) {
   setEntities(layout ? createEntities(layout) : [])
+  state.soft = layout?.soft
   commit()
   cancelAutosave()
   state.isDraft = false
@@ -242,6 +244,8 @@ export async function discardDraft() {
 
 /** Replace the map's contents with a pasted or opened layout. Can be undone. */
 export function importLayout(text: string) {
-  setEntities(createEntities(parseLayout(text)))
+  const layout = parseLayout(text)
+  setEntities(createEntities(layout))
+  state.soft = layout.soft
   commit()
 }

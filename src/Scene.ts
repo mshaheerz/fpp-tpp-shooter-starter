@@ -463,6 +463,11 @@ export class Scene {
       physics,
       place,
       loadGlb,
+      addSolid: (object, surface) => {
+        object.updateMatrixWorld(true)
+        object.traverse((node) => { if ((node as Mesh).isMesh) colliders.addMesh(node as Mesh, surface) })
+        batcher.add(object, null)
+      },
       finish: () => {
         batcher.flush(root)
         colliders.flush(physics, (collider, surface) => {
@@ -801,6 +806,11 @@ export class Scene {
     })
   }
 
+  /** A copy of a model, for things that aren't part of the map itself. */
+  loadModel(url: string): Promise<Object3D> {
+    return this.loadProp(url)
+  }
+
   private async loadProp(url: string): Promise<Object3D> {
     return (await this.fetchModel(url)).clone(true)
   }
@@ -945,6 +955,8 @@ export interface MapBuilder {
    * units or pivot are off.
    */
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>
+  /** Add something made in code, already in its place. */
+  addSolid: (object: Object3D, surface: Surface) => void
   /** Call once everything is placed, to draw the props and make them solid. */
   finish: () => void
   didLoadAny: () => boolean

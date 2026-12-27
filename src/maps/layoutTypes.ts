@@ -58,6 +58,27 @@ export interface PropSpawn {
   desiredHeight?: number
 }
 
+/**
+ * Something soft that hangs or lies around. It moves only on the computer that
+ * draws it, so nobody can stand on it or hide behind it.
+ */
+export interface SoftSpawn {
+  kind: 'flag' | 'net' | 'rope' | 'swing' | 'bag' | 'tyre'
+  x: number
+  z: number
+  /** Ropes and swings: where they are tied. Everything else: the ground below it. */
+  y?: number
+  rotY?: number
+  /** Flags and nets: how high the poles are (m). */
+  height?: number
+  /** Nets: how large they are (m). */
+  size?: [width: number, depth: number]
+  /** Ropes and swings (m). */
+  length?: number
+  /** Flags. */
+  color?: 'red' | 'blue'
+}
+
 /** Full layout definition for a single map. */
 export interface MapLayout {
   version: number
@@ -71,4 +92,6 @@ export interface MapLayout {
   waypoints?: PatrolRoute[]
   /** Kenney / custom prop instances (decorative + destructible). */
   props?: PropSpawn[]
+  /** Cloth, ropes and other soft things. */
+  soft?: SoftSpawn[]
 }

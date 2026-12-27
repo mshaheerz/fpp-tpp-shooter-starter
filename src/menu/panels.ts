@@ -63,6 +63,10 @@ export function createGraphicsPanel(): HTMLElement {
       get: () => NAMES[settings.shadows],
       step: (direction) => updateSettings({ shadows: stepped(SHADOWS, settings.shadows, direction) }),
     }),
+    stepper('Moving cloth and ropes', {
+      get: () => (settings.softThings ? 'On' : 'Off'),
+      step: () => updateSettings({ softThings: !settings.softThings }),
+    }),
     stepper('Resolution', {
       get: () => percent(settings.resolution),
       step: (direction) => updateSettings({ resolution: stepped(RESOLUTIONS, settings.resolution, direction) }),

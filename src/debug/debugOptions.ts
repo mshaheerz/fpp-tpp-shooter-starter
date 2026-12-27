@@ -106,6 +106,7 @@ export function createOptions({ renderer: { gl }, scene, cam, weather, logic }: 
   const tryOut = (change: Partial<Graphics>) => trySettings(change)
   const chosen = (key: keyof Graphics) => () => trySettings({ [key]: savedSettings[key] })
   toggle('BOUNCED_LIGHT', 'Bounced light', () => settings.bouncedLight, (bouncedLight) => tryOut({ bouncedLight }), chosen('bouncedLight'))
+  toggle('SOFT_THINGS', 'Moving cloth and ropes', () => settings.softThings, (softThings) => tryOut({ softThings }), chosen('softThings'))
   choice('SHADOWS', 'Shadows', SHADOWS, () => settings.shadows, (value) => tryOut({ shadows: value as Graphics['shadows'] }), chosen('shadows'))
   choice('RESOLUTION', 'Resolution', RESOLUTIONS.map(String), () => String(settings.resolution),
     (value) => tryOut({ resolution: Number(value) as Graphics['resolution'] }), chosen('resolution'))

@@ -1,5 +1,5 @@
 import { CATALOG, defaultReactive, defaultScale, isRoadTile, REACTIVE_HP, ROAD_TILE_Y } from '../../studio/catalog'
-import type { EnemySpawn, MapLayout, PatrolRoute, PropSpawn, Vec3 } from '../layoutTypes'
+import type { EnemySpawn, MapLayout, PatrolRoute, PropSpawn, SoftSpawn, Vec3 } from '../layoutTypes'
 import { centered, contains, footprintOf, type BoundsOf, type Footprint, type ModelBounds } from './geometry'
 
 /**
@@ -32,13 +32,14 @@ interface EnemyOptions {
 }
 
 export type Step =
-  | { do: 'clear'; what?: 'props' | 'enemies' | 'routes' | 'all'; prop?: string; area?: Area }
+  | { do: 'clear'; what?: 'props' | 'enemies' | 'routes' | 'soft' | 'all'; prop?: string; area?: Area }
   | { do: 'player'; at: Point; y?: number }
   | ({ do: 'place'; prop: string; at: Point | Point[] } & PropOptions)
   | ({ do: 'line'; prop: string; from: Point; to: Point; gap?: number } & Omit<PropOptions, 'turn' | 'face'>)
   | ({ do: 'box'; prop: string; area: Area; open?: Side[]; opening?: number; gap?: number } & Omit<PropOptions, 'turn' | 'face'>)
   | ({ do: 'scatter'; prop: string | string[]; area: Area; count: number; spacing?: number; seed?: number; onRoads?: boolean } & PropOptions)
   | { do: 'road'; points: Point[] }
+  | ({ do: 'soft'; at: Point | Point[]; turn?: number } & Omit<SoftSpawn, 'x' | 'z' | 'rotY'>)
   | ({ do: 'enemy'; at: Point; y?: number; patrol?: Point[] } & EnemyOptions)
   | ({ do: 'enemies'; area: Area; count: number; spacing?: number; seed?: number } & EnemyOptions)
 
@@ -110,6 +111,7 @@ class Builder {
   private readonly props: PropSpawn[]
   private readonly enemies: EnemySpawn[]
   private routes: PatrolRoute[]
+  private soft: SoftSpawn[]
   private readonly notes: string[] = []
   /** Footprints of `props`, worked out once each. */
   private readonly footprints = new Map<PropSpawn, Footprint>()
@@ -118,12 +120,13 @@ class Builder {
     this.props = layout.props ?? []
     this.enemies = layout.enemies ?? []
     this.routes = layout.waypoints ?? []
+    this.soft = layout.soft ?? []
   }
 
   finish(): BuildResult {
-    const { layout, props, enemies, routes, notes } = this
-    const lists = { enemies, waypoints: routes, props }
-    for (const key of ['enemies', 'waypoints', 'props'] as const) {
+    const { layout, props, enemies, routes, soft, notes } = this
+    const lists = { enemies, waypoints: routes, props, soft }
+    for (const key of ['enemies', 'waypoints', 'props', 'soft'] as const) {
       delete layout[key]
       if (lists[key].length) Object.assign(layout, { [key]: lists[key] })
     }
@@ -147,10 +150,11 @@ class Builder {
       case 'box': return this.box(checked(step, ['prop', 'area', 'open', 'opening', 'gap', ...PROP_FIELDS]))
       case 'scatter': return this.scatter(checked(step, ['prop', 'area', 'count', 'spacing', 'seed', 'onRoads', 'turn', 'face', ...PROP_FIELDS]), label)
       case 'road': return this.road(checked(step, ['points']))
+      case 'soft': return this.addSoft(checked(step, ['kind', 'at', 'y', 'turn', 'height', 'size', 'length', 'color']))
       case 'enemy': return this.enemy(checked(step, ['at', 'y', 'patrol', ...ENEMY_FIELDS]))
       case 'enemies': return this.scatterEnemies(checked(step, ['area', 'count', 'spacing', 'seed', ...ENEMY_FIELDS]), label)
       default:
-        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, enemy, enemies; not ${JSON.stringify(kind)}`)
+        throw new StepError(`"do" must be one of clear, player, place, line, box, scatter, road, soft, enemy, enemies; not ${JSON.stringify(kind)}`)
     }
   }
 
@@ -282,6 +286,25 @@ class Builder {
     }
   }
 
+  // ── Soft things ───────────────────────────────────────────────────────────
+
+  private addSoft({ kind, at, y, turn, height, size, length, color }: StepOf<'soft'>) {
+    if (!SOFT_KINDS.includes(kind)) throw new StepError(`"kind" must be one of ${SOFT_KINDS.join(', ')}`)
+    const hangs = kind === 'rope' || kind === 'swing'
+    if (hangs && y === undefined) throw new StepError(`a ${kind} needs "y", the height it hangs from`)
+    if (color !== undefined && color !== 'red' && color !== 'blue') throw new StepError('"color" must be red or blue')
+    if (size !== undefined && !(Array.isArray(size) && size.length === 2 && size.every((side) => side >= 1 && side <= 10))) {
+      throw new StepError('"size" must be [width, depth], from 1 to 10 m')
+    }
+    const spots = (Array.isArray(at) && Array.isArray(at[0]) ? at : [at]) as Point[]
+    for (const [x, z] of spots.map((value) => point(value, 'at'))) {
+      this.soft.push({
+        kind, x: round(x), y: round(optionalNumber(y, 'y') ?? 0), z: round(z), rotY: round((optionalNumber(turn, 'turn') ?? 0) * RADIANS),
+        height: optionalNumber(height, 'height', 1.9), size, length: optionalNumber(length, 'length', 0.4), color,
+      })
+    }
+  }
+
   // ── Characters ────────────────────────────────────────────────────────────
 
   private enemy(step: StepOf<'enemy'>) {
@@ -316,7 +339,7 @@ class Builder {
 
   private clear(step: StepOf<'clear'>) {
     const what = step.what ?? (step.prop ? 'props' : 'all')
-    if (!['props', 'enemies', 'routes', 'all'].includes(what)) throw new StepError('"what" must be props, enemies, routes or all')
+    if (!['props', 'enemies', 'routes', 'soft', 'all'].includes(what)) throw new StepError('"what" must be props, enemies, routes, soft or all')
     const asset = step.prop === undefined ? null : findAsset(step.prop)
     const box = step.area === undefined ? null : area(step.area)
     const inArea = (x: number, z: number) => !box || (x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3])
@@ -327,6 +350,7 @@ class Builder {
         return inArea(x, z)
       })
     }
+    if (what === 'soft' || what === 'all') this.soft = this.soft.filter(({ x, z }) => !inArea(x, z))
     if (what === 'enemies' || what === 'all') {
       const kept = this.enemies.filter(({ x, z }) => !inArea(x, z))
       this.enemies.splice(0, Infinity, ...kept)
@@ -423,6 +447,7 @@ function createRandom(seed: number): () => number {
 // ── Checking what was written ───────────────────────────────────────────────
 
 const PROP_FIELDS = ['y', 'size', 'onShot', 'health']
+const SOFT_KINDS: SoftSpawn['kind'][] = ['flag', 'net', 'rope', 'swing', 'bag', 'tyre']
 const ENEMY_FIELDS = ['face', 'turn', 'health', 'territory']
 
 /** The step itself, once all its fields are known ones. */

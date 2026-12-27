@@ -17,7 +17,7 @@ You build a map by writing a JSON list of steps. They run in order and add to wh
 - A character is 1.8 m tall and 0.7 m wide. Leave gaps of at least 1.5 m to walk through.
 
 ## Steps
-- {"do": "clear"} removes all props, enemies and routes. Narrow it with "what" ("props", "enemies", "routes"), "prop" (one kind) or "area".
+- {"do": "clear"} removes all props, enemies, routes and soft things. Narrow it with "what" ("props", "enemies", "routes", "soft"), "prop" (one kind) or "area".
 - {"do": "player", "at": [0, 30]} sets where the player starts.
 - {"do": "place", "prop": "crate", "at": [5, 5]} places a prop. "at" can also be a list of points.
 - {"do": "line", "prop": "wall", "from": [-20, 0], "to": [20, 0]} puts copies end to end, turned along the line. "gap" adds metres between them.
@@ -25,6 +25,10 @@ You build a map by writing a JSON list of steps. They run in order and add to wh
 - {"do": "scatter", "prop": ["tree-large", "tree-small"], "area": [-50, -50, 50, -30], "count": 20} spreads props at random where there is room. "spacing" is the free space around each (default 1). It keeps off roads unless you add "onRoads": true. Another "seed" gives another arrangement.
 - {"do": "road", "points": [[-48, 0], [0, 0], [0, 48]]} lays 8 m wide road tiles along x or z, on multiples of 8. Roads that meet are joined.
 - {"do": "enemy", "at": [10, -20], "face": [0, 0], "patrol": [[10, -20], [20, -20]]} adds an enemy. With "patrol" it walks that loop; without, it wanders near its place.
+- {"do": "soft", "kind": "flag", "at": [5, 5]} adds something that moves in the wind and gives way to people. Nobody can hide behind it or stand on it, so it is never cover. Use a few, at most 40 on a map. "clear" with "what": "soft" removes them. The kinds:
+  - "flag": on a pole, "height" 5 m, "color" red or blue, and "net": a camouflage net over four poles, "height" 2.7 m, "size" [5, 4]. The poles are solid.
+  - "rope" and "swing" (a tyre on a rope) hang from "y", which must be under something, such as 2.35 below a bridge-wood at that height. "length" is that of the rope.
+  - "bag" (a sandbag, 0.6 x 0.4 x 0.2 m) and "tyre" (0.7 m wide, 0.2 m high) lie on the ground or at "y", and can be kicked, shot and blown away. Stack them with "y".
 - {"do": "enemies", "area": [-20, -50, 20, -35], "count": 6, "face": [0, 0]} adds several at random places in an area.
 
 Settings for props (place, line, box, scatter): "y" height in metres, "size" (1 is life size), "onShot" ("nothing", "crate", "barrel", "target"), "health".
