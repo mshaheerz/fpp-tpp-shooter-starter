@@ -7,7 +7,9 @@ import { Player } from './Player'
 import { FALL_OUT_Y } from './player/movementConstants'
 import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
+import { FirstPersonGun } from './weapon/FirstPersonGun'
 import { ScopeRaise } from './weapon/ScopeRaise'
+import { RUN_SPEED_THRESHOLD } from './character/locomotionConstants'
 import { pickedGuns } from './weapon/loadout'
 import { TANK_GUN, WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
@@ -260,11 +262,14 @@ async function main() {
   async function equip(id: WeaponId) {
     currentWeaponId = id
     updateStance()
-    await weapons.equip(id, character.rightHand, cam.mode === 'FPP')
+    await weapons.equip(id, character.rightHand)
   }
   rebindCurrentWeapon = () => equip(currentWeaponId)
 
   const scopeRaise = new ScopeRaise()
+  const firstPersonGun = new FirstPersonGun()
+  /** The arms are free to hold the weapon in this frame. */
+  let handsFree = false
   let isHeadShown = true
   function showHead(visible: boolean) {
     isHeadShown = visible
@@ -275,7 +280,6 @@ async function main() {
     showHead(!cam.isAtHead)
     character.weight.enabled = cam.mode === 'TPP'
     updateStance()
-    if (WEAPONS[currentWeaponId].firstPersonMount) void equip(currentWeaponId)
   }
   syncCharacterView = applyMode
   cam.onModeChange = applyMode
@@ -286,6 +290,7 @@ async function main() {
   logic.onSound = (name) => audio.play(name)
   logic.scopes.onChange = (id) => weapons.setScope(id, logic.scopes.on(id))
   weapons.setScope('sniper', logic.scopes.on('sniper'))
+  logic.onShot = () => firstPersonGun.shoot(logic.stats.cameraShake * 20)
   logic.onBolt = (time) => weapons.workBolt(time)
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
@@ -746,6 +751,7 @@ async function main() {
   }
 
   function updateAnimationAndFx(dt: number) {
+    handsFree = false
     scene.update(spectator.viewpoint, dt)
     particles.update(dt)
     explosions.update(dt)
@@ -776,7 +782,19 @@ async function main() {
       { lean: player.renderLean, sliding: player.slide.active, lying: player.prone.active ? player.prone : null, aiming: logic.isAiming })
     if (ledgeInfo) return
     character.applySpineAim(cam.pitch)
-    character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
+    handsFree = true
+  }
+
+  /** Once the view is where it will be drawn from: in first person the gun follows it. */
+  function holdWeapon(dt: number) {
+    if (!handsFree) return
+    const id = weapons.getCurrentId()
+    const speed = player.grounded && !player.slide.active ? Math.hypot(player.velocity.x, player.velocity.z) : 0
+    const target = cam.mode === 'FPP' ? firstPersonGun.place(id, cam.three, {
+      aim: cam.atSights, yaw: cam.yaw, pitch: cam.pitch, speed, drawn: logic.drawn, reload: logic.reloadProgress,
+      running: speed > RUN_SPEED_THRESHOLD && !logic.isAiming,
+    }, dt) : null
+    character.holdWeapon(weapons.getCurrentObject(), id, target)
   }
 
   function syncCamera(dt: number) {
@@ -794,6 +812,8 @@ async function main() {
     // As high above the hips as the middle of someone standing, once the view is behind the body.
     if (fallen) _fallenTmp.copy(fallen).y += 0.78 * (1 - Math.exp(-3 * (death?.time ?? 0)))
     cam.update(input, watched?.position ?? (fallen ? _fallenTmp : player.renderPosition), dt, physics, watched?.body ?? player.body, eyeAnchor)
+    cam.three.updateMatrixWorld()
+    holdWeapon(dt)
     // The view may just have moved into the head.
     if (cam.scoped) character.object.visible = false
     if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)

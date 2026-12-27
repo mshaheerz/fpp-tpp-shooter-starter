@@ -1,5 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
+import { correctOnGun } from '../weapon/corrections'
+import type { GunTarget } from '../weapon/FirstPersonGun'
 import type { WeaponId } from '../weapon/WeaponData'
 import { WEAPON_HOLDS, type HandHold, type WeaponHold } from '../weapon/weaponHolds'
 import { findBoneByAnySuffix } from './rigHelpers'
@@ -21,6 +23,10 @@ const STRETCH = 0.995
 /** The left arm stays bent a little when the gun is brought closer for it. */
 const EASY_REACH = 0.96
 const CLEAR_ROUNDS = 4
+/** In first person, how far the elbows are out to the side for each metre that they hang down. */
+const ELBOW_OUT = 0.35
+/** Where the shoulders are then, to the outside, up and ahead of the eye (m). From the clips they come too close to it. */
+const SHOULDERS = { right: [0.2, -0.27, 0], left: [0.17, -0.27, 0.14] }
 
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
@@ -81,6 +87,8 @@ export class HandGrip {
   private readonly poses = new Map<string, HandPose[]>()
   private applied = false
   private gun: Object3D | null = null
+  /** Where the clips have the shoulders, while they are in their place for first person. */
+  private readonly shoulders: Vector3[] = []
 
   /** `root` must stand in its T-pose. */
   constructor(root: Object3D) {
@@ -103,6 +111,8 @@ export class HandGrip {
     for (const { upper, lower, hand, fingers } of this.hands) {
       for (const { bone, saved } of [upper, lower, hand, ...fingers.flat()]) bone.quaternion.copy(saved)
     }
+    this.shoulders.forEach((place, i) => this.hands[i].upper.bone.position.copy(place))
+    this.shoulders.length = 0
     const mount = this.gun?.userData.mount
     if (mount) {
       this.gun!.position.copy(mount.position)
@@ -116,8 +126,9 @@ export class HandGrip {
    * @param gun the model in the right hand
    * @param right how much the right hand holds it (0 to 1)
    * @param left how much the left hand does; it is free to reload
+   * @param target where the gun is in first person, or null for where the clips have it
    */
-  apply(gun: Object3D | null, id: WeaponId | null, right = 1, left = 1) {
+  apply(gun: Object3D | null, id: WeaponId | null, right = 1, left = 1, target: GunTarget | null = null) {
     const mount = gun?.userData.mount
     const hold = id && WEAPON_HOLDS[id]
     if (this.hands.length < 2) return
@@ -137,8 +148,23 @@ export class HandGrip {
       _gun.copy(gun.matrixWorld).decompose(_gunAt, _gunTurn, _size)
 
       const poses = this.posesFor(id)
-      if (hold.forearm) this.clearForearm(poses, hold.forearm, right, left)
-      this.hands.forEach((hand, i) => this.hold(hand, poses[i], i === 0 ? right : left))
+      if (hold.forearm && !target) this.clearForearm(poses, hold.forearm, right, left)
+      _wrist.set(...hold.right.at)
+      _elbow.copy(_wrist)
+      correctOnGun(id, 'third', _elbow, _swing.identity())
+      // Around the grip.
+      _elbow.sub(_wrist.applyQuaternion(_swing)).applyQuaternion(_gunTurn)
+      _gunAt.add(_elbow)
+      _gunTurn.multiply(_swing)
+      if (target) {
+        _gunAt.copy(target.at)
+        _gunTurn.copy(target.turn)
+      }
+      _gun.compose(_gunAt, _gunTurn, _size)
+      this.hands.forEach((hand, i) => {
+        if (target) this.moveShoulder(hand, target)
+        this.hold(id, hand, poses[i], i === 0 ? right : left, i === 1 && target ? target.busy : undefined)
+      })
 
       // The hand has moved, the gun stays.
       const { bone } = this.hands[0].hand
@@ -172,14 +198,38 @@ export class HandGrip {
       const tooFar = _at.distanceTo(_shoulder) - (_shoulder.distanceTo(_elbow) + _elbow.distanceTo(_wrist)) * EASY_REACH
       if (tooFar > 0) _gunAt.addScaledVector(_shoulder.sub(_at).normalize(), tooFar * left * right)
     }
-    _gun.compose(_gunAt, _gunTurn, _size)
   }
 
-  private hold(arm: Hand, pose: HandPose, share: number) {
+  /** The clips hold the shoulders high and the elbows out, where they cover the view from the eye. */
+  private moveShoulder({ side, upper, lower, hand }: Hand, { eye, eyeAt }: GunTarget) {
+    this.shoulders.push(upper.bone.position.clone())
+    const [out, up, ahead] = side === 1 ? SHOULDERS.right : SHOULDERS.left
+    _at.set(side * out, up, -ahead).applyQuaternion(eye).add(eyeAt)
+    upper.bone.position.copy(_at.applyMatrix4(_grip.copy(upper.bone.parent!.matrixWorld).invert()))
+    place(upper.bone, lower.bone, hand.bone)
+
+    // Let the elbow hang.
+    _shoulder.setFromMatrixPosition(upper.bone.matrixWorld)
+    _from.setFromMatrixPosition(lower.bone.matrixWorld).sub(_shoulder)
+    _direction.setFromMatrixPosition(hand.bone.matrixWorld).sub(_shoulder).normalize()
+    _to.set(side * ELBOW_OUT, -1, 0).applyQuaternion(eye)
+    for (const v of [_from, _to]) v.addScaledVector(_direction, -v.dot(_direction)).normalize()
+    const angle = Math.atan2(_direction.dot(_pole.copy(_from).cross(_to)), _from.dot(_to))
+    _swing.setFromAxisAngle(_direction, angle)
+    worldTurn(upper.bone.parent!, _parent)
+    upper.bone.quaternion.premultiply(_parent).premultiply(_swing).premultiply(_parent.invert())
+    place(upper.bone, lower.bone, hand.bone)
+  }
+
+  private hold(id: WeaponId, arm: Hand, pose: HandPose, share: number, busy?: GunTarget['busy']) {
     if (share <= 0) return
     const { upper, lower, hand, fingers } = arm
-    _at.copy(pose.position).applyQuaternion(_gunTurn).add(_gunAt)
-    _turn.copy(_gunTurn).multiply(pose.rotation)
+    _at.copy(pose.position)
+    _turn.copy(pose.rotation)
+    correctOnGun(id, arm.side === 1 ? 'right' : 'left', _at, _turn)
+    _at.applyQuaternion(_gunTurn).add(_gunAt)
+    _turn.premultiply(_gunTurn)
+    if (busy) _at.lerp(busy.at, busy.share)
     worldTurn(hand.bone, _swing)
     _turn.copy(_swing.slerp(_turn, share))
     _at.lerpVectors(_wrist.setFromMatrixPosition(hand.bone.matrixWorld), _at, share)
@@ -268,7 +318,7 @@ function shareTwist({ lower, hand }: Hand) {
 /** Work out once how a hand lies on the part it holds. */
 function poseHand({ side, hand, fingers }: Hand, hold: HandHold): HandPose {
   const scale = hand.bone.getWorldScale(new Vector3()).x
-  const { kind, lean = 0, around = kind === 'grip' ? 0.15 : 0.35, ahead = 0.6 } = hold
+  const { kind, lean = 0, around = kind === 'grip' ? 0.8 : 0.35, ahead = 0.6 } = hold
   const middle = new Vector3(...hold.at)
   const width = new Vector3(0, 0, 1)
   const isGrip = kind === 'grip'

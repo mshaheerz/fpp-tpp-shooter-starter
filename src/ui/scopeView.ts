@@ -1,11 +1,11 @@
 import { smooth } from '../common/math'
-import type { ScopeId, ScopeView } from '../weapon/scopes'
+import type { ScopeView, SightId } from '../weapon/scopes'
 
 const INK = 'rgba(8, 10, 13, 0.92)'
 const RED = '#ff3b26'
 
 /** Radius of the picture in the glass, as a part of the screen's height. */
-const GLASS: Record<ScopeId, number> = { x2: 0.4, x3: 0.41, x4: 0.42, x8: 0.45 }
+const GLASS: Record<SightId, number> = { rocket: 0.42, x2: 0.4, x3: 0.41, x4: 0.42, x8: 0.45 }
 
 /** The same while the gun is still down. */
 const GLASS_AT_REST = 0.04
@@ -85,7 +85,15 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, 
 }
 
 /** The marks, drawn around the middle for a picture of radius `r`. Bullets fly straight, so only the middle counts. */
-const MARKS: Record<ScopeId, (ctx: CanvasRenderingContext2D, r: number) => void> = {
+const MARKS: Record<SightId, (ctx: CanvasRenderingContext2D, r: number) => void> = {
+  // Brackets around the place where the rocket goes, with a ladder below it.
+  rocket(ctx, r) {
+    const [far, near] = [r * 0.3, r * 0.2]
+    for (const x of [-1, 1]) for (const y of [-1, 1]) line(ctx, 3, RED, [x * far, y * far, x * near, y * far], [x * far, y * far, x * far, y * near])
+    line(ctx, 2, INK, [-r * 0.96, 0, -r * 0.36, 0], [r * 0.36, 0, r * 0.96, 0], [0, r * 0.36, 0, r * 0.8])
+    for (let i = 0; i < 4; i++) line(ctx, 2, INK, [-r * (0.09 - i * 0.015), r * (0.42 + i * 0.1), r * (0.09 - i * 0.015), r * (0.42 + i * 0.1)])
+    dot(ctx, 0, 0, 3, RED)
+  },
   // A red dot in a ring, quick to find.
   x2(ctx, r) {
     ctx.strokeStyle = RED

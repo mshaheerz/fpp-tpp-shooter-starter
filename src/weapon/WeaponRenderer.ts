@@ -37,15 +37,14 @@ export class WeaponRenderer {
     await Promise.all((Object.keys(WEAPONS) as WeaponId[]).map((id) => this.get(id)))
   }
 
-  async equip(id: WeaponId, hand: Object3D, firstPerson = false) {
+  async equip(id: WeaponId, hand: Object3D) {
     const request = ++this.equipRequest
     const model = await this.get(id)
     if (request !== this.equipRequest) return
 
     for (const other of this.models.values()) other.visible = other === model
     this.restBolt()
-    const { mount, firstPersonMount } = WEAPONS[id]
-    this.mount = firstPerson ? { ...mount, ...firstPersonMount } : mount
+    this.mount = WEAPONS[id].mount
     mountWeapon(model, hand, this.mount)
     this.current = id
     this.hand = hand
@@ -107,7 +106,7 @@ export class WeaponRenderer {
     if (!scope) return
     // The weapon's model is one unit long, the scope's is in metres.
     rail.scale.setScalar(1 / WEAPONS[id].mount.length)
-    rail.add(createScopeModel(scope))
+    rail.add(createScopeModel(scope, id))
   }
 
   getMuzzleWorld(out: Vector3): Vector3 {

@@ -21,6 +21,8 @@ export interface WeaponMount {
   eject: Vec3
   /** How far along the weapon a scope sits (model units); its height is measured. */
   rail?: number
+  /** The glass at the eye of a sight that is part of the gun: its place (model units) and radius (m). */
+  eyepiece?: { at: Vec3; radius: number }
   /** Palm centre relative to the wrist, in metres. +Y points to the fingers. */
   palm: Vec3
   /** Rotation in the hand (XYZ Euler, radians). */
@@ -59,8 +61,6 @@ export interface WeaponStats {
   reloadTime: number
   switchTime: number
   mount: WeaponMount
-  /** What is different in first person, for a weapon that would sit in front of the eyes. */
-  firstPersonMount?: Partial<WeaponMount>
 }
 
 // The rotations point the barrel along the character's aim in the Mixamo aim,
@@ -167,7 +167,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       grip: [-0.0884, 0.0141, 0.0104],
       muzzle: [0.5, 0.0944, 0.0104],
       eject: [-0.2676, 0.1051, 0.0398],
-      rail: -0.1205,
+      rail: -0.03,
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
@@ -193,14 +193,14 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     switchTime: 0.6,
     mount: {
       length: 1,
-      grip: [-0.011, -0.077, 0],
+      // High enough to lie on the shoulder, beside the head.
+      grip: [-0.011, -0.147, -0.03],
       muzzle: [0.5, 0.0234, 0],
       eject: [-0.5, 0.0234, 0],
+      eyepiece: { at: [-0.0095, 0.1014, -0.022], radius: 0.0122 },
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
-    // Lower and farther to the right, so the eyes aren't inside the tube.
-    firstPersonMount: { grip: [-0.16, 0.03, -0.09] },
   },
   sniper: {
     id: 'sniper',

@@ -94,6 +94,7 @@ export class WeaponLogicSystem {
   onSound?: (name: SoundName) => void
   /** A reload or knife attack began: the arm clip and its speed. */
   onAction?: (clip: string, speed: number) => void
+  onShot?: () => void
   /** The bolt of the gun in the hands is worked, which takes this long (s). */
   onBolt?: (time: number) => void
   /** The player is lying down. */
@@ -235,6 +236,11 @@ export class WeaponLogicSystem {
     return this.state === 'Reloading' ? 1 - this.timer / this.stats.reloadTime : null
   }
 
+  /** 0 when the weapon was just drawn, 1 once it is ready. */
+  get drawn(): number {
+    return this.state === 'Switching' ? 1 - Math.max(0, this.timer) / this.stats.switchTime : 1
+  }
+
   requestSwitch(id: WeaponId) {
     if (id === this.current || !this.owned.has(id)) return
     this.onSound?.(DRAW_SOUNDS[id])
@@ -291,7 +297,7 @@ export class WeaponLogicSystem {
     // The knife has nothing to aim.
     const wantAds = this.readAimButton(dt) && !isMelee && this.state !== 'Reloading' && this.state !== 'Switching'
     this.camera.ads = wantAds
-    this.camera.scope = this.scopes.on(this.current)
+    this.camera.scope = this.scopes.sightOn(this.current)
 
     if (this.strikeTimer !== null) {
       this.strikeTimer -= dt
@@ -351,7 +357,7 @@ export class WeaponLogicSystem {
     const released = !rmb && this.wasAimPressed
     this.wasAimPressed = rmb
 
-    if (camera.mode === 'FPP' || !this.scopes.on(this.current) || this.state === 'Switching') {
+    if (camera.mode === 'FPP' || !this.scopes.sightOn(this.current) || this.state === 'Switching') {
       camera.scopeOpen = false
       this.aimPress = null
       return rmb
@@ -413,6 +419,7 @@ export class WeaponLogicSystem {
     const recoilMul = (1 - adsFactor * 0.6) * (this.isProne ? PRONE_RECOIL : 1)
     const shakeMul = 1 - adsFactor * 0.5
 
+    this.onShot?.()
     // Visuals + sounds.
     this.shooter.fire(this.camera, s, this.playerBody, this.isProne, (amount) => this.camera.shake(amount * shakeMul))
 

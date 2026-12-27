@@ -2,8 +2,11 @@ import type { WeaponId } from './WeaponData'
 
 export type ScopeId = 'x2' | 'x3' | 'x4' | 'x8'
 
+/** Also the one that is part of the rocket launcher. */
+export type SightId = ScopeId | 'rocket'
+
 export interface ScopeStats {
-  id: ScopeId
+  id: SightId
   name: string
   /** Short label for next to a gun's name. */
   label: string
@@ -16,21 +19,25 @@ export interface ScopeStats {
   radius: number
 }
 
-export const SCOPES: Record<ScopeId, ScopeStats> = {
+export const SCOPES: Record<SightId, ScopeStats> = {
   x2: { id: 'x2', name: '2x scope', label: '2x', zoom: 2, spread: 0.8, length: 0.08, radius: 0.019 },
   x3: { id: 'x3', name: '3x scope', label: '3x', zoom: 3, spread: 0.65, length: 0.11, radius: 0.02 },
   x4: { id: 'x4', name: '4x scope', label: '4x', zoom: 4, spread: 0.5, length: 0.14, radius: 0.021 },
   x8: { id: 'x8', name: 'Sniper scope 8x', label: '8x', zoom: 8, spread: 0.2, length: 0.24, radius: 0.025 },
+  rocket: { id: 'rocket', name: 'Rocket sight', label: '2x', zoom: 2, spread: 0.6, length: 0.12, radius: 0.012 },
 }
 
 /** On the way to looking through a scope, or there. */
 export interface ScopeView {
-  id: ScopeId
+  id: SightId
   /** 0 with the gun at rest, 1 with the eye at the glass. */
   progress: number
 }
 
-export const ALL_SCOPES = Object.keys(SCOPES) as ScopeId[]
+/** The ones to find and put on guns. */
+export const ALL_SCOPES: readonly ScopeId[] = ['x2', 'x3', 'x4', 'x8']
+/** Sights that belong to a gun. */
+const BUILT_IN: Partial<Record<WeaponId, SightId>> = { launcher: 'rocket' }
 
 /** What each gun has room for. */
 const FITS: Record<WeaponId, readonly ScopeId[]> = {
@@ -61,6 +68,11 @@ export class ScopeKit {
 
   on(weapon: WeaponId): ScopeId | null {
     return this.fitted.get(weapon) ?? null
+  }
+
+  /** What the eye looks through on this weapon, or null for its iron sights. */
+  sightOn(weapon: WeaponId): SightId | null {
+    return this.on(weapon) ?? BUILT_IN[weapon] ?? null
   }
 
   count(scope: ScopeId): number {

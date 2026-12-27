@@ -1,6 +1,7 @@
 import {
   Box3,
   BoxGeometry,
+  CircleGeometry,
   CylinderGeometry,
   Euler,
   Group,
@@ -13,6 +14,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { WEAPONS, type WeaponId, type WeaponMount } from './WeaponData'
+import { glassMaterial } from './scopeModel'
 import { dlog } from '../debug/log'
 import { noteDownload } from '../setup/downloads'
 
@@ -75,7 +77,8 @@ async function loadTemplate(id: WeaponId): Promise<Object3D> {
   template.name = `weapon_${id}`
   template.add(normalize(raw))
   template.add(anchor('muzzle', mount.muzzle), anchor('eject', mount.eject))
-  if (mount.rail !== undefined) template.add(anchor('rail', [mount.rail, topAt(template, mount.rail), 0]))
+  if (mount.rail !== undefined) template.add(anchor('rail', [mount.rail, topAt(template, mount.rail, mount.muzzle[2]), mount.muzzle[2]]))
+  if (mount.eyepiece) template.add(eyepiece(mount.eyepiece, mount.length))
   template.traverse((o) => {
     if ((o as Mesh).isMesh) o.castShadow = true
   })
@@ -96,15 +99,24 @@ function normalize(raw: Object3D): Object3D {
 }
 
 /** How high the weapon is `x` along it, where a scope stands. */
-function topAt(template: Object3D, x: number): number {
+function topAt(template: Object3D, x: number, z: number): number {
   template.updateMatrixWorld(true)
   const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
   let top = -Infinity
   for (const off of [-0.04, 0, 0.04]) {
-    down.ray.origin.set(x + off, 1, 0.0005)
+    down.ray.origin.set(x + off, 1, z + 0.0005)
     top = Math.max(top, down.intersectObject(template, true)[0]?.point.y ?? -Infinity)
   }
   return Number.isFinite(top) ? top : 0.1
+}
+
+/** The glass of a sight that is part of the gun, for `ScopeRaise`. */
+function eyepiece({ at, radius }: NonNullable<WeaponMount['eyepiece']>, length: number): Object3D {
+  const lens = new Mesh(new CircleGeometry(radius / length, 40).rotateY(-Math.PI / 2), glassMaterial())
+  lens.name = 'lens'
+  lens.userData.radius = radius
+  lens.position.set(...at)
+  return lens
 }
 
 function anchor(name: string, position: readonly [number, number, number]): Object3D {

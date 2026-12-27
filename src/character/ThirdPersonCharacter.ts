@@ -18,7 +18,9 @@ import {
 import { bindStance, type WeaponStance } from './locomotionBindings'
 import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
+import type { GunTarget } from '../weapon/FirstPersonGun'
 import type { WeaponId } from '../weapon/WeaponData'
+import { FirstPersonBody } from './firstPersonBody'
 import { HandGrip } from './HandGrip'
 import { LegIK } from './LegIK'
 import { SLIDE_HIPS, SlidePose } from './SlidePose'
@@ -96,6 +98,7 @@ export class ThirdPersonCharacter {
   private spineAim: SpineAim
   private legIK: LegIK
   private handGrip: HandGrip
+  private firstPersonBody: FirstPersonBody | null = null
   /** Leaning, braking steps and landings on top of the clips. */
   readonly weight = new BodyWeight()
   private readonly slide = new SlidePose()
@@ -149,6 +152,7 @@ export class ThirdPersonCharacter {
     this.spineAim = new SpineAim(findSpine(baseRoot))
     this.legIK = new LegIK(baseRoot)
     this.handGrip = new HandGrip(baseRoot)
+    this.firstPersonBody = new FirstPersonBody(baseRoot)
     this.prone = new PronePose(baseRoot)
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
@@ -346,9 +350,13 @@ export class ThirdPersonCharacter {
     this.prone.apply(this.object, { soleY: this.soleY, aimYaw: this.aimYaw, lean: this.leanOut })
   }
 
-  /** Close the hands around the weapon in them. Call after `applySpineAim`. */
-  holdWeapon(model: Object3D | null, id: WeaponId | null) {
-    this.handGrip.apply(model, id, 1, (1 - this.animator.armActionShare) * (1 - this.prone.leftHandShare))
+  /**
+   * Close the hands around the weapon in them. Call after `applySpineAim`.
+   * @param target where it is in first person, with what the left hand does there
+   */
+  holdWeapon(model: Object3D | null, id: WeaponId | null, target: GunTarget | null = null) {
+    const still = target ? 1 : 1 - this.animator.armActionShare
+    this.handGrip.apply(model, id, 1, still * (1 - this.prone.leftHandShare), target)
   }
 
   /** Fall over at `place`, the middle of the body, and stay down until `revive()`. */
@@ -420,6 +428,7 @@ export class ThirdPersonCharacter {
    *  mesh — so we scale the bone instead, which is a clean per-bone hide.)
    */
   setHeadVisible(visible: boolean) {
+    this.firstPersonBody?.show(!visible)
     if (!this.head) return
     const s = visible ? 1 : 0.0001
     this.head.scale.setScalar(s)

@@ -3,7 +3,7 @@ import type { InputManager } from './InputManager'
 import { smooth, wrapAngle } from './common/math'
 import { LEAN_REACH } from './player/movementConstants'
 import { settings } from './settings'
-import { SCOPES, type ScopeId, type ScopeView } from './weapon/scopes'
+import { SCOPES, type SightId, type ScopeView } from './weapon/scopes'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { PhysicsSystem } from './PhysicsSystem'
 
@@ -98,11 +98,11 @@ export class CameraRig {
   /** Smoothly-interpolated 0..1 ADS factor (matches actual FOV). 1 = fully zoomed. */
   adsFactor = 0
   /** The scope on the weapon in the hands. */
-  scope: ScopeId | null = null
+  scope: SightId | null = null
   /** In third person, aiming is over the shoulder until the player opens the scope. */
   scopeOpen = false
   /** The scope the player looks through right now, with the eye at the glass. */
-  scoped: ScopeId | null = null
+  scoped: SightId | null = null
   /** The way to the glass and back, or null with the gun at rest. */
   scopeView: ScopeView | null = null
   /** 0 behind the shoulder, 1 at the eye, which is where scopes are used in third person, too. */
@@ -189,6 +189,11 @@ export class CameraRig {
   /** The view is at the eye because of a scope, or on its way. */
   get nearsEye(): boolean {
     return this.glide > 0
+  }
+
+  /** 0 at rest, 1 with the eye behind the gun's own sights. */
+  get atSights(): number {
+    return this.ironSight
   }
 
   /** The view is too close to the player's head to show it. */

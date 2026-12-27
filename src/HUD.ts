@@ -3,7 +3,7 @@ import { clamp, wrapAngle } from './common/math'
 import type { TrainingState } from './modes/Training'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
-import { ALL_SCOPES, type ScopeView } from './weapon/scopes'
+import { SCOPES, type ScopeView, type SightId } from './weapon/scopes'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
@@ -181,7 +181,7 @@ export class HUD {
     const { ctx, canvas } = this
     let shown = 0
     // Half shown on the way there is drawn in another way than fully shown.
-    const views = ALL_SCOPES.flatMap((id) => [{ id, progress: 0.75 }, { id, progress: 1 }])
+    const views = (Object.keys(SCOPES) as SightId[]).flatMap((id) => [{ id, progress: 0.75 }, { id, progress: 1 }])
     for (const view of views) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)

@@ -60,7 +60,7 @@ export const WEAPON_HOLDS: Partial<Record<WeaponId, WeaponHold>> = {
   },
   sniper: {
     forearm: { side: [0, -0.707, 0.707], lean: 0.76 },
-    right: { kind: 'grip', at: [-0.312, 0.01, -0.0085], half: [0.014, 0.02], lean: 0.5, thumb: [-0.27, 0.03, -0.034], index: [-0.225, 0.038, 0.014] },
+    right: { kind: 'grip', at: [-0.312, 0.01, -0.0085], half: [0.014, 0.02], lean: 0.5, around: 0.35, thumb: [-0.27, 0.03, -0.034], index: [-0.225, 0.038, 0.014] },
     left: { kind: 'below', at: [0.06, 0.056, -0.0085], half: [0.013, 0.02], thumb: [0.132, 0.058, -0.03] },
   },
 }
