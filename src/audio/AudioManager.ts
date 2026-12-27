@@ -64,7 +64,20 @@ export default class AudioManager {
     limiter.threshold.value = -10
     limiter.ratio.value = 12
     limiter.attack.value = 0.002
-    limiter.connect(ctx.destination)
+    const swap = ctx.createChannelMerger(2)
+    const ears = ctx.createChannelSplitter(2)
+    ears.connect(swap, 0, 1)
+    ears.connect(swap, 1, 0)
+    swap.connect(ctx.destination)
+    // Both ears, also while only a sound with one channel plays.
+    limiter.channelCountMode = 'explicit'
+    let isSwapped: boolean | null = null
+    watchSettings(({ swapEars }) => {
+      if (swapEars === isSwapped) return
+      isSwapped = swapEars
+      limiter.disconnect()
+      limiter.connect(swapEars ? ears : ctx.destination)
+    })
     this.master = ctx.createGain()
     this.master.connect(limiter)
 

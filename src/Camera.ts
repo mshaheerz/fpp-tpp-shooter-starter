@@ -31,6 +31,8 @@ const AT_HEAD = 0.6
 const MIN_AIM_DISTANCE = 3
 /** Mouse speed through a scope, compared with one that moves the picture as fast as without. */
 const SCOPE_SENS = 0.75
+/** How much further the view turns than the phone. */
+const GYRO_GAIN = 2
 /** How far (radians) the view tilts when the player leans out. */
 const LEAN_TILT = 0.12
 /** Leaning in third person, the camera is this much (m) farther out than the head, on the side of the lean. */
@@ -230,9 +232,10 @@ export class CameraRig {
     this.ironSight += ((usesScope ? 0 : adsTarget) - this.ironSight) * Math.min(1, ADS_LERP * dt)
     this.three.fov = magnifiedFov(MathUtils.lerp(this.hipFov, FOV_ADS, this.ironSight), zoom)
     this.three.updateProjectionMatrix()
-    const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.ironSight))
+    const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS * settings.scopeSensitivity, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER * settings.aimSensitivity, this.ironSight))
 
     const md = input.readMouseDelta()
+    const tilt = input.readTilt()
     if (this.deathTime !== null) {
       this.deathTime += dt
       if (this.watchedYaw !== null) {
@@ -244,7 +247,12 @@ export class CameraRig {
       return
     }
     this.yaw -= md.x * MOUSE_SENSITIVITY * sensMul
-    this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul
+    this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul * settings.verticalSensitivity
+    if (!this.chase && (settings.gyro === 'always' || (settings.gyro === 'aiming' && this.ads))) {
+      const turn = GYRO_GAIN * settings.gyroSensitivity * (usesScope ? MathUtils.lerp(1, settings.gyroScopeSensitivity, progress) / zoom : 1)
+      this.yaw += tilt.yaw * turn
+      this.pitch += tilt.pitch * turn
+    }
     this.pitch = MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT)
     if (this.pitchRange) this.pitch += (MathUtils.clamp(this.pitch, ...this.pitchRange) - this.pitch) * (1 - Math.exp(-14 * dt))
 
@@ -279,8 +287,8 @@ export class CameraRig {
       this.placeBetween(this.three.position, this.glide, eye, playerPos, physics, playerBody)
     }
     // Over the shoulder the picture stays level.
-    const tilt = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
-    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, -LEAN_TILT * this.lean * tilt)
+    const lean = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
+    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, -LEAN_TILT * this.lean * lean)
   }
 
   private get wantsScope(): boolean {

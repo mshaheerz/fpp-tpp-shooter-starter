@@ -479,6 +479,7 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
 .layout-bar label { display: grid; font-size: 13px; }
 .layout-bar input { width: 86px; height: 24px; margin: 0; accent-color: var(--glow); touch-action: none; }
 
+.option-note { margin: 8px 0 0; color: var(--muted); }
 .layout-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .touch-help p { margin: 10px 0; color: var(--muted); }
 .touch-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 18px; margin: 0; }

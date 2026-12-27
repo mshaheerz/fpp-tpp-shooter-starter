@@ -17,6 +17,8 @@ export class InputManager {
   stick: { x: number; y: number } | null = null
   private mouseDx = 0
   private mouseDy = 0
+  private tiltYaw = 0
+  private tiltPitch = 0
   lmb = false
   rmb = false
   locked = false
@@ -126,6 +128,19 @@ export class InputManager {
   look(dx: number, dy: number) {
     this.mouseDx += dx
     this.mouseDy += dy
+  }
+
+  /** The phone was turned this far (radians): to the left and up. */
+  tilt(yaw: number, pitch: number) {
+    this.tiltYaw += yaw
+    this.tiltPitch += pitch
+  }
+
+  /** Read & reset how far the phone was turned since the last frame. */
+  readTilt(): { yaw: number; pitch: number } {
+    const out = { yaw: this.tiltYaw, pitch: this.tiltPitch }
+    this.tiltYaw = this.tiltPitch = 0
+    return out
   }
 
   private releaseAll() {

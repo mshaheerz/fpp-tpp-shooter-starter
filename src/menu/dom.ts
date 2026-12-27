@@ -92,6 +92,8 @@ export function slider(label: string, options: {
   value: number
   format: (value: number) => string
   onInput: (value: number) => void
+  /** For values that also change elsewhere: read again on a `refresh` event. */
+  get?: () => number
 }): HTMLElement {
   const input = el('input', 'slider')
   input.type = 'range'
@@ -111,7 +113,12 @@ export function slider(label: string, options: {
     refresh()
   })
   refresh()
-  return el('label', 'option-row', el('span', 'option-label', label), input, readout)
+  const row = el('label', 'option-row', el('span', 'option-label', label), input, readout)
+  row.addEventListener('refresh', () => {
+    if (options.get) input.valueAsNumber = options.get()
+    refresh()
+  })
+  return row
 }
 
 /**

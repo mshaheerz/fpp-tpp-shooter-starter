@@ -58,6 +58,7 @@ import { drawItemPictures } from './setup/itemPictures'
 import { useLightPictures } from './setup/lightPictures'
 import { drawMapPicture } from './setup/mapPicture'
 import { onLayoutChange } from './touch/LayoutEditor'
+import { setUpGyro } from './touch/gyro'
 import { TouchControls } from './touch/TouchControls'
 import { isTouch } from './common/device'
 import { preloadDuringMenu } from './setup/preload'
@@ -97,6 +98,7 @@ async function main() {
   const scene = new Scene(renderer.gl)
   const cam = new CameraRig()
   const input = new InputManager(renderer.domElement)
+  setUpGyro(input)
   const audio = new AudioManager()
 
   renderer.attachCamera(cam.three)

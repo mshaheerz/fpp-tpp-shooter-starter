@@ -1,8 +1,9 @@
 import {
-  GRAPHICS_LEVELS, graphicsLevel, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_DISTANCES, watchSettings,
+  GRAPHICS_LEVELS, graphicsLevel, GYRO_MODES, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_DISTANCES, watchSettings,
   type GraphicsLevel,
 } from '../settings'
 import { isTouch } from '../common/device'
+import { askForGyro, watchGyro } from '../touch/gyro'
 import { openLayoutEditor, openLayoutFile, saveLayoutFile } from '../touch/LayoutEditor'
 import { el, slider, stepper } from './dom'
 
@@ -20,6 +21,10 @@ function createSoundPanel(): HTMLElement {
       min: 0, max: 1, step: 0.05, value: settings.ambience, format: percent,
       onInput: (ambience) => updateSettings({ ambience }),
     }),
+    ...(isTouch ? [stepper('Swap left and right', {
+      get: () => (settings.swapEars ? 'On' : 'Off'),
+      step: () => updateSettings({ swapEars: !settings.swapEars }),
+    })] : []),
   )
 }
 
@@ -27,11 +32,11 @@ function createGamePanel(): HTMLElement {
   return el(
     'div',
     'options',
-    slider(isTouch ? 'Look sensitivity' : 'Mouse sensitivity', {
+    ...(isTouch ? [] : [slider('Mouse sensitivity', {
       min: MIN_SENSITIVITY, max: MAX_SENSITIVITY, step: 0.1, value: settings.sensitivity,
       format: (value) => value.toFixed(1),
       onInput: (sensitivity) => updateSettings({ sensitivity }),
-    }),
+    })]),
     stepper('Sliding', {
       get: () => (settings.sliding ? 'On' : 'Off'),
       step: () => updateSettings({ sliding: !settings.sliding }),
@@ -41,6 +46,49 @@ function createGamePanel(): HTMLElement {
       step: () => updateSettings({ showFps: !settings.showFps }),
     }),
   )
+}
+
+const GYRO_NAMES = { off: 'Off', aiming: 'While aiming', always: 'Always' }
+const GYRO_NOTES = {
+  off: 'Gyro turns the view when you tilt the phone.',
+  waiting: 'Waiting for the phone\'s gyro.',
+  works: 'The gyro works.',
+  missing: 'This phone or browser gives no gyro.',
+}
+
+/** How far a finger, or tilting the phone, turns the view. */
+function createSensitivityPanel(): HTMLElement {
+  const speed = (label: string, key: 'sensitivity' | 'verticalSensitivity' | 'aimSensitivity' | 'scopeSensitivity' | 'gyroSensitivity' | 'gyroScopeSensitivity') =>
+    slider(label, {
+      min: MIN_SENSITIVITY, max: MAX_SENSITIVITY, step: 0.05, value: settings[key],
+      format: (value) => value.toFixed(2),
+      onInput: (value) => updateSettings({ [key]: value }),
+      get: () => settings[key],
+    })
+  const note = el('p', 'option-note')
+  note.setAttribute('role', 'status')
+  watchGyro((state) => { note.textContent = GYRO_NOTES[state] })
+  const panel = el(
+    'div',
+    'options',
+    speed('Looking around', 'sensitivity'),
+    speed('Up and down', 'verticalSensitivity'),
+    speed('Aiming', 'aimSensitivity'),
+    speed('Through a scope', 'scopeSensitivity'),
+    stepper('Gyro', {
+      get: () => GYRO_NAMES[settings.gyro],
+      step: (direction) => {
+        void askForGyro()
+        updateSettings({ gyro: stepped(GYRO_MODES, settings.gyro, direction) })
+      },
+    }),
+    speed('Gyro speed', 'gyroSensitivity'),
+    speed('Gyro through a scope', 'gyroScopeSensitivity'),
+    note,
+  )
+  // There is a panel in both menus.
+  watchSettings(() => { for (const row of panel.children) row.dispatchEvent(new Event('refresh')) })
+  return panel
 }
 
 const LEVELS = Object.keys(GRAPHICS_LEVELS) as GraphicsLevel[]
@@ -168,6 +216,7 @@ export function createSettings(): HTMLElement {
     ['Graphics', createGraphicsPanel()],
     ['Sound', createSoundPanel()],
     ['Game', createGamePanel()],
+    ...(isTouch ? [['Sensitivity', createSensitivityPanel()] as const] : []),
     ['Controls', isTouch ? createTouchPanel() : createControlsList()],
   ] as const).map(([name, panel]) => {
     const button = el('button', 'group-button', name)
