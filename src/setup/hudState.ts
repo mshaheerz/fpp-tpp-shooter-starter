@@ -11,6 +11,7 @@ import type { TdmState } from '../modes/TdmMatch'
 import type { Garage } from '../vehicle/Garage'
 import type { Mate, RosterEntry } from '../net/OnlineMatch'
 import { settings } from '../settings'
+import type { Throwing } from '../weapon/Throwing'
 import { SCOPES } from '../weapon/scopes'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 
@@ -21,12 +22,14 @@ export interface HudStateDeps {
   player: Player
   garage: Garage
   spectator: Spectator
+  throwing: Throwing
 }
 
 export interface SessionInfo {
   /** Null in free roam. */
   match: Match['state'] | null
   kills: number
+  smoke: HUDFrame['smoke']
   /** Set while the player is dead. */
   death: { cause: string; time: number } | null
   /** Whether the whole map is open. */
@@ -116,7 +119,8 @@ function cannonSight({ driving, gunner }: Garage, { three }: CameraRig): NonNull
   return { loaded: gunner.loaded(driving), at: _head.z > 1 ? null : { x: (_head.x + 1) / 2, y: (1 - _head.y) / 2 } }
 }
 
-export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
+/** Draw the overlay, and return what it shows. */
+export function drawHudFrame({ hud, cam, logic, player, garage, spectator, throwing }: HudStateDeps, fps: number, session: SessionInfo, dt: number): HUDFrame {
   const { match, death, online } = session
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
@@ -129,55 +133,60 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: Hud
     : lacksRoom ? (player.prone.active ? 'No room to get up here' : 'No room to lie down here')
     : battleground?.prompt ? `${battleground.isBagFull ? 'Bag is full:' : 'Pick up'} ${battleground.prompt}`
     : reachable ? `Drive ${reachable.kind.name}` : undefined
-  hud.draw(
-    {
-      mode: cam.mode,
-      weapons: logic.carried.map(({ id, key }) => ({ id, key, name: WEAPONS[id].name, scope: scopeLabel(logic, id) })),
-      current: logic.current,
-      ammoMag: logic.loaded[logic.current],
-      ammoReserve: logic.spareRounds,
-      magSize: logic.stats.magSize,
-      reload: logic.reloadProgress,
-      fps: settings.showFps ? fps : null,
-      ads: cam.adsFactor,
-      scope: cam.scopeView,
-      speed: Math.hypot(player.velocity.x, player.velocity.z),
-      yaw: cam.yaw,
-      position: viewpoint,
-      fullMap: session.fullMap,
-      circles: battleground && battleground.phase !== 'over' ? battleground.zone : undefined,
-      health: player.hp,
-      maxHealth: player.maxHp,
-      armor: player.armor / player.maxArmor,
-      training: training ?? undefined,
-      kills: tdm || training ? undefined : session.kills,
-      alive: battleground?.alive,
-      zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, viewpoint) : undefined,
-      prompt,
-      promptKey: lacksRoom ? 'Z' : undefined,
-      isBagFull: !driving && battleground?.isBagFull,
-      vehicles: garage.places,
-      mates: online?.mates.map(({ position }) => position),
-      tags: online && placeTags(online.mates, cam),
-      roster: online?.roster,
-      watching: watched ? { name: watched.name, health: watched.health, canSwitch, respawnIn } : undefined,
-      canPickGuns: session.canPickGuns,
-      driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / driving.kind.health, cannon: cannonSight(garage, cam) } : undefined,
-      medkits: battleground?.medkits,
-      healing: battleground?.healing ?? undefined,
-      score: tdm
-        ? {
-            round: tdm.round,
-            you: tdm.playerRoundWins,
-            bots: tdm.botRoundWins,
-            botsAlive: tdm.botsAlive,
-            botsTotal: tdm.botsTotal,
-            allies: tdm.allies,
-          }
-        : undefined,
-      banner: match ? pickBanner(match, session.kills) : undefined,
-      death: death ? { ...death, respawnIn, canWatch: canSwitch } : undefined,
-    },
-    dt,
-  )
+  const frame: HUDFrame = {
+    mode: cam.mode,
+    weapons: logic.carried.map(({ id, key }) => ({ id, key, name: WEAPONS[id].name, scope: scopeLabel(logic, id) })),
+    current: logic.current,
+    ammoMag: logic.loaded[logic.current],
+    ammoReserve: logic.spareRounds,
+    magSize: logic.stats.magSize,
+    reload: logic.reloadProgress,
+    fps: settings.showFps ? fps : null,
+    ads: cam.adsFactor,
+    scope: cam.scopeView,
+    speed: Math.hypot(player.velocity.x, player.velocity.z),
+    yaw: cam.yaw,
+    position: viewpoint,
+    fullMap: session.fullMap,
+    circles: battleground && battleground.phase !== 'over' ? battleground.zone : undefined,
+    health: player.hp,
+    maxHealth: player.maxHp,
+    armor: player.armor / player.maxArmor,
+    training: training ?? undefined,
+    hasSight: logic.scopes.sightOn(logic.current) !== null,
+    throwables: logic.throwables,
+    throwing: throwing.ready,
+    countdown: throwing.countdown,
+    leaning: player.wantedLean,
+    smoke: session.smoke,
+    kills: tdm || training ? undefined : session.kills,
+    alive: battleground?.alive,
+    zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, viewpoint) : undefined,
+    prompt,
+    promptKey: lacksRoom ? 'Z' : undefined,
+    isBagFull: !driving && battleground?.isBagFull,
+    vehicles: garage.places,
+    mates: online?.mates.map(({ position }) => position),
+    tags: online && placeTags(online.mates, cam),
+    roster: online?.roster,
+    watching: watched ? { name: watched.name, health: watched.health, canSwitch, respawnIn } : undefined,
+    canPickGuns: session.canPickGuns,
+    driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / driving.kind.health, cannon: cannonSight(garage, cam) } : undefined,
+    medkits: battleground?.medkits,
+    healing: battleground?.healing ?? undefined,
+    score: tdm
+      ? {
+          round: tdm.round,
+          you: tdm.playerRoundWins,
+          bots: tdm.botRoundWins,
+          botsAlive: tdm.botsAlive,
+          botsTotal: tdm.botsTotal,
+          allies: tdm.allies,
+        }
+      : undefined,
+    banner: match ? pickBanner(match, session.kills) : undefined,
+    death: death ? { ...death, respawnIn, canWatch: canSwitch } : undefined,
+  }
+  hud.draw(frame, dt)
+  return frame
 }

@@ -13,7 +13,7 @@ import type { SoftThings } from '../soft/SoftThings'
 /** Everyone this close (m) gets the full damage; it falls to nothing at `BLAST_RADIUS`. */
 const FULL_DAMAGE_RADIUS = 2
 export const BLAST_RADIUS = 8
-const BLAST_DAMAGE = 140
+export const BLAST_DAMAGE = 140
 /** Players get less, so one mistake at a few metres isn't the end. */
 const PLAYER_SHARE = 0.6
 const SHAKE_RANGE = 35

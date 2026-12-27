@@ -1,5 +1,5 @@
 import type AudioManager from '../audio/AudioManager'
-import { el, enableMenuKeys, menuItem } from './dom'
+import { el, enableMenuKeys, focusEntry, menuItem } from './dom'
 import { createSettings } from './panels'
 
 export interface PauseMenuActions {
@@ -36,8 +36,7 @@ export class PauseMenu {
   private showSettings(shown: boolean) {
     this.settings.classList.toggle('hidden', !shown)
     this.settingsItem.setAttribute('aria-expanded', String(shown))
-    if (shown) this.settings.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
-    else this.settingsItem.focus()
+    focusEntry(shown ? this.settings.querySelector<HTMLElement>('[aria-pressed="true"]') : this.settingsItem)
   }
 
   isOpen(): boolean {
@@ -50,7 +49,7 @@ export class PauseMenu {
     this.quit.firstElementChild!.textContent = isOnline ? 'Leave match' : 'Quit to menu'
     this.root.classList.remove('hidden')
     this.showSettings(false)
-    this.root.querySelector<HTMLElement>('.menu-item')?.focus()
+    focusEntry(this.root.querySelector<HTMLElement>('.menu-item'))
   }
 
   close() {

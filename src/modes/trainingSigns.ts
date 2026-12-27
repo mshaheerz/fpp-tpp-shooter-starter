@@ -1,4 +1,5 @@
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import { isTouch } from '../common/device'
 
 /** A board on two posts, readable from the south. */
 interface SignPlace {
@@ -28,6 +29,9 @@ const SIGNS: SignPlace[] = [
   { title: 'Peek', hint: 'Lean with Q and E', at: [22, 85], width: 2.6 },
   { title: 'Climb', hint: 'Jump at an edge', at: [40, 85], width: 2.6 },
   { title: 'Moving targets', hint: 'Dummies that walk and run', at: [18, 25], width: 3.4 },
+  { title: 'Grenades', hint: isTouch ? 'Tap it, hold fire, let go' : 'G, then hold and let go left click', at: [-55.2, 89], width: 3.4, turn: Math.PI / 2 },
+  { title: 'Smoke', hint: isTouch ? 'Tap the arrow for smoke' : 'X, then left click', at: [-84, 86.5], width: 3.4 },
+  { title: 'Grenades', hint: '15, 25 and 35 m', at: [-64, 86.5], width: 3.4 },
   { title: 'Race track', hint: 'F to drive', at: [51, 91], width: 3.4, turn: -Math.PI / 2 },
 ]
 

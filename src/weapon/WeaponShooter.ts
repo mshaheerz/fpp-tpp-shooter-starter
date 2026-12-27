@@ -4,7 +4,6 @@ import type { HitInfo, PhysicsSystem } from '../PhysicsSystem'
 import { SCOPES } from './scopes'
 import type { WeaponStats } from './WeaponData'
 import type { GLSLParticleSystem } from '../particle/GLSLParticleSystem'
-import type { ImpactParticle } from '../particle/ImpactParticle'
 import type { DecalSystem } from '../particle/DecalSystem'
 import type { BulletInstancedParticleSystem } from '../particle/BulletInstancedParticleSystem'
 import type { WeaponRenderer } from './WeaponRenderer'
@@ -36,7 +35,6 @@ export class WeaponShooter {
     private physics: PhysicsSystem,
     private weapons: WeaponRenderer,
     private muzzleFx: GLSLParticleSystem,
-    private impactFx: ImpactParticle,
     private decals: DecalSystem,
     private shells: BulletInstancedParticleSystem,
     private onHit?: (hit: HitInfo, stats: WeaponStats, shotDir: Vector3) => void,
@@ -85,8 +83,7 @@ export class WeaponShooter {
     if (hit) {
       _pointV.set(hit.point.x, hit.point.y, hit.point.z)
       _normalV.set(hit.normal.x, hit.normal.y, hit.normal.z)
-      this.impactFx.spawn(_pointV, _normalV)
-      if (!this.physics.vehicles.has(hit.colliderHandle)) this.decals.spawn(_pointV, _normalV)
+      if (!this.physics.vehicles.has(hit.colliderHandle) && !this.physics.isCharacter(hit.colliderHandle)) this.decals.spawn(_pointV, _normalV)
       _dirOut.copy(direction)
       this.onHit?.(hit, stats, _dirOut)
     }

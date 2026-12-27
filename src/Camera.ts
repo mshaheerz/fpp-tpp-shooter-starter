@@ -31,6 +31,8 @@ const AT_HEAD = 0.6
 const MIN_AIM_DISTANCE = 3
 /** Mouse speed through a scope, compared with one that moves the picture as fast as without. */
 const SCOPE_SENS = 0.75
+/** How much further the view turns than the phone. */
+const GYRO_GAIN = 2
 /** How far (radians) the view tilts when the player leans out. */
 const LEAN_TILT = 0.12
 /** Leaning in third person, the camera is this much (m) farther out than the head, on the side of the lean. */
@@ -80,15 +82,15 @@ export class CameraRig {
   prone = 0
   /** Lowest and highest pitch the body allows, or null for any. */
   pitchRange: [min: number, max: number] | null = null
-  /** Distance behind the shoulder in TPP. */
-  tppDistance = 2.6
-  /** The same while aiming over it. */
+  /** Distance behind the shoulder in TPP while aiming over it. */
   tppAimDistance = 1.5
   /** Sphere radius used by the camera back-off shapecast. */
   private tppShapecastRadius = 0.18
 
   /** Vertical field of view (degrees) without aiming. */
-  hipFov = FOV_HIP
+  get hipFov(): number {
+    return MathUtils.lerp(settings.thirdPersonView, settings.firstPersonView, this.mode === 'FPP' ? 1 : smooth(this.glide, 0, 1))
+  }
 
   private shakeAmount = 0
   private shakeDecay = 6
@@ -226,13 +228,17 @@ export class CameraRig {
     const glideBefore = this.glide
     const progress = this.moveScope(dt)
     const zoom = this.scopeView ? SCOPES[this.scopeView.id].zoom ** smooth(progress, 0.15, 1) : 1
-    const usesScope = this.glide > 0 || this.wantsScope
-    this.ironSight += ((usesScope ? 0 : adsTarget) - this.ironSight) * Math.min(1, ADS_LERP * dt)
-    this.three.fov = magnifiedFov(MathUtils.lerp(this.hipFov, FOV_ADS, this.ironSight), zoom)
+    const overSights = this.isOverSights
+    const usesScope = !overSights && (this.glide > 0 || this.wantsScope)
+    // The gun comes up once the view is at the head.
+    const sightTarget = usesScope || (overSights && !this.isAtHead) ? 0 : adsTarget
+    this.ironSight += (sightTarget - this.ironSight) * Math.min(1, ADS_LERP * dt)
+    this.three.fov = magnifiedFov(MathUtils.lerp(MathUtils.lerp(this.hipFov, FOV_HIP, progress), FOV_ADS, this.ironSight), zoom)
     this.three.updateProjectionMatrix()
-    const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER, this.ironSight))
+    const sensMul = settings.sensitivity * (usesScope ? MathUtils.lerp(1, SCOPE_SENS * settings.scopeSensitivity, progress) / zoom : MathUtils.lerp(1, ADS_SENS_MULTIPLIER * settings.aimSensitivity, this.ironSight))
 
     const md = input.readMouseDelta()
+    const tilt = input.readTilt()
     if (this.deathTime !== null) {
       this.deathTime += dt
       if (this.watchedYaw !== null) {
@@ -244,7 +250,12 @@ export class CameraRig {
       return
     }
     this.yaw -= md.x * MOUSE_SENSITIVITY * sensMul
-    this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul
+    this.pitch -= md.y * MOUSE_SENSITIVITY * sensMul * settings.verticalSensitivity
+    if (!this.chase && (settings.gyro === 'always' || (settings.gyro === 'aiming' && this.ads))) {
+      const turn = GYRO_GAIN * settings.gyroSensitivity * (usesScope ? MathUtils.lerp(1, settings.gyroScopeSensitivity, progress) / zoom : 1)
+      this.yaw += tilt.yaw * turn
+      this.pitch += tilt.pitch * turn
+    }
     this.pitch = MathUtils.clamp(this.pitch, -PITCH_LIMIT, PITCH_LIMIT)
     if (this.pitchRange) this.pitch += (MathUtils.clamp(this.pitch, ...this.pitchRange) - this.pitch) * (1 - Math.exp(-14 * dt))
 
@@ -279,8 +290,13 @@ export class CameraRig {
       this.placeBetween(this.three.position, this.glide, eye, playerPos, physics, playerBody)
     }
     // Over the shoulder the picture stays level.
-    const tilt = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
-    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, -LEAN_TILT * this.lean * tilt)
+    const lean = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
+    this.three.rotation.set(this.pitch + shakeY, this.yaw + shakeX, -LEAN_TILT * this.lean * lean)
+  }
+
+  /** In third person, the view goes to the sights of a gun without a scope, or comes back from there. */
+  get isOverSights(): boolean {
+    return this.mode === 'TPP' && this.scope === null && !this.scopeView && (this.glide > 0 || (this.ads && this.scopeOpen))
   }
 
   private get wantsScope(): boolean {
@@ -293,7 +309,7 @@ export class CameraRig {
     const before = this.scopeView?.progress ?? 0
     if (this.mode === 'FPP') this.glide = wants || before > 0 ? 1 : 0
     else {
-      this.glide = approach(this.glide, wants, GLIDE, GLIDE, dt)
+      this.glide = approach(this.glide, this.ads && this.scopeOpen, GLIDE, GLIDE, dt)
       // The view stays beside the head until the gun is down.
       if (before > 0) this.glide = Math.max(this.glide, AT_HEAD + 0.001)
     }
@@ -317,7 +333,7 @@ export class CameraRig {
 
     // Push the camera back from there, but not into walls.
     const backDir = _back.copy(forward).multiplyScalar(-1)
-    const reach = MathUtils.lerp(this.tppDistance, this.tppAimDistance, this.ironSight)
+    const reach = MathUtils.lerp(settings.cameraDistance, this.tppAimDistance, this.ironSight)
     const toi = physics.spherecast(anchor, backDir, this.tppShapecastRadius, reach, playerBody)
     out.copy(anchor).addScaledVector(backDir, Math.max(0.4, toi - 0.05) * (1 - smooth(glide, 0, AT_HEAD)))
     return out.lerp(eye, smooth(glide, AT_HEAD - 0.1, 1))

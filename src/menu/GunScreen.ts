@@ -1,5 +1,6 @@
 import type AudioManager from '../audio/AudioManager'
-import { el, enableMenuKeys } from './dom'
+import { isTouch } from '../common/device'
+import { closeButton, el, enableMenuKeys, focusEntry } from './dom'
 import { createGunPicker } from './GunPicker'
 
 export interface GunScreenDeps {
@@ -22,6 +23,7 @@ export class GunScreen {
       createGunPicker(onPick),
       el('p', 'bag-hint', el('kbd', '', 'B'), ' closes this.'),
     )
+    if (isTouch) this.root.append(closeButton(onClose))
     enableMenuKeys(this.root, audio, onClose)
     // Before the game hears of it, which would open it again.
     window.addEventListener('keydown', (event) => {
@@ -38,7 +40,7 @@ export class GunScreen {
 
   open() {
     this.root.classList.remove('hidden')
-    this.root.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    focusEntry(this.root.querySelector<HTMLElement>('[aria-pressed="true"]'))
   }
 
   close() {

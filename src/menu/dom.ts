@@ -1,4 +1,5 @@
 import type AudioManager from '../audio/AudioManager'
+import { isTouch } from '../common/device'
 
 type Child = Node | string
 
@@ -16,6 +17,19 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 /** Marks what the arrow keys can move to. */
 const NAV = '[data-nav]'
+
+/** Highlight an entry for the keyboard. Touch has no use for that, and focusing a text field would open the phone's keyboard. */
+export function focusEntry(entry: HTMLElement | null | undefined) {
+  if (!isTouch) entry?.focus({ preventScroll: true })
+}
+
+/** Closes a screen on a phone, in its upper right corner. */
+export function closeButton(onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'close-button', 'Close')
+  button.type = 'button'
+  button.addEventListener('click', onClick)
+  return button
+}
 
 /** A large menu entry, with what is behind it if the name doesn't say enough. */
 export function menuItem(label: string, onClick: () => void, hint = ''): HTMLButtonElement {
@@ -78,6 +92,8 @@ export function slider(label: string, options: {
   value: number
   format: (value: number) => string
   onInput: (value: number) => void
+  /** For values that also change elsewhere: read again on a `refresh` event. */
+  get?: () => number
 }): HTMLElement {
   const input = el('input', 'slider')
   input.type = 'range'
@@ -97,7 +113,12 @@ export function slider(label: string, options: {
     refresh()
   })
   refresh()
-  return el('label', 'option-row', el('span', 'option-label', label), input, readout)
+  const row = el('label', 'option-row', el('span', 'option-label', label), input, readout)
+  row.addEventListener('refresh', () => {
+    if (options.get) input.valueAsNumber = options.get()
+    refresh()
+  })
+  return row
 }
 
 /**
@@ -106,12 +127,17 @@ export function slider(label: string, options: {
  */
 export function enableMenuKeys(root: HTMLElement, audio: AudioManager, onBack?: () => void) {
   root.addEventListener('pointerover', (event) => {
+    // A finger that scrolls the page also passes over entries.
+    if (event.pointerType !== 'mouse') return
     const target = (event.target as Element).closest<HTMLElement>(NAV)
     if (target && target !== document.activeElement) target.focus({ preventScroll: true })
   })
-  root.addEventListener('focusin', () => audio.play('uiMove'))
+  root.addEventListener('focusin', () => { if (!isTouch) audio.play('uiMove') })
   root.addEventListener('click', (event) => {
     if ((event.target as Element).closest('button')) audio.play('uiSelect')
+    // Nothing stays highlighted after a tap.
+    const focused = document.activeElement
+    if (isTouch && focused instanceof HTMLElement && !(focused instanceof HTMLInputElement)) focused.blur()
   })
 
   document.addEventListener('keydown', (event) => {

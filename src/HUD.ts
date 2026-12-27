@@ -1,9 +1,11 @@
 import type { Vector3 } from 'three'
 import { clamp, wrapAngle } from './common/math'
 import type { TrainingState } from './modes/Training'
+import { isTouch } from './common/device'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
 import { SCOPES, type ScopeView, type SightId } from './weapon/scopes'
+import { ALL_THROWABLES, THROWABLES, type ThrowableId } from './weapon/throwables'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
@@ -61,6 +63,17 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   medkits?: number
   /** 0..1 while using a med kit. */
   healing?: number
+  /** Whether the gun in hand has something to look through. */
+  hasSight: boolean
+  /** Grenades carried, and the one held ready to throw. */
+  throwables: Record<ThrowableId, number>
+  throwing: ThrowableId | null
+  /** Seconds until the grenade in the hand blows up, and how many there were. */
+  countdown: { left: number; of: number } | null
+  /** Which way the player leans: 1 is right, -1 is left. */
+  leaning: number
+  /** How much smoke is around the eye, 0..1, and how bright it is. */
+  smoke: { share: number; light: number }
   /** Kills this session. */
   kills?: number
   /** How well the shooting goes, on the training ground. */
@@ -79,6 +92,14 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   tags?: Array<{ name: string; x: number; y: number; isHuman: boolean }>
   /** Shown next to the whole map, in an online match. */
   roster?: Array<{ name: string; kills: number; alive: boolean; isAlly: boolean; isYou: boolean }>
+}
+
+/** A square on the screen: its middle and its side (px). */
+export interface MapBox {
+  x: number
+  y: number
+  size: number
+  opacity: number
 }
 
 export interface Kill {
@@ -114,6 +135,9 @@ const lapTime = (seconds: number | null) => {
   return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
 }
 
+/** Like 270° */
+const headingOf = ({ yaw }: HUDFrame) => `${Math.round(((-yaw * 180) / Math.PI % 360 + 360) % 360) % 360}°`
+
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
 const DAMAGE_ARROW_TIME = 2
@@ -125,6 +149,10 @@ const FEED_TIME = 5
 const HIT_NOTE_TIME = 2.5
 const FEED_LENGTH = 4
 const MARGIN = 36
+/** Height of the screen that the lettering is made for. Larger letters on a phone. */
+const DESIGN_HEIGHT = isTouch ? 560 : 900
+/** Below the touch buttons at the top. */
+const FEED_TOP = isTouch ? 88 : MARGIN
 const MINIMAP_RADIUS = 98
 const ROSTER_WIDTH = 330
 const ROSTER_LENGTH = 18
@@ -137,6 +165,8 @@ const CUT = 9
 /** The in-game overlay, drawn on its own canvas above the 3D view. */
 export class HUD {
   readonly minimap = new Minimap(lettering)
+  /** On a phone, where on the screen (px) the player wants the map; null for nowhere. */
+  mapBox: MapBox | null = null
   private hitMarker = 0
   private killMarker = 0
   private headshot = false
@@ -201,12 +231,13 @@ export class HUD {
     this.advance(dt)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    // Laid out for a 900 px high screen and scaled to fit others.
-    const scale = Math.max(canvas.height / 900, canvas.width / 2600)
+    // Laid out for one height of screen and scaled to fit others.
+    const scale = Math.max(canvas.height / DESIGN_HEIGHT, canvas.width / 2600)
     ctx.scale(scale, scale)
     this.width = canvas.width / scale
     this.height = canvas.height / scale
 
+    this.drawSmoke(frame.smoke)
     if (frame.scope) drawScopeView(ctx, this.width, this.height, frame.scope)
     this.drawVignette(frame)
     if (frame.tags) this.drawTags(frame.tags)
@@ -227,12 +258,13 @@ export class HUD {
       if (frame.driving?.cannon) this.drawCannonSight(frame.driving.cannon)
       if (!frame.driving || frame.driving.cannon) this.drawHitMarker()
       this.drawDamageArrows(frame)
-      this.drawHealth(frame)
+      // On a phone the touch controls show it.
+      if (!isTouch) this.drawHealth(frame)
       this.drawHands(frame)
-      if (frame.driving) this.drawDashboard(frame.driving)
-      else this.drawWeapons(frame)
+      if (frame.driving) this.drawDashboard(frame.driving, frame)
+      else if (!isTouch) this.drawWeapons(frame)
     }
-    if (frame.canPickGuns) {
+    if (frame.canPickGuns && !isTouch) {
       // Above the list of guns, which the dead don't see.
       const list = frame.death || frame.watching || frame.driving ? 0 : 110 + frame.weapons.length * 34
       this.keyHint('B', 'Change guns', this.width - MARGIN - 82, this.height - MARGIN - 20 - list)
@@ -329,6 +361,14 @@ export class HUD {
     ctx.globalAlpha = 1
   }
 
+  /** The clouds themselves leave out what is right in front of the eye. */
+  private drawSmoke({ share, light }: HUDFrame['smoke']) {
+    if (share <= 0.01) return
+    const grey = [168, 173, 176].map((value) => Math.round(value * light))
+    this.ctx.fillStyle = `rgba(${grey.join(', ')}, ${share * 0.93})`
+    this.ctx.fillRect(0, 0, this.width, this.height)
+  }
+
   private drawVignette({ health, maxHealth, death, zone }: HUDFrame) {
     const { ctx } = this
     const low = death ? 0 : clamp(1 - health / maxHealth / 0.35, 0, 1)
@@ -347,13 +387,28 @@ export class HUD {
   // ── Map ───────────────────────────────────────────────────────────────────
 
   private drawMinimap(frame: HUDFrame) {
+    if (isTouch) {
+      if (this.mapBox) this.drawPlacedMap(this.mapBox, frame)
+      return
+    }
     const cx = MARGIN + MINIMAP_RADIUS
     const bottom = MARGIN + MINIMAP_RADIUS * 2
     this.minimap.draw(this.ctx, cx, MARGIN + MINIMAP_RADIUS, MINIMAP_RADIUS, frame)
-    const heading = Math.round(((-frame.yaw * 180) / Math.PI % 360 + 360) % 360) % 360
     this.panel(cx - 38, bottom + 16, 70, 28, PANEL)
-    this.text(`${heading}°`, cx + 2, bottom + 31, 20, WHITE, 'center')
+    this.text(headingOf(frame), cx + 2, bottom + 31, 20, WHITE, 'center')
     if (frame.fps !== null) this.text(`${frame.fps} fps`, MARGIN, bottom + 31, 16, MUTED)
+  }
+
+  private drawPlacedMap(box: MapBox, frame: HUDFrame) {
+    const pixel = this.width / innerWidth
+    const [x, y, half] = [box.x * pixel, box.y * pixel, (box.size / 2) * pixel]
+    this.ctx.globalAlpha = box.opacity
+    this.minimap.draw(this.ctx, x, y, half, frame, true)
+    // Above the letter for south.
+    this.panel(x - 24, y + half - 32, 48, 20, PANEL)
+    this.text(headingOf(frame), x + 1, y + half - 21, 16, WHITE, 'center')
+    this.ctx.globalAlpha = 1
+    if (frame.fps !== null) this.text(`${frame.fps} fps`, x - half, y + half + 14, 16, MUTED)
   }
 
   private drawFullMap(frame: HUDFrame) {
@@ -412,17 +467,38 @@ export class HUD {
     }
   }
 
+  private drawCountdown({ left, of }: { left: number; of: number }, x: number, y: number) {
+    const { ctx } = this
+    const color = left < of * 0.4 ? RED : WHITE
+    const radius = 34
+    ctx.lineWidth = 6
+    ctx.strokeStyle = PANEL
+    ctx.fillStyle = PANEL
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (left / of))
+    ctx.stroke()
+    this.text(left.toFixed(1), x, y + 1, 30, color, 'center')
+  }
+
   /** Picking up and healing. */
-  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing }: HUDFrame) {
+  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing, throwing, countdown }: HUDFrame) {
     const cx = this.width / 2
-    if (prompt) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
+    if (countdown) this.drawCountdown(countdown, cx, this.height * 0.3)
+    if (throwing && !isTouch) this.edgedText(countdown ? 'Let go to throw' : 'Hold the left button to aim, let go to throw. Right click puts it away', cx, this.height * 0.72, 21, WHITE)
+    if (prompt && !isTouch) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
+    // What can be done has a button there.
+    else if (prompt && (promptKey || isBagFull)) this.edgedText(prompt, cx, this.height * 0.64, 23, WHITE)
     if (healing !== undefined) {
       const y = this.height * 0.72
       this.text('Using med kit', cx, y, 21, WHITE, 'center')
       this.panel(cx - 110, y + 18, 220, 8, PANEL)
       this.panel(cx - 110, y + 18, 220 * healing, 8, GLOW)
     }
-    if (medkits <= 0) return
+    if (medkits <= 0 || isTouch) return
     const bottom = this.height - MARGIN
     this.panel(MARGIN + 370, bottom - 66, 118, 66, PANEL)
     this.text(String(medkits), MARGIN + 398, bottom - 31, 40, WHITE)
@@ -439,9 +515,19 @@ export class HUD {
     this.text(label, cx - width / 2 + 54, y + 1, 23, WHITE)
   }
 
-  private drawWeapons({ weapons, current, ammoMag, ammoReserve, magSize, reload }: HUDFrame) {
+  private drawWeapons({ weapons, current, ammoMag, ammoReserve, magSize, reload, throwables, throwing }: HUDFrame) {
     const right = this.width - MARGIN
     const bottom = this.height - MARGIN
+    let left = right - 250
+    for (const id of ALL_THROWABLES) {
+      if (throwables[id] <= 0) continue
+      left -= 124
+      const isHeld = throwing === id
+      this.panel(left, bottom - 66, 116, 66, isHeld ? GLOW : PANEL)
+      this.text(String(throwables[id]), left + 16, bottom - 31, 36, isHeld ? INK : WHITE)
+      this.text(THROWABLES[id].name, left + 42, bottom - 44, 16, isHeld ? INK : WHITE)
+      this.text(THROWABLES[id].key.slice(3), left + 42, bottom - 22, 17, isHeld ? INK : GLOW)
+    }
     const melee = magSize === 0
 
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)
@@ -494,14 +580,26 @@ export class HUD {
     ctx.stroke()
   }
 
-  private drawDashboard({ speed, health, cannon }: NonNullable<HUDFrame['driving']>) {
-    const right = this.width - MARGIN
-    const bottom = this.height - MARGIN
+  private drawDashboard({ speed, health, cannon }: NonNullable<HUDFrame['driving']>, you: HUDFrame) {
+    // The pedals are on the right of a phone.
+    const right = isTouch ? this.width / 2 + 195 : this.width - MARGIN
+    const bottom = this.height - (isTouch ? 12 : MARGIN)
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)
     this.text('km/h', right - 24, bottom - 27, 24, MUTED, 'right')
     this.text(String(Math.round(speed)), right - 82, bottom - 31, 50, WHITE, 'right')
     this.panel(right - 236, bottom - 6, 218, 4, 'rgba(238, 245, 243, 0.18)')
     this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : GLOW)
+    if (isTouch) {
+      const share = clamp(you.health / you.maxHealth, 0, 1)
+      const color = share <= 0.25 ? RED : share <= 0.5 ? ORANGE : WHITE
+      const left = right - 390
+      this.panel(left, bottom - 66, 132, 66, PANEL)
+      this.text('Health', left + 14, bottom - 52, 17, MUTED)
+      this.text(String(Math.ceil(you.health)), left + 14, bottom - 26, 38, color)
+      this.panel(left + 14, bottom - 6, 104, 4, 'rgba(238, 245, 243, 0.18)')
+      this.panel(left + 14, bottom - 6, 104 * share, 4, color)
+      return
+    }
     this.keyHint('F', 'Get out', right - 80, bottom - 96)
     if (!cannon) return
     this.text('Left button: cannon', right, bottom - 128, 17, MUTED, 'right')
@@ -513,7 +611,7 @@ export class HUD {
     const right = this.width - MARGIN
     this.feed.forEach(({ killer, victim, verb, byPlayer, ofPlayer, age }, i) => {
       ctx.globalAlpha = clamp((FEED_TIME - age) / 0.6, 0, 1)
-      const y = MARGIN + i * 36
+      const y = FEED_TOP + i * 36
       const victimWidth = this.measure(victim, 21)
       const killerWidth = this.measure(killer, 21)
       const width = victimWidth + killerWidth + this.measure(verb, 17) + 72
@@ -628,7 +726,7 @@ export class HUD {
     this.text(name, cx + width / 2 - 20, y + 24, 30, WHITE, 'right')
     this.panel(cx - width / 2, y + 50, width, 7, PANEL)
     this.panel(cx - width / 2, y + 50, width * health, 7, health > 0.35 ? GREEN : RED)
-    const hints = [...(canSwitch ? ['Click: next', 'Right click: previous'] : []), respawnIn === undefined ? 'Esc: leave' : `Back in ${Math.max(1, Math.ceil(respawnIn))}`]
+    const hints = [...(canSwitch && !isTouch ? ['Click: next', 'Right click: previous'] : []), respawnIn === undefined ? (isTouch ? '' : 'Esc: leave') : `Back in ${Math.max(1, Math.ceil(respawnIn))}`]
     this.edgedText(hints.join('     '), cx, y + 80, 21, WHITE)
   }
 
@@ -663,7 +761,7 @@ export class HUD {
     this.text(cause, cx, y + 72, 30, WHITE, 'center')
     const hints = [
       ...(respawnIn === undefined ? [] : [`Back in ${Math.max(1, Math.ceil(respawnIn))}`]),
-      ...(canWatch ? ['Click to watch the others'] : []),
+      ...(canWatch ? [isTouch ? 'Tap the arrows to watch the others' : 'Click to watch the others'] : []),
     ]
     this.text(hints.join('     '), cx, y + 122, 25, MUTED, 'center')
     ctx.globalAlpha = 1

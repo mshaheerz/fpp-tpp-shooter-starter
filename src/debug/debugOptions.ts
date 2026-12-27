@@ -188,7 +188,7 @@ export function createOptions({ renderer: { gl }, scene, cam, weather, logic }: 
   folder = 'Camera and picture'
   number('EXPOSURE', 'Exposure', [0, 4, 0.01], () => gl.toneMappingExposure, (value) => { gl.toneMappingExposure = value })
   choice('TONE_MAPPING', 'Tone mapping', Object.keys(TONES), () => nameOf(TONES, gl.toneMapping), (value) => { gl.toneMapping = TONES[value] })
-  number('FIELD_OF_VIEW', 'Field of view (degrees)', [30, 120, 1], () => cam.hipFov, (value) => { cam.hipFov = value })
+  number('FIELD_OF_VIEW', 'Field of view (degrees)', [30, 120, 1], () => cam.hipFov, (value) => trySettings({ firstPersonView: value, thirdPersonView: value }))
   number('DRAW_DISTANCE', 'Draws up to (m)', [20, 1500, 5], () => cam.three.far, (value) => {
     cam.three.far = value
     cam.three.updateProjectionMatrix()

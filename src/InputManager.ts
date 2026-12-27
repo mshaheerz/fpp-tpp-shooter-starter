@@ -1,8 +1,11 @@
+import { isTouch } from './common/device'
+
 /**
  * Pull-model input. Systems read held keys, key presses and the mouse delta;
  * the game loop resets the press buffers after each frame and physics step.
  *
- * Mouse-look uses Pointer Lock; click anywhere on `canvas` to engage.
+ * Mouse-look uses Pointer Lock; click anywhere on `canvas` to engage. A phone has
+ * no mouse to capture: there `TouchControls` presses the keys.
  */
 export class InputManager {
   private keys = new Set<string>()
@@ -10,8 +13,12 @@ export class InputManager {
   private pressedThisFrame = new Set<string>()
   /** Keys that went down since the last physics step; cleared by endStep(). */
   private pressedThisStep = new Set<string>()
+  /** Which way a touch stick is pushed: right and forward, together 1 long. The keys are held as well. */
+  stick: { x: number; y: number } | null = null
   private mouseDx = 0
   private mouseDy = 0
+  private tiltYaw = 0
+  private tiltPitch = 0
   lmb = false
   rmb = false
   locked = false
@@ -41,16 +48,17 @@ export class InputManager {
       if (code === 'Tab' && this.locked) e.preventDefault()
       // Ctrl crouches, and with these the browser would search, save or add a bookmark.
       if (e.ctrlKey && this.locked && ['KeyQ', 'KeyE', 'KeyA', 'KeyS', 'KeyD'].includes(code)) e.preventDefault()
-      if (!this.keys.has(code)) {
-        this.pressedThisFrame.add(code)
-        this.pressedThisStep.add(code)
-      }
-      this.keys.add(code)
+      this.press(code)
     })
-    document.addEventListener('keyup', (e) => this.keys.delete(e.code))
+    document.addEventListener('keyup', (e) => this.release(e.code))
     // Key-up events don't arrive while the window is unfocused.
     window.addEventListener('blur', () => this.releaseAll())
 
+    // Suppress right-click menu inside the canvas.
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+
+    // A phone turns touches into mouse events.
+    if (isTouch) return
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return
       this.mouseDx += e.movementX
@@ -68,8 +76,6 @@ export class InputManager {
       if (e.button === 2) this.rmb = false
     })
 
-    // Suppress right-click menu inside the canvas.
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   }
 
   /**
@@ -77,6 +83,11 @@ export class InputManager {
    * Browsers refuse for about a second after Escape released it, so retry.
    */
   async capture() {
+    if (isTouch) {
+      this.engaged = this.locked = true
+      this.onLockChange?.(true)
+      return
+    }
     for (let attempt = 0; attempt < 4 && !this.locked; attempt++) {
       try {
         await this.canvas.requestPointerLock()
@@ -87,7 +98,53 @@ export class InputManager {
     }
   }
 
+  /** Give the mouse back, or hide the touch controls. */
+  letGo() {
+    if (!isTouch) {
+      document.exitPointerLock()
+      return
+    }
+    if (!this.locked) return
+    this.locked = false
+    if (this.keepsKeys) this.lmb = this.rmb = false
+    else this.releaseAll()
+    this.onLockChange?.(false)
+  }
+
+  /** A key goes down, on the keyboard or on the screen. */
+  press(code: string) {
+    if (!this.keys.has(code)) {
+      this.pressedThisFrame.add(code)
+      this.pressedThisStep.add(code)
+    }
+    this.keys.add(code)
+  }
+
+  release(code: string) {
+    this.keys.delete(code)
+  }
+
+  /** Turn the view as far as a mouse that moves this many pixels. */
+  look(dx: number, dy: number) {
+    this.mouseDx += dx
+    this.mouseDy += dy
+  }
+
+  /** The phone was turned this far (radians): to the left and up. */
+  tilt(yaw: number, pitch: number) {
+    this.tiltYaw += yaw
+    this.tiltPitch += pitch
+  }
+
+  /** Read & reset how far the phone was turned since the last frame. */
+  readTilt(): { yaw: number; pitch: number } {
+    const out = { yaw: this.tiltYaw, pitch: this.tiltPitch }
+    this.tiltYaw = this.tiltPitch = 0
+    return out
+  }
+
   private releaseAll() {
+    this.stick = null
     this.keys.clear()
     this.lmb = false
     this.rmb = false

@@ -6,7 +6,8 @@ import type { PictureId } from '../setup/itemPictures'
 import { ALL_SCOPES, SCOPES, scopeFits, takesScopes, type ScopeId } from '../weapon/scopes'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
-import { el, enableMenuKeys } from './dom'
+import { isTouch } from '../common/device'
+import { closeButton, el, enableMenuKeys } from './dom'
 
 export interface BagScreenDeps {
   audio: AudioManager
@@ -49,6 +50,7 @@ export class BagScreen {
       el('div', 'bag-columns', this.groundColumn, this.bagColumn, el('section', 'bag-column is-guns', el('h3', '', 'Guns'), this.guns)),
       el('p', 'bag-hint', el('kbd', '', 'B'), ' closes the bag. The game goes on meanwhile.', this.gunsHint),
     )
+    if (isTouch) this.root.append(closeButton(() => deps.onClose()))
     enableMenuKeys(this.root, deps.audio, () => deps.onClose())
     // Space jumps; it must not press the button that was used last as well.
     for (const type of ['keydown', 'keyup'] as const) {
@@ -212,6 +214,8 @@ export class BagScreen {
   // ── Dragging ──────────────────────────────────────────────────────────────
 
   private makeDraggable(element: HTMLElement, load: Load) {
+    // A long press would start it on a phone, where everything has a button.
+    if (isTouch) return
     element.draggable = true
     element.addEventListener('dragstart', (event) => {
       event.stopPropagation()

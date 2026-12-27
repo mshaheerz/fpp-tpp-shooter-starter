@@ -248,6 +248,50 @@
       "z": 18,
       "rotY": 0,
       "patrolId": 6
+    },
+    {
+      "x": -65,
+      "y": 0.5,
+      "z": 74.5,
+      "rotY": 0.064
+    },
+    {
+      "x": -62.8,
+      "y": 0.5,
+      "z": 74.5,
+      "rotY": -0.077
+    },
+    {
+      "x": -65,
+      "y": 0.5,
+      "z": 64.5,
+      "rotY": 0.039
+    },
+    {
+      "x": -62.5,
+      "y": 0.5,
+      "z": 63.5,
+      "rotY": -0.057
+    },
+    {
+      "x": -65.5,
+      "y": 0.5,
+      "z": 56,
+      "rotY": 0.044
+    },
+    {
+      "x": -86,
+      "y": 0.5,
+      "z": 57.5,
+      "rotY": 0.061,
+      "patrolId": 7
+    },
+    {
+      "x": -84,
+      "y": 0.5,
+      "z": 66,
+      "rotY": 0,
+      "patrolId": 8
     }
   ],
   "waypoints": [
@@ -358,6 +402,36 @@
           "x": 44,
           "y": 0.5,
           "z": 20
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "points": [
+        {
+          "x": -90,
+          "y": 0.5,
+          "z": 58
+        },
+        {
+          "x": -78,
+          "y": 0.5,
+          "z": 58
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "points": [
+        {
+          "x": -90,
+          "y": 0.5,
+          "z": 66
+        },
+        {
+          "x": -77,
+          "y": 0.5,
+          "z": 66
         }
       ]
     }
@@ -776,22 +850,6 @@
       "x": -54,
       "y": 0,
       "z": 90,
-      "rotY": 0,
-      "scale": 4
-    },
-    {
-      "asset": "prototype/Models/GLB format/wall.glb",
-      "x": -54,
-      "y": 0,
-      "z": 94,
-      "rotY": 0,
-      "scale": 4
-    },
-    {
-      "asset": "prototype/Models/GLB format/wall.glb",
-      "x": -54,
-      "y": 0,
-      "z": 98,
       "rotY": 0,
       "scale": 4
     },
@@ -3130,22 +3188,6 @@
       "scale": 6.5
     },
     {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -60.052,
-      "y": 0,
-      "z": 87.031,
-      "rotY": 2.309,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -67.782,
-      "y": 0,
-      "z": 108.275,
-      "rotY": 3.004,
-      "scale": 6.5
-    },
-    {
       "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
       "x": -62.506,
       "y": 0,
@@ -3187,26 +3229,10 @@
     },
     {
       "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -65.819,
-      "y": 0,
-      "z": 78.489,
-      "rotY": 5.109,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
       "x": -73.401,
       "y": 0,
       "z": -86.018,
       "rotY": 1.025,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
-      "x": -60.269,
-      "y": 0,
-      "z": 56.576,
-      "rotY": 4.455,
       "scale": 6.5
     },
     {
@@ -3283,26 +3309,10 @@
     },
     {
       "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -75.759,
-      "y": 0,
-      "z": 111.235,
-      "rotY": 1.698,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
       "x": -67.442,
       "y": 0,
       "z": 12.731,
       "rotY": 0.755,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -75.144,
-      "y": 0,
-      "z": 67.605,
-      "rotY": 3.147,
       "scale": 6.5
     },
     {
@@ -3311,14 +3321,6 @@
       "y": 0,
       "z": -63.736,
       "rotY": 0.946,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -65.917,
-      "y": 0,
-      "z": 93.843,
-      "rotY": 2.148,
       "scale": 6.5
     },
     {
@@ -3354,14 +3356,6 @@
       "scale": 6.5
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -71.746,
-      "y": 0,
-      "z": 55.417,
-      "rotY": 5.646,
-      "scale": 6.5
-    },
-    {
       "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
       "x": -72.816,
       "y": 0,
@@ -3375,14 +3369,6 @@
       "y": 0,
       "z": 23.495,
       "rotY": 5.963,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -75.654,
-      "y": 0,
-      "z": 89.063,
-      "rotY": 0.874,
       "scale": 6.5
     },
     {
@@ -3403,14 +3389,6 @@
     },
     {
       "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
-      "x": -63.92,
-      "y": 0,
-      "z": 68.927,
-      "rotY": 0.349,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
       "x": -60.973,
       "y": 0,
       "z": 113.835,
@@ -3426,27 +3404,11 @@
       "scale": 6.5
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
-      "x": -74.501,
-      "y": 0,
-      "z": 79.5,
-      "rotY": 3.435,
-      "scale": 6.5
-    },
-    {
       "asset": "nature/Models/GLB format/tree_oak.glb",
       "x": -60.273,
       "y": 0,
       "z": -52.267,
       "rotY": 4.896,
-      "scale": 6.5
-    },
-    {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -72.254,
-      "y": 0,
-      "z": 101.114,
-      "rotY": 2.676,
       "scale": 6.5
     },
     {
@@ -6904,6 +6866,618 @@
       "z": 122.578,
       "rotY": 3.563,
       "scale": 6.5
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 47.938,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 51.813,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 55.688,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 59.563,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 63.438,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 67.313,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 71.188,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 75.063,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 78.938,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 82.813,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 86.688,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 90.563,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 94.438,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 98.313,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 102.188,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 106.063,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -92.1,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -88.3,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -84.5,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -80.7,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -76.9,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -73.1,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -69.3,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -65.5,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -61.7,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -57.9,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -92.1,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -88.3,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -84.5,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -80.7,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -76.9,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -73.1,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -69.3,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -65.5,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -61.7,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -57.9,
+      "y": 0,
+      "z": 46,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -68,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -64,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -60,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -88,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -84,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -80,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 81.571,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 76.714,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 71.857,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 67,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 62.143,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 57.286,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -74,
+      "y": 0,
+      "z": 52.429,
+      "rotY": 3.142,
+      "scale": 2.6
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall-low.glb",
+      "x": -64,
+      "y": 0,
+      "z": 76.5,
+      "rotY": 1.571,
+      "scale": 2.6
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -68,
+      "y": 0,
+      "z": 66,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -60,
+      "y": 0,
+      "z": 66,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": -64,
+      "y": 0,
+      "z": 52.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -68.5,
+      "y": 0,
+      "z": 56,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "prototype/Models/GLB format/crate.glb",
+      "x": -59.5,
+      "y": 0,
+      "z": 56,
+      "rotY": 0,
+      "scale": 2.6,
+      "reactive": "crate",
+      "hp": 70
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -66.8,
+      "y": 0,
+      "z": 74.5,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "survival/Models/GLB format/barrel.glb",
+      "x": -58.5,
+      "y": 0,
+      "z": 68,
+      "rotY": 0,
+      "scale": 3.8
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -88,
+      "y": 0,
+      "z": 78,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -80,
+      "y": 0,
+      "z": 70,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -88,
+      "y": 0,
+      "z": 62,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -80,
+      "y": 0,
+      "z": 79,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -81.4,
+      "y": 0,
+      "z": 79,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box.glb",
+      "x": -87,
+      "y": 0,
+      "z": 70.5,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "cars/Models/GLB format/truck.glb",
+      "x": -83.961,
+      "y": 0,
+      "z": 54.01,
+      "rotY": 1.309,
+      "scale": 1.6
+    },
+    {
+      "asset": "survival/Models/GLB format/tent.glb",
+      "x": -90,
+      "y": 0,
+      "z": 104.472,
+      "rotY": 0,
+      "scale": 5
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -86,
+      "y": 0,
+      "z": 105,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/box-large.glb",
+      "x": -84,
+      "y": 0,
+      "z": 105,
+      "rotY": 0,
+      "scale": 5.2
+    },
+    {
+      "asset": "survival/Models/GLB format/workbench.glb",
+      "x": -80.06,
+      "y": 0,
+      "z": 105,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "roads/Models/GLB format/light-curved.glb",
+      "x": -74,
+      "y": 0,
+      "z": 100.344,
+      "rotY": 3.142,
+      "scale": 7.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_oak.glb",
+      "x": -102.535,
+      "y": 0,
+      "z": 73.088,
+      "rotY": 0.503,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
+      "x": -103.166,
+      "y": 0,
+      "z": 109.286,
+      "rotY": 5.905,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
+      "x": -102.725,
+      "y": 0,
+      "z": 89.66,
+      "rotY": 1.527,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_oak.glb",
+      "x": -100.672,
+      "y": 0,
+      "z": 55.01,
+      "rotY": 0.807,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
+      "x": -105.354,
+      "y": 0,
+      "z": 45.349,
+      "rotY": 0.828,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_oak.glb",
+      "x": -100.583,
+      "y": 0,
+      "z": 100.119,
+      "rotY": 5.077,
+      "scale": 6.5
+    },
+    {
+      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
+      "x": -107.781,
+      "y": 0,
+      "z": 64.423,
+      "rotY": 0.05,
+      "scale": 6.5
     }
   ],
   "soft": [
@@ -7129,6 +7703,13 @@
       "y": 0.19,
       "z": 40,
       "rotY": 0.14
+    },
+    {
+      "kind": "windsock",
+      "x": -72,
+      "y": 0,
+      "z": 94,
+      "rotY": 0
     }
   ]
 }

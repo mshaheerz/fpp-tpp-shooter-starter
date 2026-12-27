@@ -7,8 +7,9 @@ import type { Scene } from '../Scene'
 import type { Vehicle } from '../vehicle/Vehicle'
 import { DEFAULT_CONDITIONS, type Conditions } from './conditions'
 import { Rain } from './Rain'
+import { TorchBeams, type TorchPose } from './TorchBeams'
 
-const TORCH = { intensity: 42, range: 75, angle: 0.4 }
+const TORCH = { intensity: 24, range: 60, angle: 0.42 }
 const HEADLIGHTS = { intensity: 85, range: 120, angle: 0.6 }
 
 const _forward = new Vector3()
@@ -17,7 +18,8 @@ const _forward = new Vector3()
 export class Weather {
   current: Conditions = DEFAULT_CONDITIONS
   private readonly rain: Rain
-  private readonly light = new SpotLight(0xffeccb, 0, TORCH.range, TORCH.angle, 0.6, 1)
+  private readonly light = new SpotLight(0xffeccb, 0, TORCH.range, TORCH.angle, 0.85, 1)
+  private readonly beams = new TorchBeams()
   isTorchOn = true
 
   constructor(private scene: Scene, physics: PhysicsSystem, private audio: AudioManager) {
@@ -31,6 +33,7 @@ export class Weather {
     this.rain.set(conditions.rain > 0, conditions.isDark ? 0.55 : 1)
     setSight(conditions.sight)
     this.isTorchOn = true
+    this.beams.use(this.scene.three, conditions.isDark)
     // In daylight it would only cost time.
     if (conditions.isDark) this.scene.three.add(this.light, this.light.target)
     else this.scene.three.remove(this.light, this.light.target)
@@ -47,10 +50,12 @@ export class Weather {
     return { ...mix, woods: (mix.woods ?? 0) * this.current.birds }
   }
 
-  update(dt: number, camera: PerspectiveCamera, car: Vehicle | null, isAlive: boolean) {
+  /** `torches` are those of everyone else. */
+  update(dt: number, camera: PerspectiveCamera, car: Vehicle | null, isAlive: boolean, torches: () => TorchPose[]) {
     this.rain.update(dt, camera.position)
     this.audio.setLoop('rain', dt > 0 ? this.current.rain * (this.rain.isCovered || car ? 0.55 : 1) : 0, this.rain.isCovered || car ? 0.8 : 1)
     if (!this.current.isDark) return
+    this.beams.update(torches(), camera)
     const { intensity, range, angle } = car ? HEADLIGHTS : TORCH
     this.light.intensity = this.isTorchOn && isAlive ? intensity : 0
     this.light.distance = range

@@ -4,10 +4,11 @@ import type { NavGrid } from '../ai/NavGrid'
 import type { MapLayout } from '../maps/layoutTypes'
 import { createScopeModel } from '../weapon/scopeModel'
 import { ALL_SCOPES, SCOPES, type ScopeId } from '../weapon/scopes'
+import { ALL_THROWABLES, createThrowableModel, type ThrowableId } from '../weapon/throwables'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel } from '../weapon/weaponModel'
 
-export type ItemKind = 'rifle' | 'vx9' | 'sniper' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest' | ScopeId
+export type ItemKind = 'rifle' | 'vx9' | 'sniper' | 'launcher' | 'rocket' | 'rifleAmmo' | 'pistolAmmo' | 'medkit' | 'vest' | ScopeId | ThrowableId
 
 export const ITEM_NAMES: Record<ItemKind, string> = {
   rifle: 'AK-47',
@@ -19,6 +20,8 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   pistolAmmo: 'pistol ammo',
   medkit: 'med kit',
   vest: 'vest',
+  grenade: 'grenade',
+  smoke: 'smoke grenade',
   x2: SCOPES.x2.name,
   x3: SCOPES.x3.name,
   x4: SCOPES.x4.name,
@@ -53,7 +56,7 @@ export interface Item {
 /** How often each kind is found, compared with the others. */
 const ODDS: Array<[ItemKind, number]> = [
   ['rifle', 0.09], ['vx9', 0.07], ['sniper', 0.03], ['launcher', 0.015], ['rocket', 0.025], ['rifleAmmo', 0.29], ['pistolAmmo', 0.16], ['medkit', 0.2], ['vest', 0.15],
-  ['x2', 0.06], ['x3', 0.05], ['x4', 0.04], ['x8', 0.02],
+  ['grenade', 0.08], ['smoke', 0.06], ['x2', 0.06], ['x3', 0.05], ['x4', 0.04], ['x8', 0.02],
 ]
 const ALL_ODDS = ODDS.reduce((sum, [, odds]) => sum + odds, 0)
 /** What people would keep things in or around, and how far (m) from its middle to look for a free spot. */
@@ -70,8 +73,11 @@ const FLOAT_HEIGHT = 0.4
 const GUN_LENGTHS: Partial<Record<ItemKind, number>> = { rifle: 0.85, vx9: 0.8, sniper: 1.1, launcher: 1 }
 /** Scopes would be hard to spot in their real size. */
 const SCOPE_SCALE = 2.4
+const THROWABLE_SCALE = 2.6
 
 export const isScope = (kind: ItemKind): kind is ScopeId => (ALL_SCOPES as readonly ItemKind[]).includes(kind)
+
+export const isThrowable = (kind: ItemKind): kind is ThrowableId => (ALL_THROWABLES as readonly ItemKind[]).includes(kind)
 
 const steel = new MeshStandardMaterial({ color: 0x4d5a3c, roughness: 0.7 })
 const brass = new MeshStandardMaterial({ color: 0xe0a83a, roughness: 0.45, metalness: 0.3 })
@@ -85,7 +91,7 @@ const disc = new CircleGeometry(0.42, 24).rotateX(-Math.PI / 2)
 
 type Box = [material: MeshStandardMaterial, size: [number, number, number], at: [number, number, number]]
 
-const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'sniper' | 'launcher' | ScopeId>, Box[]> = {
+const MODELS: Record<Exclude<ItemKind, 'rifle' | 'vx9' | 'sniper' | 'launcher' | ScopeId | ThrowableId>, Box[]> = {
   rocket: [[steel, [0.5, 0.12, 0.12], [0, 0, 0]], [brass, [0.12, 0.13, 0.13], [0.2, 0, 0]], [slate, [0.08, 0.2, 0.2], [-0.24, 0, 0]]],
   rifleAmmo: [[steel, [0.42, 0.26, 0.24], [0, 0, 0]], [brass, [0.43, 0.06, 0.25], [0, 0.03, 0]], [steel, [0.16, 0.05, 0.05], [0, 0.17, 0]]],
   pistolAmmo: [[slate, [0.28, 0.17, 0.2], [0, 0, 0]], [brass, [0.29, 0.05, 0.21], [0, 0.02, 0]]],
@@ -106,6 +112,11 @@ export async function buildItemModel(kind: ItemKind): Promise<Object3D> {
   if (isScope(kind)) {
     const model = createScopeModel(kind)
     model.scale.setScalar(SCOPE_SCALE)
+    return model
+  }
+  if (isThrowable(kind)) {
+    const model = createThrowableModel(kind)
+    model.scale.setScalar(THROWABLE_SCALE)
     return model
   }
   const model = new Group()

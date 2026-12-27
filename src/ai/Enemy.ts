@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3, type Bone, Object3D } from 'three'
+import type { TorchPose } from '../weather/TorchBeams'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterRig, CharacterPool } from './CharacterPool'
 import type { Combatant, Team } from './DamageSystem'
@@ -166,6 +167,12 @@ const LONGEST_PATH = 90
 const STAGE = 40
 /** Candidates checked for being in view, nearest first. */
 const MAX_LOOKS = 3
+/** What bots can't see through besides walls: smoke. */
+let isHidden: (from: Vector3, to: Vector3) => boolean = () => false
+export function hideFromBots(test: typeof isHidden) {
+  isHidden = test
+}
+
 /** Below this health they keep their head down longer. */
 const WOUNDED_HP = 35
 
@@ -534,7 +541,7 @@ export class Enemy implements Combatant {
     }
     _eye.copy(this.position)
     _eye.y += this.crouching ? 0.05 : ENEMY_HALF_HEIGHT
-    return [CHEST, HEAD].some((share) => this.isLineClear(_eye, aimPoint(_point, foe, share)))
+    return [CHEST, HEAD].some((share) => !isHidden(_eye, aimPoint(_point, foe, share)) && this.isLineClear(_eye, _point))
   }
 
   /** True when nothing stands between `from` and the target's body around `to`. */
@@ -1162,6 +1169,18 @@ export class Enemy implements Combatant {
 
   /** Place the model between the last two physics steps, so movement is smooth
    *  on displays faster than the physics rate. */
+  /** What is seen of them. */
+  get figure(): Object3D {
+    return this.rig.object
+  }
+
+  /** The torch on the gun, while it can be seen. */
+  get torch(): TorchPose | null {
+    if (!this.alive || this.hiddenFrom) return null
+    const yaw = this.yaw + this.lookYaw
+    return { at: this.muzzle.getWorldPosition(new Vector3()), direction: new Vector3(Math.sin(yaw), -0.06, Math.cos(yaw)).normalize() }
+  }
+
   interpolate(alpha: number, playerPos: Vector3) {
     this.renderPosition.lerpVectors(this.previousPosition, this.position, alpha)
     this.setDetail(distXZ(this.position, playerPos))

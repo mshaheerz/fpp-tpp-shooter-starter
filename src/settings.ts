@@ -1,8 +1,12 @@
+import { isTouch } from './common/device'
+import { PRESS_MODES, type PressMode } from './common/HeldButton'
 import { clamp } from './common/math'
 
 export const SHADOWS = ['off', 'low', 'high'] as const
 export const RESOLUTIONS = [0.5, 0.65, 0.8, 1] as const
 export const VIEW_DISTANCES = ['near', 'far'] as const
+/** When tilting a phone turns the view. */
+export const GYRO_MODES = ['off', 'aiming', 'always'] as const
 
 /** What the picture looks like, and how much work it is. */
 export interface Graphics {
@@ -32,16 +36,47 @@ export interface Settings extends Graphics {
   ambience: number
   /** Multiplier on the default mouse-look speed. */
   sensitivity: number
+  /** Multipliers on top of it: up and down, while aiming, and through a scope. */
+  verticalSensitivity: number
+  aimSensitivity: number
+  scopeSensitivity: number
+  gyro: (typeof GYRO_MODES)[number]
+  gyroSensitivity: number
+  /** Multiplier on top of it, through a scope. */
+  gyroScopeSensitivity: number
+  /** Left and right change places, for phones whose speakers don't turn along with the picture. */
+  swapEars: boolean
   showFps: boolean
   /** Whether the crouch key makes a sprinting player slide. */
   sliding: boolean
+  aimButton: PressMode
+  leanButton: PressMode
+  /** Aiming in third person goes straight to the scope, not over the shoulder first. */
+  directScope: boolean
+  /** Leaning out also aims. */
+  aimWhileLeaning: boolean
+  /** Vertical field of view (degrees) in first and in third person. */
+  firstPersonView: number
+  thirdPersonView: number
+  /** How far (m) the camera is behind the shoulder. */
+  cameraDistance: number
 }
 
 const STORAGE_KEY = 'fppandtpp:settings'
-const DEFAULTS: Settings = { volume: 0.8, ambience: 0.6, sensitivity: 1, showFps: false, sliding: true, ...GRAPHICS_LEVELS.high }
+const DEFAULTS: Settings = {
+  volume: 0.8, ambience: 0.6, swapEars: false, showFps: false, sliding: true,
+  sensitivity: 1, verticalSensitivity: 1, aimSensitivity: 1, scopeSensitivity: 1, gyro: 'off', gyroSensitivity: 1, gyroScopeSensitivity: 1,
+  aimButton: isTouch ? 'mixed' : 'hold', leanButton: isTouch ? 'mixed' : 'hold', directScope: isTouch, aimWhileLeaning: false,
+  firstPersonView: 75, thirdPersonView: 75, cameraDistance: 2.6,
+  ...(isTouch ? GRAPHICS_LEVELS.low : GRAPHICS_LEVELS.high),
+}
 
 export const MIN_SENSITIVITY = 0.2
 export const MAX_SENSITIVITY = 3
+export const VIEW_ANGLES = { min: 60, max: 95 }
+export const CAMERA_DISTANCES = { min: 1.8, max: 4.5 }
+
+type Sensitivity = 'sensitivity' | 'verticalSensitivity' | 'aimSensitivity' | 'scopeSensitivity' | 'gyroSensitivity' | 'gyroScopeSensitivity'
 
 const oneOf = <T>(choices: readonly T[], saved: unknown, usual: T): T => (choices.includes(saved as T) ? (saved as T) : usual)
 
@@ -50,16 +85,31 @@ const listeners = new Set<(settings: Settings) => void>()
 function load(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings>
-    const number = (key: 'volume' | 'ambience' | 'sensitivity', min: number, max: number) =>
+    const number = (key: 'volume' | 'ambience' | 'firstPersonView' | 'thirdPersonView' | 'cameraDistance' | Sensitivity, min: number, max: number) =>
       typeof saved[key] === 'number' ? clamp(saved[key], min, max) : DEFAULTS[key]
+    const speed = (key: Sensitivity) => number(key, MIN_SENSITIVITY, MAX_SENSITIVITY)
     return {
       volume: number('volume', 0, 1),
       ambience: number('ambience', 0, 1),
-      sensitivity: number('sensitivity', MIN_SENSITIVITY, MAX_SENSITIVITY),
+      swapEars: saved.swapEars === true,
+      sensitivity: speed('sensitivity'),
+      verticalSensitivity: speed('verticalSensitivity'),
+      aimSensitivity: speed('aimSensitivity'),
+      scopeSensitivity: speed('scopeSensitivity'),
+      gyro: oneOf(GYRO_MODES, saved.gyro, DEFAULTS.gyro),
+      gyroSensitivity: speed('gyroSensitivity'),
+      gyroScopeSensitivity: speed('gyroScopeSensitivity'),
       showFps: saved.showFps === true,
       sliding: saved.sliding !== false,
-      bouncedLight: saved.bouncedLight !== false,
-      softThings: saved.softThings !== false,
+      aimButton: oneOf(PRESS_MODES, saved.aimButton, DEFAULTS.aimButton),
+      leanButton: oneOf(PRESS_MODES, saved.leanButton, DEFAULTS.leanButton),
+      directScope: typeof saved.directScope === 'boolean' ? saved.directScope : DEFAULTS.directScope,
+      aimWhileLeaning: saved.aimWhileLeaning === true,
+      firstPersonView: number('firstPersonView', VIEW_ANGLES.min, VIEW_ANGLES.max),
+      thirdPersonView: number('thirdPersonView', VIEW_ANGLES.min, VIEW_ANGLES.max),
+      cameraDistance: number('cameraDistance', CAMERA_DISTANCES.min, CAMERA_DISTANCES.max),
+      bouncedLight: typeof saved.bouncedLight === 'boolean' ? saved.bouncedLight : DEFAULTS.bouncedLight,
+      softThings: typeof saved.softThings === 'boolean' ? saved.softThings : DEFAULTS.softThings,
       shadows: oneOf(SHADOWS, saved.shadows, DEFAULTS.shadows),
       resolution: oneOf(RESOLUTIONS, saved.resolution, DEFAULTS.resolution),
       viewDistance: oneOf(VIEW_DISTANCES, saved.viewDistance, DEFAULTS.viewDistance),

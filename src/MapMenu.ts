@@ -1,15 +1,17 @@
 import type AudioManager from './audio/AudioManager'
 import { PLAYABLE_MAPS, type MapMeta } from './maps'
+import { isTouch } from './common/device'
 import { clamp } from './common/math'
 import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
 import { CharacterPreview } from './menu/CharacterPreview'
-import { el, enableMenuKeys, menuItem, stepper } from './menu/dom'
+import { el, enableMenuKeys, focusEntry, menuItem, stepper } from './menu/dom'
 import { createGunPicker, createGunsRow } from './menu/GunPicker'
 import { OnlineLobby } from './menu/OnlineLobby'
 import type { RoomClient } from './net/RoomClient'
 import { mapPicture, MODES } from './menu/modes'
 import { createSettings } from './menu/panels'
+import { fillScreen } from './ui/phoneScreen'
 import { watchPickedGuns } from './weapon/loadout'
 import {
   getCharacterOptions,
@@ -65,7 +67,8 @@ export class MapMenu {
   private mode: GameMode = 'roam'
   private map: MapMeta = PLAYABLE_MAPS[0]
   private bots = 4
-  private opponents = 20
+  /** Fewer on a phone, which is slower. */
+  private opponents = isTouch ? 10 : 20
   private conditions: ConditionsChoice = 'day'
   private rounds = 2
 
@@ -166,7 +169,7 @@ export class MapMenu {
     const entries = this.screens[screen]
     const target = entries.querySelector<HTMLElement>(`[data-opens="${previous}"]`)
       ?? entries.querySelector<HTMLElement>('[data-first]') ?? entries.querySelector<HTMLElement>('[data-nav]')
-    target?.focus({ preventScroll: true })
+    focusEntry(target)
   }
 
   /** Not at home, which lists the pages itself, nor in a room, which is only left on purpose. */
@@ -349,6 +352,7 @@ export class MapMenu {
   }
 
   private start() {
+    void fillScreen()
     this.close({ mapId: this.map.id, characters: this.characters, session: this.session })
   }
 
