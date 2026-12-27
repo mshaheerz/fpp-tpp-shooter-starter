@@ -1,4 +1,7 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three'
+import { Mesh, MeshBasicMaterial, RingGeometry, Vector3, type InterleavedBufferAttribute, type Object3D } from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2.js'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Combatant } from '../ai/DamageSystem'
 import type AudioManager from '../audio/AudioManager'
@@ -53,6 +56,8 @@ function fly(flight: Flight, dt: number, physics: PhysicsSystem, ownBody?: RAPIE
 interface Thing extends Flight {
   id: ThrowableId
   object: Object3D
+  /** Seconds until its time is up. */
+  left: number
   age: number
   owner: Combatant
   ownBody?: RAPIER.RigidBody
@@ -72,11 +77,11 @@ export class Thrown {
 
   constructor(private deps: ThrownDeps) {}
 
-  launch(id: ThrowableId, from: Vector3, velocity: Vector3, owner: Combatant, ownBody?: RAPIER.RigidBody) {
+  launch(id: ThrowableId, from: Vector3, velocity: Vector3, owner: Combatant, ownBody?: RAPIER.RigidBody, left = THROWABLES[id].fuse) {
     const object = createThrowableModel(id)
     object.position.copy(from)
     this.deps.scene.add(object)
-    this.things.push({ id, object, at: from.clone(), velocity: velocity.clone(), isResting: false, age: 0, owner, ownBody })
+    this.things.push({ id, object, at: from.clone(), velocity: velocity.clone(), isResting: false, left, age: 0, owner, ownBody })
   }
 
   update(dt: number) {
@@ -84,6 +89,7 @@ export class Thrown {
     const { physics, audio, onEnd } = this.deps
     this.things = this.things.filter((thing) => {
       thing.age += dt
+      thing.left -= dt
       const blow = fly(thing, dt, physics, thing.age < CLEAR_TIME ? thing.ownBody : undefined)
       if (blow > LOUD_SPEED) audio.play('shell', { position: thing.at, volume: Math.min(5, 1.5 + blow * 0.4), rate: 0.55 })
       thing.object.position.copy(thing.at)
@@ -92,7 +98,7 @@ export class Thrown {
         thing.object.rotation.x += turn
         thing.object.rotation.z += turn * 0.6
       }
-      if (thing.age < THROWABLES[thing.id].fuse) return true
+      if (thing.left > 0) return true
       thing.object.removeFromParent()
       onEnd(thing.id, thing.at, thing.owner)
       return false
@@ -105,18 +111,21 @@ export class Thrown {
   }
 }
 
-const DOTS = 40
-const DOT_TIME = 0.045
+/** The line has this many pieces, each for so many seconds of the flight. */
+const PIECES = 64
 const STEP = 1 / 60
-const _matrix = new Matrix4()
-const HIDDEN = new Matrix4().makeScale(0, 0, 0)
+const STEPS_PER_PIECE = 2
+/** The beginning (s) would be in front of the eye. */
+const SKIPPED = 0.05
+const RED = 0xff2a1c
 
-/** Dots along the way that something would fly up to its first bounce, and a ring there. */
+/** A red line along the way that something would fly up to its first bounce, and a ring there. */
 export class ThrowPath {
-  readonly object = new InstancedMesh(new SphereGeometry(0.022, 8, 6), new MeshBasicMaterial({ color: 0xd8fff4, transparent: true, opacity: 0.9, depthWrite: false }), DOTS)
-  private readonly ring = new Mesh(new RingGeometry(0.22, 0.3, 28), new MeshBasicMaterial({ color: 0x3fe6c0, transparent: true, opacity: 0.8, depthWrite: false }))
+  readonly object = new Line2(new LineGeometry(), new LineMaterial({ color: RED, linewidth: 3, transparent: true, opacity: 0.9, depthWrite: false, fog: false, toneMapped: false }))
+  private readonly ring = new Mesh(new RingGeometry(0.2, 0.3, 28), new MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.85, depthWrite: false, fog: false, toneMapped: false }))
 
   constructor(private physics: PhysicsSystem) {
+    this.object.geometry.setPositions(new Float32Array((PIECES + 1) * 3))
     this.object.frustumCulled = false
     this.object.visible = false
     this.object.add(this.ring)
@@ -124,24 +133,21 @@ export class ThrowPath {
 
   show(from: Vector3, velocity: Vector3, ownBody: RAPIER.RigidBody) {
     const flight: Flight = { at: from.clone(), velocity: velocity.clone(), isResting: false }
-    let shown = 0
-    let time = 0
+    fly(flight, SKIPPED, this.physics, ownBody)
+    const { data } = this.object.geometry.getAttribute('instanceStart') as InterleavedBufferAttribute
+    let pieces = 0
     let landed = false
-    while (shown < DOTS && !landed) {
-      // The first few would be in front of the eye.
-      if (time >= DOT_TIME * (shown + 2)) {
-        // About as large on the screen wherever they are.
-        const size = Math.max(0.7, from.distanceTo(flight.at) * 0.4)
-        this.object.setMatrixAt(shown++, _matrix.makeScale(size, size, size).setPosition(flight.at))
-      }
-      landed = fly(flight, STEP, this.physics, ownBody) > 0
-      time += STEP
+    while (pieces < PIECES && !landed) {
+      flight.at.toArray(data.array, pieces * 6)
+      for (let i = 0; i < STEPS_PER_PIECE && !landed; i++) landed = fly(flight, STEP, this.physics, ownBody) > 0
+      flight.at.toArray(data.array, pieces * 6 + 3)
+      pieces++
     }
-    for (let i = shown; i < DOTS; i++) this.object.setMatrixAt(i, HIDDEN)
-    this.object.instanceMatrix.needsUpdate = true
+    data.needsUpdate = true
+    this.object.geometry.instanceCount = pieces
     this.ring.visible = landed
     if (landed) {
-      this.ring.scale.setScalar(Math.max(1, from.distanceTo(flight.at) * 0.14))
+      this.ring.scale.setScalar(Math.max(1, from.distanceTo(flight.at) * 0.1))
       this.ring.position.copy(flight.at)
       this.ring.lookAt(_step.copy(flight.at).add(_normal))
     }

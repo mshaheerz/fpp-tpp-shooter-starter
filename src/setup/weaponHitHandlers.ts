@@ -43,6 +43,8 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player, wound)) {
         deps.hitFx.spawn(_hitPoint, _hitNormal, 'body')
         deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
+        // Heard however far away it is.
+        deps.audio.play('fleshHit')
         return
       }
       const surface = deps.hitVehicle(hit.colliderHandle, stats.damage) ? 'metal' : deps.scene.surfaceOf(hit.colliderHandle)

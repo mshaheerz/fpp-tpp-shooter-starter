@@ -1,6 +1,6 @@
 import { PRESS_MODES, type PressMode } from '../common/HeldButton'
 import {
-  CAMERA_DISTANCES, GRAPHICS_LEVELS, graphicsLevel, GYRO_MODES, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_ANGLES, VIEW_DISTANCES, watchSettings,
+  CAMERA_DISTANCES, GRAPHICS_LEVELS, GRENADE_COUNTDOWNS, graphicsLevel, GYRO_MODES, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_ANGLES, VIEW_DISTANCES, watchSettings,
   type GraphicsLevel,
 } from '../settings'
 import { isTouch } from '../common/device'
@@ -57,6 +57,10 @@ function createAimPanel(): HTMLElement {
     switchRow('Straight to the sights in third person', 'directScope'),
     pressRow(isTouch ? 'Peek buttons' : 'Leaning keys', 'leanButton'),
     switchRow(isTouch ? 'Aim while peeking' : 'Aim while leaning', 'aimWhileLeaning'),
+    stepper('Grenade countdown starts', {
+      get: () => (settings.grenadeCountdown === 'holding' ? 'In the hand' : 'When thrown'),
+      step: (direction) => updateSettings({ grenadeCountdown: stepped(GRENADE_COUNTDOWNS, settings.grenadeCountdown, direction) }),
+    }),
     el('p', 'option-note', 'Hold works for as long as you press. Tap starts with one press and stops with the next. Mixed does both: a quick tap keeps it on, holding stops when you let go.'),
     view('View in first person', 'firstPersonView'),
     view('View in third person', 'thirdPersonView'),
@@ -191,7 +195,7 @@ const CONTROLS: Array<[group: string, controls: Control[]]> = [
     ['Aim', 'Hold right mouse'],
     ['Scope in third person', 'Quick right click'],
     ['Reload', 'R'],
-    ['Throw a grenade (hold to aim)', 'G'],
+    ['Throw a grenade (hold, let go)', 'G'],
     ['Throw smoke (hold to aim)', 'X'],
     ['Your two guns', '1', '2'],
     ['Pistol, knife', '3', '4'],
@@ -217,7 +221,7 @@ const TOUCH_HELP: Array<[action: string, how: string]> = [
   ['Slide', 'Tap crouch while sprinting'],
   ['Aim, scope, peek', 'Tap to start and stop. Hold to do it only that long. Settings, Aim and view has other ways'],
   ['Change guns', 'Tap a gun at the bottom. The arrow shows the others'],
-  ['Grenade, smoke', 'Hold the button, drag to aim and let go. Or tap, aim, and tap again. The red cross puts it away'],
+  ['Grenade, smoke', 'Hold the button, drag to aim and let go. Or tap to take it in the hand, then hold and let go of the fire button. The red cross puts it away'],
   ['Choose smoke or the knife', 'Tap the arrow next to the grenade'],
   ['Whole map', 'Tap the small map'],
 ]

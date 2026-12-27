@@ -255,6 +255,15 @@ kbd + kbd { margin-left: 4px; }
 #map-menu .gun-tile, #gun-screen .gun-tile { display: grid; align-content: start; gap: 2px; padding: 22px 16px 14px; }
 .gun-tile img { width: 100%; aspect-ratio: 2; object-fit: contain; }
 .gun-tile strong { font-size: 25px; font-stretch: 75%; line-height: 1.1; }
+.gun-stats { display: grid; gap: 3px; margin-top: 6px; }
+.gun-stat { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 2.2em; align-items: center; gap: 8px; font-size: 16px; line-height: 1.2; }
+.gun-stat em { font-style: normal; color: var(--muted); }
+.gun-stat i { height: 6px; background: linear-gradient(var(--glow), var(--glow)) 0 0 / var(--share) 100% no-repeat, rgba(238, 245, 243, 0.18); }
+.gun-stat b { text-align: right; }
+.gun-extra { display: grid; grid-template-columns: 90px auto minmax(0, 260px) minmax(0, 1fr); align-items: center; gap: 16px; padding: 10px 16px; background: var(--plate); }
+.gun-extra img { width: 100%; height: 48px; object-fit: contain; }
+.gun-extra strong { font-size: 22px; font-stretch: 75%; white-space: nowrap; }
+.gun-extra .gun-stats { margin: 0; }
 .gun-tile span { font-size: 17px; line-height: 1.25; color: var(--muted); }
 
 /* Settings: the groups on the left, the chosen one on the right. */
@@ -574,11 +583,19 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .soldier-options .option-row { grid-template-columns: minmax(0, 1fr) minmax(130px, 1.2fr); }
   .gun-picker { gap: 8px; }
   .gun-picker .step-title { margin-bottom: 5px; }
-  .gun-picker > p, .gun-tile span { display: none; }
+  .gun-extra p, .gun-tile span { display: none; }
+  .gun-extra { grid-template-columns: 56px auto minmax(0, 1fr); gap: 12px; padding: 5px 10px; }
+  .gun-extra img { height: 28px; }
+  .gun-extra strong { font-size: 17px; }
+  .gun-extra .gun-stats { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .gun-stats { gap: 0; margin-top: 0; }
+  .gun-stat { grid-template-columns: 2.9em minmax(0, 1fr) 1.9em; gap: 5px; font-size: 13px; }
   .gun-tiles { gap: 8px; }
   #map-menu .gun-tile, #gun-screen .gun-tile { padding: 8px 10px 6px; }
   .gun-tile::after { right: 6px; top: 4px; }
-  .gun-tile img { aspect-ratio: 2.2; }
+  #map-menu .gun-tile, #gun-screen .gun-tile { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
+  .gun-tile img { order: 1; aspect-ratio: auto; height: 34px; object-position: right; }
+  .gun-tile .gun-stats { order: 2; grid-column: 1 / -1; }
   .gun-tile strong { font-size: 17px; }
 
   .menu-screen.settings-screen { overflow: hidden; }
@@ -627,7 +644,14 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .gun-name { font-size: 17px; }
   .gun-extras { padding: 0 8px 8px; }
   #bag-screen .bag-button { min-height: 36px; padding: 2px 11px; }
-  #gun-screen { justify-content: flex-start; gap: 8px; padding: 12px var(--edge); }
+  #gun-screen { justify-content: flex-start; gap: 6px; padding: 8px var(--edge); }
+  #gun-screen .screen-title { height: 30px; font-size: 24px; line-height: 30px; }
+  /* Beside the title. */
+  #gun-screen > p { margin: -36px 0 0 130px; font-size: 15px; line-height: 30px; }
+  #gun-screen .gun-picker { gap: 5px; }
+  #gun-screen .step-title { margin-bottom: 2px; font-size: 14px; }
+  #gun-screen .gun-tile { padding: 4px 10px; }
+  #gun-screen .gun-tile img { height: 28px; }
 }
 
 /* Coming back to a room, the button is all there is below the guns. */

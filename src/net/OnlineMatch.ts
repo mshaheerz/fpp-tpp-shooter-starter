@@ -73,7 +73,9 @@ export interface OnlineDeps {
   /** Someone on another computer fired the cannon of a tank. */
   onShell: (shooter: RemotePlayer, tank: Vehicle, muzzle: Vector3, direction: Vector3) => void
   /** Someone on another computer threw a grenade. */
-  onThrow: (thrower: RemotePlayer, id: ThrowableId, from: Vector3, velocity: Vector3) => void
+  onThrow: (thrower: RemotePlayer, id: ThrowableId, from: Vector3, velocity: Vector3, left: number) => void
+  /** Whether the player's torch is on. */
+  isTorchOn: () => boolean
   onStep: (who: RemotePlayer, speed: number) => void
   onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
   onPickUp: () => void
@@ -281,7 +283,7 @@ export class OnlineMatch implements Match {
     const { player, cam, logic, garage } = this.deps
     const { mode } = player
     const flags = (player.grounded ? POSE_FLAGS.grounded : 0) | (player.jumping ? POSE_FLAGS.jumping : 0) | (player.crouching ? POSE_FLAGS.crouching : 0)
-      | (player.slide.active ? POSE_FLAGS.sliding : 0) | (logic.isAiming ? POSE_FLAGS.aiming : 0)
+      | (player.slide.active ? POSE_FLAGS.sliding : 0) | (logic.isAiming ? POSE_FLAGS.aiming : 0) | (this.deps.isTorchOn() ? POSE_FLAGS.torch : 0)
     return {
       p: pack(player.position), v: pack(player.velocity), yaw: brief(cam.yaw), pitch: brief(cam.pitch),
       f: flags, b: brief(player.capsuleBottomOffset), w: logic.current, s: logic.scopes.on(logic.current) ?? undefined, arms: logic.armPose,
@@ -312,8 +314,8 @@ export class OnlineMatch implements Match {
     this.send({ t: 'shell', car: tank.id, m: pack(muzzle), d: pack(direction) })
   }
 
-  threw(id: ThrowableId, from: Vector3, velocity: Vector3) {
-    this.send({ t: 'throw', k: id, m: pack(from), v: pack(velocity) })
+  threw(id: ThrowableId, from: Vector3, velocity: Vector3, left: number) {
+    this.send({ t: 'throw', k: id, m: pack(from), v: pack(velocity), f: brief(left) })
   }
 
   propHit(id: string, amount: number, point: Vector3, direction: Vector3) {
@@ -630,7 +632,7 @@ export class OnlineMatch implements Match {
         return
       }
       case 'throw':
-        if (person && THROWABLES[message.k]) this.deps.onThrow(person, message.k, vector(message.m), vector(message.v))
+        if (person && THROWABLES[message.k]) this.deps.onThrow(person, message.k, vector(message.m), vector(message.v), message.f)
         return
       case 'shot': {
         if (!person || !WEAPONS[message.w]) return

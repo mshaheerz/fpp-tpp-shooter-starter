@@ -324,11 +324,12 @@ async function main() {
   const throwing = new Throwing({
     input, cam, physics, player, logic, path: throwPath,
     getHand: () => character.rightHand,
-    onReady: () => audio.play('pistolMagOut'),
-    onThrow: (id, from, velocity) => {
-      audio.play('rustle', { volume: 2 })
-      thrown.launch(id, from, velocity, player, player.body)
-      getOnline()?.threw(id, from, velocity)
+    onReady: () => audio.play('rustle', { volume: 2 }),
+    onPull: () => audio.play('pin'),
+    onThrow: (id, from, velocity, left) => {
+      audio.play('toss')
+      thrown.launch(id, from, velocity, player, player.body, left)
+      getOnline()?.threw(id, from, velocity, left)
     },
   })
   const enemyGlow = new EnemyGlow()
@@ -590,7 +591,11 @@ async function main() {
         tank.turret?.recoil()
         launchShell(shooter, tank, muzzle, direction)
       },
-      onThrow: (thrower, id, from, velocity) => thrown.launch(id, from, velocity, thrower, thrower.body),
+      onThrow: (thrower, id, from, velocity, left) => {
+        audio.play('toss', { position: from })
+        thrown.launch(id, from, velocity, thrower, thrower.body, left)
+      },
+      isTorchOn: () => weather.current.isDark && weather.isTorchOn && player.alive,
       onPhaseChange,
       onPickUp,
       sitOut: () => {
@@ -824,12 +829,12 @@ async function main() {
     garage.animate(dt, alpha)
   }
 
-  /** Red edges around the enemies of a team match. In a battleground nobody helps to find them. */
+  /** Red lines around the enemies of a team match. In a battleground nobody helps to find them. */
   function showGlow() {
     const online = getOnline()
     const hasSides = online ? online.hasSides : getMatch()?.state.mode === 'tdm'
     const foes = hasSides ? (online?.others ?? getSquad().members).filter(({ alive, team }) => alive && team !== player.team) : []
-    enemyGlow.update(foes.map(({ figure }) => figure), renderer.domElement.clientHeight)
+    enemyGlow.update(foes.map(({ figure }) => figure), renderer.gl.domElement.height)
   }
 
   let wasDriving = false
@@ -910,7 +915,8 @@ async function main() {
     if (cam.scoped) character.object.visible = false
     if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
-    weather.update(dt, cam.three, garage.driving, player.alive)
+    hitFx.eye.copy(cam.three.position)
+    weather.update(dt, cam.three, garage.driving, player.alive, () => (getOnline()?.others ?? getSquad().members).flatMap(({ torch }) => torch ?? []))
     if (isPreparing) return
     if (cam.nearsEye && cam.isAtHead && !cam.scoped && !cam.isOverSights) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
     scene.beforeDraw(cam.three)

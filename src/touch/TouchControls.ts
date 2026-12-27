@@ -1,6 +1,5 @@
 import { el } from '../menu/dom'
 import type { HUDFrame, MapBox } from '../HUD'
-import { TAP_TIME } from '../common/HeldButton'
 import { CANCEL_KEY } from '../weapon/Throwing'
 import { ALL_THROWABLES, THROWABLES } from '../weapon/throwables'
 import type { InputManager } from '../InputManager'
@@ -17,8 +16,6 @@ const DEAD_ZONE = 0.18
 const SPRINT_FROM = 1.2
 /** Closer to the edge of the screen (px), a finger can hardly get. */
 const EDGE = 14
-/** A touch of the grenade button shorter than this (ms) holds the grenade ready until the next one. */
-const TAP = TAP_TIME * 1000
 /** Rifles and launchers in the row at the bottom; the others open from there. */
 const GUNS_IN_ROW = 2
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']
@@ -29,7 +26,7 @@ const KIT_NAMES: Record<KitId, string> = { grenade: THROWABLES.grenade.name, smo
 const THROW_KEYS = ALL_THROWABLES.map((id) => THROWABLES[id].key)
 const MAP_PLACE = BUTTONS.foot.find(({ id }) => id === 'map')!.place
 
-type Finger = { button: ButtonKind | null; x: number; y: number; since: number; isStick: boolean }
+type Finger = { button: ButtonKind | null; x: number; y: number; isStick: boolean }
 
 /** What the buttons show depends on this, along with what the overlay shows. */
 export interface TouchState extends HUDFrame {
@@ -60,7 +57,6 @@ export class TouchControls {
   private kit: KitId = 'grenade'
   private isKitOpen = false
   /** A grenade stays ready without a finger. */
-  private isThrowKept = false
   private readonly cancel = el('div', 'touch-cancel hidden')
   private isMapOpen = false
   private state: TouchState | null = null
@@ -109,7 +105,7 @@ export class TouchControls {
   /** Let go of everything, such as when a menu opens. */
   letGo() {
     for (const id of [...this.fingers.keys()]) this.lift(id, true)
-    this.isCrouching = this.isMapOpen = this.isKitOpen = this.isRowOpen = this.isThrowKept = false
+    this.isCrouching = this.isMapOpen = this.isKitOpen = this.isRowOpen = false
     for (const key of ['KeyC', 'Tab', ...THROW_KEYS]) this.input.release(key)
     this.input.lmb = this.input.rmb = false
   }
@@ -178,11 +174,6 @@ export class TouchControls {
     if (this.buttons.has('guns')) this.showGuns(state)
     if (this.buttons.has('kit')) this.showKit(state)
     this.cancel.classList.toggle('hidden', state.throwing === null)
-    // It was thrown or put away.
-    if (this.isThrowKept && state.throwing === null) {
-      this.isThrowKept = false
-      for (const key of THROW_KEYS) this.input.release(key)
-    }
   }
 
   /** The grenade or knife that the button is for, and the others to choose from. */
@@ -286,7 +277,7 @@ export class TouchControls {
     const isStick = button?.id === 'stick'
       || (!button && this.set === 'foot' && this.buttons.has('stick') && x < innerWidth * 0.36 && y > innerHeight * 0.4)
     if (isStick && [...this.fingers.values()].some((finger) => finger.isStick)) return
-    this.fingers.set(event.pointerId, { button, x, y, since: event.timeStamp, isStick })
+    this.fingers.set(event.pointerId, { button, x, y, isStick })
     if (isStick) {
       this.stickAt = { x, y }
       const stick = this.buttons.get('stick')!.element
@@ -333,8 +324,7 @@ export class TouchControls {
     if (button.id === 'machineGun' || button.id === 'aim') this.input.rmb = false
     if (button.id !== 'kit' || this.kit === 'knife') return
     if (wasTaken || isInside(this.cancel, finger)) this.putAway()
-    else if (!this.isThrowKept && performance.now() - finger.since < TAP) this.isThrowKept = true
-    else this.throwIt()
+    else this.releaseThrowables()
   }
 
   private press({ id, key }: ButtonKind, target: Element) {
@@ -402,18 +392,17 @@ export class TouchControls {
   private useKit() {
     this.isKitOpen = false
     if (this.kit === 'knife') this.tapKey(this.knifeKey)
-    // The second touch throws it, when the finger is lifted.
-    else if (!this.isThrowKept) this.input.press(THROWABLES[this.kit].key)
+    // It is thrown when the finger is lifted, unless this was a tap.
+    else this.input.press(THROWABLES[this.kit].key)
   }
 
-  private throwIt() {
-    this.isThrowKept = false
+  private releaseThrowables() {
     for (const key of THROW_KEYS) this.input.release(key)
   }
 
   private putAway() {
-    this.throwIt()
     this.tapKey(CANCEL_KEY)
+    this.releaseThrowables()
   }
 
   /** A tap crouches until the next one, and slides while sprinting. */

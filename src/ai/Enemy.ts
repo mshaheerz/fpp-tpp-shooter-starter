@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vector3, type Bone, Object3D } from 'three'
+import type { TorchPose } from '../weather/TorchBeams'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import type { CharacterRig, CharacterPool } from './CharacterPool'
 import type { Combatant, Team } from './DamageSystem'
@@ -1171,6 +1172,13 @@ export class Enemy implements Combatant {
   /** What is seen of them. */
   get figure(): Object3D {
     return this.rig.object
+  }
+
+  /** The torch on the gun, while it can be seen. */
+  get torch(): TorchPose | null {
+    if (!this.alive || this.hiddenFrom) return null
+    const yaw = this.yaw + this.lookYaw
+    return { at: this.muzzle.getWorldPosition(new Vector3()), direction: new Vector3(Math.sin(yaw), -0.06, Math.cos(yaw)).normalize() }
   }
 
   interpolate(alpha: number, playerPos: Vector3) {

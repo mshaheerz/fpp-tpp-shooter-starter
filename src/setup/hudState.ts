@@ -156,6 +156,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator, throw
     hasSight: logic.scopes.sightOn(logic.current) !== null,
     throwables: logic.throwables,
     throwing: throwing.ready,
+    countdown: throwing.countdown,
     leaning: player.wantedLean,
     smoke: session.smoke,
     kills: tdm || training ? undefined : session.kills,

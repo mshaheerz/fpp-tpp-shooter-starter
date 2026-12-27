@@ -60,8 +60,14 @@ const EFFECTS: Record<Surface | 'body', { dust: Dust[]; bits: Bits[] }> = {
     ],
   },
   body: {
-    dust: [{ count: 4, time: [0.22, 0.5], size: [0.07, 0.42], speed: [0.4, 1.8], color: rgb(0.36, 0.02, 0.02), opacity: 0.6 }],
-    bits: [{ count: 9, time: [0.25, 0.5], speed: [1, 4.5], width: 0.013, stretch: 0.012, spread: 0.8, color: rgb(0.42, 0.01, 0.01) }],
+    dust: [
+      { count: 5, time: [0.25, 0.5], size: [0.1, 0.55], speed: [0.6, 2.4], color: rgb(0.4, 0.012, 0.012), opacity: 0.85 },
+      { count: 2, time: [0.5, 0.9], size: [0.12, 0.8], speed: [0.3, 1], color: rgb(0.34, 0.02, 0.02), opacity: 0.45 },
+    ],
+    bits: [
+      { count: 16, time: [0.35, 0.75], speed: [1.2, 5.5], width: 0.018, stretch: 0.014, spread: 0.85, color: rgb(0.4, 0.004, 0.004) },
+      { count: 7, time: [0.12, 0.25], speed: [4, 9], width: 0.01, stretch: 0.03, spread: 0.5, color: rgb(0.45, 0.008, 0.008) },
+    ],
   },
 }
 
@@ -75,9 +81,15 @@ function scatter(normal: Vector3, spread: number): Vector3 {
   return _direction.add(normal).normalize()
 }
 
+/** Blood is drawn larger from farther away than this (m), up to so many times, or nobody would see it. */
+const BLOOD_NEAR = 10
+const BLOOD_LARGEST = 3
+
 /** What is seen where a bullet hits. */
 export class HitFx {
   readonly object = new Group()
+  /** Where the player looks from. */
+  readonly eye = new Vector3()
   private readonly puffs = new Puffs(160)
   private readonly streaks = new Streaks(420)
 
@@ -87,17 +99,18 @@ export class HitFx {
 
   spawn(point: Vector3, normal: Vector3, surface: Surface | 'body') {
     const { dust, bits } = EFFECTS[surface]
+    const scale = surface === 'body' ? Math.min(BLOOD_LARGEST, Math.max(1, this.eye.distanceTo(point) / BLOOD_NEAR)) : 1
     _at.copy(point).addScaledVector(normal, 0.015)
     for (const { count, time, size, speed, color, opacity, rise } of dust) {
       for (let i = 0; i < count; i++) {
         const seconds = between(time)
         this.puffs.add(_at, scatter(normal, 0.45).multiplyScalar(between(speed)), {
-          time: seconds, size: [size[0], size[1] * (0.7 + 0.6 * Math.random())], color, opacity, drag: 4.5, rise, fade: [0.02, seconds * 0.8],
+          time: seconds, size: [size[0] * scale, size[1] * scale * (0.7 + 0.6 * Math.random())], color, opacity, drag: 4.5, rise, fade: [0.02, seconds * 0.8],
         })
       }
     }
-    for (const { count, time, speed, spread, ...look } of bits) {
-      for (let i = 0; i < count; i++) this.streaks.add(_at, scatter(normal, spread).multiplyScalar(between(speed)), { ...look, time: between(time) })
+    for (const { count, time, speed, spread, width, ...look } of bits) {
+      for (let i = 0; i < count; i++) this.streaks.add(_at, scatter(normal, spread).multiplyScalar(between(speed)), { ...look, width: width * scale, time: between(time) })
     }
   }
 

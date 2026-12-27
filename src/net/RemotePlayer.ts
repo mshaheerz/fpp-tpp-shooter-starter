@@ -15,6 +15,7 @@ import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, EYE_HEIGHT_FRACTION, PLAYER_MAX_HP
 import type { Scene } from '../Scene'
 import type { VehiclePose } from '../vehicle/Vehicle'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
+import type { TorchPose } from '../weather/TorchBeams'
 import { WeaponRenderer } from '../weapon/WeaponRenderer'
 import { POSE_FLAGS, type PersonPose } from './messages'
 import { Timeline } from './Timeline'
@@ -162,6 +163,13 @@ export class RemotePlayer implements Combatant {
   /** What is seen of them. */
   get figure(): Object3D {
     return this.character.object
+  }
+
+  /** The torch on their gun, while it is on and can be seen. */
+  get torch(): TorchPose | null {
+    if (!this.alive || !this.character.object.visible || !this.has(POSE_FLAGS.torch)) return null
+    const { yaw, pitch } = this
+    return { at: this.muzzle(new Vector3()), direction: new Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)) }
   }
 
   // ── What they do ──────────────────────────────────────────────────────────

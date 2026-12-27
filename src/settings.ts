@@ -7,6 +7,8 @@ export const RESOLUTIONS = [0.5, 0.65, 0.8, 1] as const
 export const VIEW_DISTANCES = ['near', 'far'] as const
 /** When tilting a phone turns the view. */
 export const GYRO_MODES = ['off', 'aiming', 'always'] as const
+/** When the countdown of a grenade begins. */
+export const GRENADE_COUNTDOWNS = ['holding', 'thrown'] as const
 
 /** What the picture looks like, and how much work it is. */
 export interface Graphics {
@@ -53,6 +55,7 @@ export interface Settings extends Graphics {
   leanButton: PressMode
   /** Aiming in third person goes straight to the scope, not over the shoulder first. */
   directScope: boolean
+  grenadeCountdown: (typeof GRENADE_COUNTDOWNS)[number]
   /** Leaning out also aims. */
   aimWhileLeaning: boolean
   /** Vertical field of view (degrees) in first and in third person. */
@@ -66,7 +69,7 @@ const STORAGE_KEY = 'fppandtpp:settings'
 const DEFAULTS: Settings = {
   volume: 0.8, ambience: 0.6, swapEars: false, showFps: false, sliding: true,
   sensitivity: 1, verticalSensitivity: 1, aimSensitivity: 1, scopeSensitivity: 1, gyro: 'off', gyroSensitivity: 1, gyroScopeSensitivity: 1,
-  aimButton: isTouch ? 'mixed' : 'hold', leanButton: isTouch ? 'mixed' : 'hold', directScope: isTouch, aimWhileLeaning: false,
+  aimButton: isTouch ? 'mixed' : 'hold', leanButton: isTouch ? 'mixed' : 'hold', directScope: isTouch, aimWhileLeaning: false, grenadeCountdown: 'holding',
   firstPersonView: 75, thirdPersonView: 75, cameraDistance: 2.6,
   ...(isTouch ? GRAPHICS_LEVELS.low : GRAPHICS_LEVELS.high),
 }
@@ -104,6 +107,7 @@ function load(): Settings {
       aimButton: oneOf(PRESS_MODES, saved.aimButton, DEFAULTS.aimButton),
       leanButton: oneOf(PRESS_MODES, saved.leanButton, DEFAULTS.leanButton),
       directScope: typeof saved.directScope === 'boolean' ? saved.directScope : DEFAULTS.directScope,
+      grenadeCountdown: oneOf(GRENADE_COUNTDOWNS, saved.grenadeCountdown, DEFAULTS.grenadeCountdown),
       aimWhileLeaning: saved.aimWhileLeaning === true,
       firstPersonView: number('firstPersonView', VIEW_ANGLES.min, VIEW_ANGLES.max),
       thirdPersonView: number('thirdPersonView', VIEW_ANGLES.min, VIEW_ANGLES.max),

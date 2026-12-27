@@ -68,6 +68,8 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** Grenades carried, and the one held ready to throw. */
   throwables: Record<ThrowableId, number>
   throwing: ThrowableId | null
+  /** Seconds until the grenade in the hand blows up, and how many there were. */
+  countdown: { left: number; of: number } | null
   /** Which way the player leans: 1 is right, -1 is left. */
   leaning: number
   /** How much smoke is around the eye, 0..1, and how bright it is. */
@@ -465,10 +467,28 @@ export class HUD {
     }
   }
 
+  private drawCountdown({ left, of }: { left: number; of: number }, x: number, y: number) {
+    const { ctx } = this
+    const color = left < of * 0.4 ? RED : WHITE
+    const radius = 34
+    ctx.lineWidth = 6
+    ctx.strokeStyle = PANEL
+    ctx.fillStyle = PANEL
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (left / of))
+    ctx.stroke()
+    this.text(left.toFixed(1), x, y + 1, 30, color, 'center')
+  }
+
   /** Picking up and healing. */
-  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing, throwing }: HUDFrame) {
+  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing, throwing, countdown }: HUDFrame) {
     const cx = this.width / 2
-    if (throwing && !isTouch) this.edgedText('Let go to throw, right click to put it away', cx, this.height * 0.72, 21, WHITE)
+    if (countdown) this.drawCountdown(countdown, cx, this.height * 0.3)
+    if (throwing && !isTouch) this.edgedText(countdown ? 'Let go to throw' : 'Hold the key or the left button, and let go to throw. Right click puts it away', cx, this.height * 0.72, 21, WHITE)
     if (prompt && !isTouch) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
     // What can be done has a button there.
     else if (prompt && (promptKey || isBagFull)) this.edgedText(prompt, cx, this.height * 0.64, 23, WHITE)
