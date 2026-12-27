@@ -201,6 +201,11 @@ export class PronePose {
     this.pull *= Math.exp(-8 * dt)
   }
 
+  /** How much (0 to 1) the left hand crawls instead of holding the gun. */
+  get leftHandShare(): number {
+    return this.isShown ? this.pull * smooth(this.progress, 0, 1) : 0
+  }
+
   /** Undo last frame's changes. Call before `SpineAim` and `LegIK` undo theirs. */
   restore() {
     if (!this.applied) return

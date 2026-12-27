@@ -257,7 +257,9 @@ export class RemotePlayer implements Combatant {
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
       pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding), lying: this.lying, aiming: this.has(POSE_FLAGS.aiming) },
     )
-    if (!pose.ledge) character.applySpineAim(this.pitch)
+    if (pose.ledge) return
+    character.applySpineAim(this.pitch)
+    character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
   }
 
   private hold(id: WeaponId) {

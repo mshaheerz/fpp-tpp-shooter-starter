@@ -1,8 +1,8 @@
-"""The game's own soldier, made from code.
+"""The game's own soldiers, made from code.
 
-    blender -b -P scripts/models/soldier.py -- [--draft] [--out folder]
+    blender -b -P scripts/models/soldier.py -- <ranger|scout|breacher> [--draft] [--out folder]
 
-Writes public/assets/character/ranger.glb. The bones carry the same names and
+Writes public/assets/character/<name>.glb. The bones carry the same names and
 directions as the Mixamo rig, so that every animation in the game fits, but
 their lengths and everything around them are the game's own.
 
@@ -22,7 +22,7 @@ import kit
 from kit import box, curve, cut, lathe, loft, plate, rod, slot, wire
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', '..', 'public', 'assets', 'character', 'ranger.glb')
+CHARACTERS = os.path.join(HERE, '..', '..', 'public', 'assets', 'character')
 PREFIX = 'mixamorig:'
 
 # --- bones --------------------------------------------------------------------
@@ -80,6 +80,9 @@ def all_bones():
             bones.append((side + name, parent if parent in CENTRAL else side + parent, (sign * x, y, z), (a, sign * b, sign * c, d)))
     return bones
 
+
+# Which soldier is being made: ranger, scout or breacher.
+STYLE = 'ranger'
 
 REST = {}
 for _name, _parent, _at, (_x, _y, _z, _w) in all_bones():
@@ -406,8 +409,8 @@ def body():
             dict(at=0.060, a=0.090, b=0.096, b2=0.108, p=2.3, f=0.8, x=0.002, y=0.006), dict(at=0.150, a=0.086, b=0.090, b2=0.094, p=2.2, f=0.6, x=0.004, y=0.004),
             dict(at=0.270, a=0.076, b=0.079, b2=0.079, p=2.2, f=0.6, x=0.004, y=0.002), dict(at=0.380, a=0.067, b=0.070, b2=0.066, p=2.2, f=0.9, x=0.002, y=0.0),
             dict(at=0.440, a=0.066, b=0.068, b2=0.064, p=2.2, f=1.1, x=0, y=0), dict(at=0.520, a=0.066, b=0.062, b2=0.070, p=2.2, f=0.8, x=0, y=0.002),
-            dict(at=0.600, a=0.064, b=0.058, b2=0.070, p=2.2, f=0.8, x=0, y=0.004), dict(at=0.660, a=0.063, b=0.059, b2=0.068, p=2.2, f=1.3, x=0, y=0.004),
-            dict(at=0.720, a=0.062, b=0.060, b2=0.066, p=2.2, f=1.3, x=0, y=0.004), dict(at=0.748, a=0.047, b=0.050, b2=0.052, p=2.1, f=0.3, x=0, y=0.004),
+            dict(at=0.600, a=0.064, b=0.058, b2=0.074, p=2.2, f=0.8, x=0, y=0.004), dict(at=0.660, a=0.063, b=0.059, b2=0.076, p=2.2, f=1.2, x=0, y=0.004),
+            dict(at=0.720, a=0.062, b=0.060, b2=0.074, p=2.2, f=1.2, x=0, y=0.004), dict(at=0.748, a=0.047, b=0.050, b2=0.052, p=2.1, f=0.3, x=0, y=0.004),
         ]
 
         def line(at, start=t, knee=k, foot=f):
@@ -534,6 +537,16 @@ def hand(side, s):
     bind(kit._finish(bm, 'knuckles', 'plastic', smooth=45), only(side + 'Hand'))
 
 
+def knee_pad(place, shape, leg, knee, z, side, s):
+    place(shape([(-0.054, z - 0.076, 0.03), (0.054, z - 0.076, 0.03), (0.060, z + 0.010), (0.050, z + 0.076, 0.03), (-0.050, z + 0.076, 0.03), (-0.060, z + 0.010)], 0.012, 'webbing', -0.005, 0.0030), leg, knee)
+    place(shape([(-0.040, z - 0.062, 0.03), (0.040, z - 0.062, 0.03), (0.048, z + 0.006), (0.036, z + 0.058, 0.03), (-0.036, z + 0.058, 0.03), (-0.048, z + 0.006)], 0.012, 'plastic', -0.0150, 0.0050, segments=2), leg, knee)
+    for dz, w in ((-0.036, 0.024), (-0.012, 0.030), (0.014, 0.030), (0.036, 0.024)):
+        place(shape([(-w, z + dz - 0.004), (w, z + dz - 0.004), (w, z + dz + 0.004), (-w, z + dz + 0.004)], 0.003, 'rubber', -0.0220, 0.0010, radius=0.003), leg, knee)
+    for dz in (-0.058, 0.046):
+        band = [dict(c=(knee.x, knee.y + 0.001, z + dz + o), u=(s, 0, 0), v=(0, -1, 0), a=0.0705 + g, b=0.0700 + g, b2=0.0710 + g, p=2.2, f=0) for o, g in ((-0.012, -0.004), (-0.011, 0.0022), (0.011, 0.0022), (0.012, -0.004))]
+        sleeve('kneeband', band, 'webbing', leg_weights(side), sides=26, smooth=30)
+
+
 def leg_gear(side, s):
     """Knee pad, a pocket on the thigh, and a holster on the right."""
     knee = JOINT[side + 'Leg']
@@ -554,13 +567,8 @@ def leg_gear(side, s):
         obj.vertex_groups.clear()
         return obj
     z = knee.z - 0.006
-    place(shape([(-0.054, z - 0.076, 0.03), (0.054, z - 0.076, 0.03), (0.060, z + 0.010), (0.050, z + 0.076, 0.03), (-0.050, z + 0.076, 0.03), (-0.060, z + 0.010)], 0.012, 'webbing', -0.005, 0.0030), leg, knee)
-    place(shape([(-0.040, z - 0.062, 0.03), (0.040, z - 0.062, 0.03), (0.048, z + 0.006), (0.036, z + 0.058, 0.03), (-0.036, z + 0.058, 0.03), (-0.048, z + 0.006)], 0.012, 'plastic', -0.0150, 0.0050, segments=2), leg, knee)
-    for dz, w in ((-0.036, 0.024), (-0.012, 0.030), (0.014, 0.030), (0.036, 0.024)):
-        place(shape([(-w, z + dz - 0.004), (w, z + dz - 0.004), (w, z + dz + 0.004), (-w, z + dz + 0.004)], 0.003, 'rubber', -0.0220, 0.0010, radius=0.003), leg, knee)
-    for dz in (-0.058, 0.046):
-        band = [dict(c=(knee.x, knee.y + 0.001, z + dz + o), u=(s, 0, 0), v=(0, -1, 0), a=0.0705 + g, b=0.0700 + g, b2=0.0710 + g, p=2.2, f=0) for o, g in ((-0.012, -0.004), (-0.011, 0.0022), (0.011, 0.0022), (0.012, -0.004))]
-        sleeve('kneeband', band, 'webbing', leg_weights(side), sides=26, smooth=30)
+    if STYLE != 'scout':
+        knee_pad(place, shape, leg, knee, z, side, s)
 
     # Things on the thigh, laid on the trouser leg.
     hip = JOINT[side + 'UpLeg']
@@ -600,7 +608,85 @@ def leg_gear(side, s):
 
 
 def armour():
-    """Plate carrier, belt and what hangs on them."""
+    """What is worn over the shirt, and the belt."""
+    if STYLE == 'scout':
+        chest_rig()
+    else:
+        plate_carrier()
+    if STYLE == 'breacher':
+        heavy_plates()
+    belt()
+
+
+def shoulder_straps(wide, thick):
+    for s in (1, -1):
+        path = curve([(s * 0.066, -0.108, 1.405), (s * 0.074, -0.092, 1.452), (s * 0.083, -0.046, 1.488), (s * 0.086, 0.012, 1.500), (s * 0.084, 0.066, 1.488), (s * 0.075, 0.104, 1.452), (s * 0.066, 0.122, 1.405)], 5)
+        ribbon('strap', path, wide, thick, 'carrier', torso_weights)
+        ribbon('strapweb', [p + n * (thick * 0.6) for p, n in zip(path, normals(path))], wide * 0.52, 0.003, 'webbing', torso_weights)
+
+
+def rig_ring(z):
+    ring = torso_ring(z)
+    return {**ring, 'a': ring['a'] + 0.006, 'b': ring['b'] + 0.007, 'b2': ring['b2'] + 0.007, 'p': 2.6}
+
+
+def chest_rig():
+    """Light: pockets on a band around the chest, thin straps, and a small bag."""
+    w = torso_weights
+    half = around_length(1.18, rig_ring)
+    lay_on(plate('panel', [(-0.170, 1.105, 0.02), (0.170, 1.105, 0.02), (0.170, 1.225, 0.02), (0.110, 1.262, 0.03), (-0.110, 1.262, 0.03), (-0.170, 1.225, 0.02)], 0.009, 'carrier', y=-0.002, bevel=0.0028), rig_ring, w)
+    for s in (1, -1):
+        for z in (1.125, 1.195):
+            lay_on(plate('band', [(s * 0.150, z), (s * half, z), (s * half, z + 0.026), (s * 0.150, z + 0.026)], 0.0045, 'webbing', y=-0.001, bevel=0.0010), rig_ring, w)
+        front = curve([(s * 0.098, -0.128, 1.250), (s * 0.094, -0.128, 1.330), (s * 0.084, -0.116, 1.400), (s * 0.080, -0.090, 1.452), (s * 0.086, -0.046, 1.486), (s * 0.088, 0.012, 1.498), (s * 0.078, 0.066, 1.488), (s * 0.058, 0.104, 1.450), (s * 0.030, 0.126, 1.390)], 5)
+        ribbon('strap', front, 0.036, 0.008, 'carrier', w)
+        ribbon('strapweb', [p + n * 0.0050 for p, n in zip(front, normals(front))], 0.020, 0.0028, 'webbing', w)
+    lift = 0.006
+    for i, s in enumerate((-0.114, -0.038, 0.038, 0.114)):
+        lay_on(plate('magazine', [(s - 0.029, 1.150), (s + 0.029, 1.150), (s + 0.029, 1.262, 0.004), (s - 0.029, 1.268, 0.004)], 0.018, 'plastic', y=-0.0120, bevel=0.0030), rig_ring, w, lift=lift)
+        pouch(s, 1.100, 1.222, 0.069, 0.025, 'carrier', rig_ring, w, flap=0, lift=lift)
+        lay_on(plate('bungee', [(s - 0.0040, 1.190), (s + 0.0040, 1.190), (s + 0.0040, 1.273), (s - 0.0040, 1.273)], 0.0036, 'webbing', y=-0.0265, bevel=0.0010), rig_ring, w, lift=lift)
+        lay_on(plate('pull', [(s - 0.009, 1.172, 0.004), (s + 0.009, 1.172, 0.004), (s + 0.009, 1.192, 0.004), (s - 0.009, 1.192, 0.004)], 0.0050, 'rubber', y=-0.0270, bevel=0.0014), rig_ring, w, lift=lift)
+    pouch(0.205, 1.112, 1.212, 0.062, 0.032, 'carrier', rig_ring, w, flap=0.38, lift=0.003)
+    pouch(-0.205, 1.112, 1.212, 0.062, 0.032, 'carrier', rig_ring, w, flap=0.38, lift=0.003)
+    lay_on(plate('patch', [(BACK - 0.036, 1.205), (BACK + 0.036, 1.205), (BACK + 0.036, 1.231), (BACK - 0.036, 1.231)], 0.0030, 'badge', y=-0.1120, radius=0.003, bevel=0.0010), rig_ring, w, lift=0.004)
+    # The bag: high on the back, with a rolled jacket under it.
+    lay_on(plate('pack', [(BACK - 0.118, 1.150, 0.03), (BACK + 0.118, 1.150, 0.03), (BACK + 0.104, 1.418, 0.05), (BACK - 0.104, 1.418, 0.05)], 0.090, 'carrier', y=-0.0450, bevel=0.0200, segments=3), rig_ring, w, lift=0.004)
+    lay_on(plate('packpocket', [(BACK - 0.080, 1.170, 0.02), (BACK + 0.080, 1.170, 0.02), (BACK + 0.076, 1.290, 0.02), (BACK - 0.076, 1.290, 0.02)], 0.026, 'carrier', y=-0.0980, bevel=0.0090, segments=2), rig_ring, w, lift=0.004)
+    lay_on(plate('packlid', [(BACK - 0.110, 1.350, 0.02), (BACK + 0.110, 1.350, 0.02), (BACK + 0.102, 1.424, 0.04), (BACK - 0.102, 1.424, 0.04)], 0.098, 'carrier', y=-0.0490, bevel=0.0160, segments=2), rig_ring, w, lift=0.004)
+    for ds in (-0.056, 0.056):
+        lay_on(plate('packstrap', [(BACK + ds - 0.010, 1.300), (BACK + ds + 0.010, 1.300), (BACK + ds + 0.010, 1.418), (BACK + ds - 0.010, 1.418)], 0.0030, 'webbing', y=-0.0985, bevel=0.0008), rig_ring, w, lift=0.004)
+        lay_on(plate('clip', [(BACK + ds - 0.0125, 1.312), (BACK + ds + 0.0125, 1.312), (BACK + ds + 0.0125, 1.334), (BACK + ds - 0.0125, 1.334)], 0.0060, 'plastic', y=-0.1010, radius=0.003, bevel=0.0014), rig_ring, w, lift=0.004)
+    roll = [dict(c=(x, 0.182, 1.120), u=(0, 0, 1), v=(0, -1, 0), a=r, b=r, f=0.8) for x, r in ((-0.150, 0.030), (-0.146, 0.040), (-0.080, 0.043), (0.0, 0.043), (0.080, 0.043), (0.146, 0.040), (0.150, 0.030))]
+    sleeve('jacketroll', roll, 'trousers', w, sides=18, crease=0.006, seed=60)
+
+
+def heavy_plates():
+    """Extra armour on the shoulders, forearms, neck and below the vest."""
+    w = torso_weights
+    for side, s in (('Left', 1), ('Right', -1)):
+        a, h = JOINT[side + 'Arm'], JOINT[side + 'Hand']
+        way = (h - a).normalized()
+        up = (Vector((0, 0, 1)) - way * way.z).normalized()
+
+        def shell_on_arm(name, stations, mat, sides=22):
+            rings = [dict(c=a + way * at + up * d, u=up * s, v=(0, -1, 0), a=r, b=r * wide, p=2.5, f=0) for at, d, r, wide in stations]
+            sleeve(name, rings, mat, arm_weights(side), sides=sides, smooth=35)
+        shell_on_arm('shoulderpad', [(-0.012, 0.018, 0.050, 1.0), (-0.006, 0.020, 0.071, 0.98), (0.030, 0.019, 0.074, 0.98), (0.075, 0.017, 0.071, 0.98), (0.080, 0.017, 0.055, 1.0)], 'carrier')
+        shell_on_arm('shoulderplate', [(0.066, 0.016, 0.050, 1.0), (0.070, 0.017, 0.066, 0.98), (0.110, 0.015, 0.064, 0.97), (0.158, 0.013, 0.058, 0.97), (0.163, 0.013, 0.045, 1.0)], 'plastic')
+        shell_on_arm('elbowpad', [(0.232, 0.010, 0.040, 1.0), (0.238, 0.011, 0.052, 0.95), (0.280, 0.013, 0.053, 0.95), (0.322, 0.010, 0.051, 0.95), (0.328, 0.010, 0.040, 1.0)], 'plastic')
+        shell_on_arm('forearmguard', [(0.352, 0.008, 0.036, 1.0), (0.357, 0.009, 0.048, 0.93), (0.420, 0.008, 0.044, 0.93), (0.488, 0.006, 0.037, 0.95), (0.493, 0.006, 0.028, 1.0)], 'plastic')
+        for at in (0.375, 0.455):
+            shell_on_arm('guardstrap', [(at, 0.002, 0.030, 1.0), (at + 0.001, 0.004, 0.0505 - (at - 0.375) * 0.10, 0.96), (at + 0.017, 0.004, 0.0500 - (at - 0.375) * 0.10, 0.96), (at + 0.018, 0.002, 0.030, 1.0)], 'webbing')
+    neck = [dict(c=(0, y, z), u=(1, 0, 0), v=(0, -1, 0), a=a, b=b, b2=b2, p=2.3, f=0) for z, y, a, b, b2 in ((1.455, 0.012, 0.100, 0.090, 0.094), (1.470, 0.010, 0.124, 0.106, 0.108), (1.500, 0.008, 0.120, 0.106, 0.106), (1.532, 0.006, 0.112, 0.102, 0.102), (1.536, 0.006, 0.104, 0.094, 0.094), (1.500, 0.006, 0.092, 0.084, 0.086))]
+    sleeve('neckguard', neck, 'carrier', w, sides=36, smooth=40, closed=(False, False))
+    # A flap that hangs from the vest.
+    lay_on(plate('apron', [(-0.070, 0.880, 0.03), (0.070, 0.880, 0.03), (0.094, 1.000, 0.02), (0.094, 1.092, 0.01), (-0.094, 1.092, 0.01), (-0.094, 1.000, 0.02)], 0.018, 'carrier', y=-0.022, bevel=0.0060, segments=2), belt_ring, only('Hips'), lift=0.012)
+    webbing_rows(-0.060, 0.060, (0.930, 0.968), belt_ring, only('Hips'), lift=0.043)
+
+
+def plate_carrier():
+    """A vest with plates and what hangs on it."""
     w = torso_weights
     front = [(-0.128, 1.090, 0.020), (0.128, 1.090, 0.020), (0.142, 1.130, 0.02), (0.142, 1.300, 0.03), (0.100, 1.372, 0.03), (0.092, 1.440, 0.012), (-0.092, 1.440, 0.012), (-0.100, 1.372, 0.03), (-0.142, 1.300, 0.03), (-0.142, 1.130, 0.02)]
     half = around_length(1.25)
@@ -612,10 +698,7 @@ def armour():
         lay_on(plate('wing', [(s * 0.110, 1.112, 0.01), (s * (half - 0.110), 1.112, 0.01), (s * (half - 0.110), 1.235, 0.01), (s * 0.110, 1.235, 0.01)], 0.012, 'carrier', y=-0.002, bevel=0.0030), carrier_ring, w)
         webbing_rows(min(s * 0.150, s * (half - 0.150)), max(s * 0.150, s * (half - 0.150)), (1.128, 1.166, 1.204), carrier_ring, w, lift=0.008)
     # Straps over the shoulders.
-    for s in (1, -1):
-        path = curve([(s * 0.066, -0.108, 1.405), (s * 0.074, -0.092, 1.452), (s * 0.083, -0.046, 1.488), (s * 0.086, 0.012, 1.500), (s * 0.084, 0.066, 1.488), (s * 0.075, 0.104, 1.452), (s * 0.066, 0.122, 1.405)], 5)
-        ribbon('strap', path, 0.050, 0.013, 'carrier', w)
-        ribbon('strapweb', [p + n * 0.0080 for p, n in zip(path, normals(path))], 0.026, 0.003, 'webbing', w)
+    shoulder_straps(0.050, 0.013)
 
     # In front: three magazines, a flat pocket above, a radio and small things.
     lift = 0.018
@@ -646,19 +729,22 @@ def armour():
         lay_on(plate('packstrap', [(BACK + ds - 0.010, 1.176), (BACK + ds + 0.010, 1.176), (BACK + ds + 0.010, 1.402), (BACK + ds - 0.010, 1.402)], 0.0030, 'webbing', y=-0.0415, bevel=0.0008), carrier_ring, w, lift=lift)
     lay_on(plate('packpatch', [(BACK - 0.040, 1.330), (BACK + 0.040, 1.330), (BACK + 0.040, 1.376), (BACK - 0.040, 1.376)], 0.0030, 'badge', y=-0.0410, radius=0.003, bevel=0.0010), carrier_ring, w, lift=lift)
 
-    # Belt with pouches.
+
+def belt():
+    """The belt with its pouches."""
     hips = only('Hips')
     z = 1.020
     belt = [dict(c=(0, belt_ring(z)['y'], z + o), u=(1, 0, 0), v=(0, -1, 0), a=belt_ring(z)['a'] + g, b=belt_ring(z)['b'] + g, b2=belt_ring(z)['b2'] + g, p=2.6, f=0) for o, g in ((-0.024, -0.006), (-0.0225, 0.0030), (0.0225, 0.0030), (0.024, -0.006))]
     sleeve('belt', belt, 'webbing', hips, sides=48, smooth=30)
     lay_on(plate('buckle', [(-0.030, z - 0.023, 0.005), (0.030, z - 0.023, 0.005), (0.030, z + 0.023, 0.005), (-0.030, z + 0.023, 0.005)], 0.010, 'gunmetal', y=-0.0050, bevel=0.0025, segments=2), belt_ring, hips, lift=0.003)
     lay_on(plate('buckleslot', [(-0.012, z - 0.012, 0.003), (0.012, z - 0.012, 0.003), (0.012, z + 0.012, 0.003), (-0.012, z + 0.012, 0.003)], 0.003, 'plastic', y=-0.0110, bevel=0.0010), belt_ring, hips, lift=0.003)
-    for s, wide, thick, low, high in ((0.120, 0.058, 0.030, -0.070, 0.030), (0.190, 0.058, 0.030, -0.070, 0.030), (-0.130, 0.070, 0.034, -0.062, 0.028), (BACK - 0.080, 0.120, 0.044, -0.080, 0.036), (BACK + 0.080, 0.110, 0.040, -0.074, 0.034)):
+    for s, wide, thick, low, high in ((0.150, 0.058, 0.028, -0.066, 0.030), (-0.140, 0.064, 0.030, -0.062, 0.028)) if STYLE == 'scout' else ((0.120, 0.058, 0.030, -0.070, 0.030), (0.190, 0.058, 0.030, -0.070, 0.030), (-0.130, 0.070, 0.034, -0.062, 0.028), (BACK - 0.080, 0.120, 0.044, -0.080, 0.036), (BACK + 0.080, 0.110, 0.040, -0.074, 0.034)):
         pouch(s, z + low, z + high, wide, thick, 'carrier', belt_ring, hips, flap=0.38, lift=0.004)
 
 
-def around_length(z, ring_at=carrier_ring):
+def around_length(z, ring_at=None):
     """Half the way round the body: from the chest to the middle of the back."""
+    ring_at = ring_at or carrier_ring
     around(ring_at, 0, z, 0)
     return _arcs[(ring_at.__name__, round(z, 3))][1][-1]
 
@@ -709,8 +795,13 @@ def head():
         dict(at=0.040, a=0.071, b=0.094, b2=0.088, y=-0.002), dict(at=0.075, a=0.075, b=0.095, b2=0.094, y=-0.002), dict(at=0.110, a=0.077, b=0.096, b2=0.098, y=-0.002),
         dict(at=0.150, a=0.076, b=0.094, b2=0.096, y=-0.002), dict(at=0.185, a=0.066, b=0.080, b2=0.084, y=0.0), dict(at=0.212, a=0.042, b=0.050, b2=0.056, y=0.002), dict(at=0.222, a=0.010, b=0.012, b2=0.014, y=0.002),
     ]
-    rows = blend_rings(keys, 34)
-    face = sleeve('mask', [dict(c=(0, middle.y + r['y'], base.z + r['at']), u=(1, 0, 0), v=(0, -1, 0), a=r['a'], b=r['b'], b2=r['b2'], p=2.15, f=0.9 if r['at'] < -0.03 else 0.12) for r in rows], 'mask', mask_weights, sides=30, crease=0.0045, seed=40)
+    fine = STYLE == 'scout'
+    if fine:
+        # Seen without goggles: a jaw, cheekbones and a slimmer neck.
+        slim = {-0.060: 0.062, -0.030: 0.058, -0.008: 0.0560, 0.012: 0.0590, 0.040: 0.0665, 0.075: 0.0735}
+        keys = [{**k, 'a': slim.get(k['at'], k['a']), 'b': k['b'] - (0.004 if 0.02 < k['at'] < 0.12 else 0)} for k in keys]
+    rows = blend_rings(keys, 54 if fine else 34)
+    face = sleeve('mask', [dict(c=(0, middle.y + r['y'], base.z + r['at']), u=(1, 0, 0), v=(0, -1, 0), a=r['a'], b=r['b'], b2=r['b2'], p=2.15, f=0.9 if r['at'] < -0.03 else 0.45 if fine and r['at'] < 0.05 else 0.12) for r in rows], 'mask', mask_weights, sides=54 if fine else 30, crease=0.0045, seed=40)
     for v in face.data.vertices:
         if v.co.y > middle.y - 0.02:
             continue
@@ -718,10 +809,25 @@ def head():
         out = bump(x, z, (0, 0.062), (0.013, 0.021), 0.021) + bump(x, z, (0, 0.082), (0.010, 0.022), 0.010)
         out += bump(x, z, (0, 0.028), (0.026, 0.010), 0.004) + bump(x, z, (0, -0.002), (0.022, 0.014), 0.007)
         out += bump(abs(x), z, (0.040, 0.070), (0.016, 0.014), 0.004) - bump(abs(x), z, (0.032, 0.094), (0.017, 0.012), 0.010)
+        if fine:
+            # The mouth under the cloth, the cloth drawn tight from the nose to the cheeks, and the sides of the nose.
+            out += bump(x, z, (0, 0.022), (0.024, 0.007), 0.005) - bump(x, z, (0, 0.012), (0.026, 0.004), 0.003) + bump(x, z, (0, 0.058), (0.019, 0.013), 0.008)
+            out -= bump(abs(x), z, (0.030, 0.045), (0.012, 0.018), 0.005)
         v.co.y -= out
     collar = [dict(c=(0, 0.012, 1.470), a=0.097, b=0.086, b2=0.090), dict(c=(0, 0.010, 1.492), a=0.087, b=0.080, b2=0.085), dict(c=(0, 0.007, 1.520), a=0.082, b=0.076, b2=0.081), dict(c=(0, 0.005, 1.527), a=0.078, b=0.072, b2=0.077), dict(c=(0, 0.005, 1.510), a=0.066, b=0.062, b2=0.066)]
     sleeve('collar', [{**r, 'u': (1, 0, 0), 'v': (0, -1, 0), 'f': 0.5} for r in collar], 'shirt', mask_weights, sides=32, crease=0.003, seed=41, closed=(False, False))
 
+    if STYLE == 'scout':
+        cap_and_scarf(middle, base, mask_weights, on_head)
+        return
+    if STYLE == 'breacher':
+        face_shield(middle, base, on_head)
+    else:
+        goggles(middle, base, on_head)
+    helmet(middle, base, on_head)
+
+
+def goggles(middle, base, on_head):
     # Goggles: a wide curved lens in a frame, and the strap.
     def eye_ring(z):
         return dict(a=0.080, b=0.108, b2=0.100, y=0, p=2.3)
@@ -738,6 +844,8 @@ def head():
     band = [dict(c=(0, middle.y + 0.002, z + o), u=(1, 0, 0), v=(0, -1, 0), a=0.0795 + g, b=0.0960 + g, b2=0.1010 + g, p=2.2, f=0) for o, g in ((-0.013, -0.004), (-0.012, 0.0022), (0.012, 0.0022), (0.013, -0.004))]
     sleeve('gogglestrap', band, 'webbing', on_head, sides=36, smooth=30)
 
+
+def helmet(middle, base, on_head):
     # Helmet: a shell whose rim runs higher in front and over the ears.
     crown = Vector((0, middle.y + 0.004, base.z + 0.118))
     size = Vector((0.104, 0.126, 0.128))
@@ -784,6 +892,13 @@ def head():
         mesh.free()
         obj['smooth'] = 40
         return bind(obj, on_head)
+    if STYLE == 'breacher':
+        on_shell(plate('browplate', [(-0.100, 0.020, 0.012), (0.100, 0.020, 0.012), (0.074, 0.062, 0.02), (-0.074, 0.062, 0.02)], 0.009, 'plastic', y=-0.0045, bevel=0.0025, segments=2))
+        for s in (1, -1):
+            c = s * math.pi / 2 * 0.115
+            on_shell(plate('sideplate', [(c - 0.060, 0.010, 0.010), (c + 0.066, 0.010, 0.010), (c + 0.048, 0.080, 0.02), (c - 0.040, 0.080, 0.02)], 0.010, 'plastic', y=-0.0050, bevel=0.0030, segments=2))
+        on_shell(plate('backpatch', [(0.3613 - 0.034, 0.040, 0.006), (0.3613 + 0.034, 0.040, 0.006), (0.3613 + 0.026, 0.080, 0.008), (0.3613 - 0.026, 0.080, 0.008)], 0.0030, 'badge', y=-0.0015, bevel=0.0010))
+        return
     # Mount for night glasses in front, rails on the sides, soft patches, a light at the back.
     on_shell(plate('shroud', [(-0.019, 0.034, 0.004), (0.019, 0.034, 0.004), (0.016, 0.084, 0.008), (-0.016, 0.084, 0.008)], 0.009, 'plastic', y=-0.0045, bevel=0.0020, segments=2))
     on_shell(plate('shroudslot', [(-0.009, 0.042, 0.002), (0.009, 0.042, 0.002), (0.008, 0.070, 0.002), (-0.008, 0.070, 0.002)], 0.006, 'gunmetal', y=-0.0090, bevel=0.0012))
@@ -796,7 +911,13 @@ def head():
     on_shell(plate('backpatch', [(0.3613 - 0.034, 0.040, 0.006), (0.3613 + 0.034, 0.040, 0.006), (0.3613 + 0.026, 0.080, 0.008), (0.3613 - 0.026, 0.080, 0.008)], 0.0030, 'badge', y=-0.0015, bevel=0.0010))
     on_shell(plate('counterweight', [(0.3613 - 0.022, 0.010, 0.005), (0.3613 + 0.022, 0.010, 0.005), (0.3613 + 0.022, 0.034, 0.005), (0.3613 - 0.022, 0.034, 0.005)], 0.016, 'carrier', y=-0.0080, bevel=0.0040, segments=2))
 
-    # Ear cups, the microphone, and the chin strap.
+    headset(middle, base, on_head)
+    for s in (1, -1):
+        bind(_ready(wire('chinstrap', curve([(s * 0.082, middle.y - 0.034, base.z + 0.110), (s * 0.077, middle.y - 0.042, base.z + 0.050), (s * 0.066, middle.y - 0.060, base.z + 0.006), (s * 0.034, middle.y - 0.090, base.z - 0.016), (0, middle.y - 0.100, base.z - 0.019)], 4), 0.0024, 'webbing', sides=6, flat=2.6)), on_head)
+
+
+def headset(middle, base, on_head):
+    """Ear cups and the microphone."""
     for s in (1, -1):
         ear = Vector((s * 0.076, middle.y + 0.010, base.z + 0.080))
         cup = bmesh.new()
@@ -810,9 +931,115 @@ def head():
         cup.faces.new(shape_rings[-1])
         bind(kit._finish(cup, 'earcup', 'plastic', smooth=45), on_head)
         bind(_ready(box('cuparm', (0.007, 0.012, 0.052), ear + Vector((s * 0.026, 0.004, 0.042)), 'gunmetal', bevel=0.0020, turn=(0, s * -0.10, 0))), on_head)
-        bind(_ready(wire('chinstrap', curve([(s * 0.082, middle.y - 0.034, base.z + 0.110), (s * 0.077, middle.y - 0.042, base.z + 0.050), (s * 0.066, middle.y - 0.060, base.z + 0.006), (s * 0.034, middle.y - 0.090, base.z - 0.016), (0, middle.y - 0.100, base.z - 0.019)], 4), 0.0024, 'webbing', sides=6, flat=2.6)), on_head)
     bind(_ready(wire('microphone', curve([(0.104, middle.y - 0.010, base.z + 0.062), (0.100, middle.y - 0.050, base.z + 0.036), (0.070, middle.y - 0.094, base.z + 0.024), (0.036, middle.y - 0.116, base.z + 0.026)], 5), 0.0021, 'plastic', sides=8)), on_head)
     bind(_ready(rod('micfoam', (0.044, middle.y - 0.113, base.z + 0.0255), (0.020, middle.y - 0.118, base.z + 0.027), 0.0075, 'rubber', sides=12, chamfer=0.003)), on_head)
+
+
+def face_shield(middle, base, on_head):
+    """A thick curved window from the brow to the chin, in a frame."""
+    def shield_ring(z):
+        t = step(base.z + 0.05 - z, 0, 0.09)
+        return dict(a=0.093 - 0.010 * t, b=0.128 - 0.006 * t, b2=0.100, y=0, p=2.35)
+    z = base.z + 0.055
+    before = set(kit.parts)
+    outline = [(-0.104, z - 0.040, 0.03), (-0.066, z - 0.086, 0.03), (0.066, z - 0.086, 0.03), (0.104, z - 0.040, 0.03), (0.112, z + 0.072, 0.010), (-0.112, z + 0.072, 0.010)]
+    lay_on(plate('visor', outline, 0.006, 'visor', y=0.0, bevel=0.0022, segments=2), shield_ring, on_head, spacing=0.018)
+    low = [(-0.108, z - 0.036, 0.03), (-0.070, z - 0.092, 0.03), (0.070, z - 0.092, 0.03), (0.108, z - 0.036, 0.03), (0.100, z - 0.030, 0.02), (0.063, z - 0.074, 0.03), (-0.063, z - 0.074, 0.03), (-0.100, z - 0.030, 0.02)]
+    lay_on(plate('shieldrim', low, 0.013, 'plastic', y=-0.001, bevel=0.0030, segments=2), shield_ring, on_head, spacing=0.018)
+    lay_on(plate('shieldtop', [(-0.114, z + 0.058, 0.004), (0.114, z + 0.058, 0.004), (0.114, z + 0.080, 0.006), (-0.114, z + 0.080, 0.006)], 0.014, 'plastic', y=-0.001, bevel=0.0030, segments=2), shield_ring, on_head, spacing=0.018)
+    for obj in [p for p in kit.parts if p not in before]:
+        for v in obj.data.vertices:
+            v.co.y += middle.y
+    for s in (1, -1):
+        hinge = Vector((s * 0.094, middle.y - 0.020, base.z + 0.128))
+        bind(_ready(rod('hinge', hinge, hinge + Vector((s * 0.022, 0, 0)), 0.019, 'plastic', sides=20, chamfer=0.004)), on_head)
+        bind(_ready(rod('hingebolt', hinge + Vector((s * 0.021, 0, 0)), hinge + Vector((s * 0.025, 0, 0)), 0.008, 'gunmetal', sides=6, chamfer=0.001)), on_head)
+
+
+def cap_and_scarf(middle, base, mask_weights, on_head):
+    # A scarf in thick folds, longer in front.
+    rings = []
+    for z, y, a, b, b2 in ((1.440, -0.010, 0.080, 0.086, 0.076), (1.446, -0.008, 0.108, 0.118, 0.098), (1.468, -0.002, 0.120, 0.120, 0.108), (1.486, 0.002, 0.110, 0.106, 0.102), (1.502, 0.004, 0.114, 0.110, 0.104), (1.526, 0.004, 0.108, 0.104, 0.100), (1.542, 0.004, 0.092, 0.092, 0.088), (1.536, 0.004, 0.076, 0.074, 0.074)):
+        rings.append(dict(c=(0, y, z), u=(1, 0, 0), v=(0, -1, 0), a=a, b=b, b2=b2, p=2.1, f=1.0))
+    sleeve('scarf', rings, 'scarf', mask_weights, sides=40, crease=0.011, seed=70, closed=(False, False))
+    tail = [dict(c=(0.030 + dx, -0.122 - dy, z), u=(1, 0, 0.2), v=(0, -1, 0.2), a=a, b=0.011, p=2.6, f=0.9) for z, dx, dy, a in ((1.462, 0, -0.012, 0.030), (1.440, 0.004, 0.004, 0.040), (1.405, 0.010, 0.010, 0.046), (1.370, 0.014, 0.012, 0.050), (1.345, 0.016, 0.012, 0.048))]
+    sleeve('scarftail', tail, 'scarf', torso_weights, sides=18, crease=0.006, seed=73)
+
+    # Dark glasses.
+    def eye_ring(z):
+        return dict(a=0.080, b=0.104, b2=0.100, y=0, p=2.25)
+    z = base.z + 0.090
+    before = set(kit.parts)
+    for s in (1, -1):
+        lens = [(s * 0.007, z - 0.004, 0.004), (s * 0.018, z - 0.021, 0.008), (s * 0.052, z - 0.019, 0.012), (s * 0.066, z + 0.004, 0.008), (s * 0.064, z + 0.017, 0.004), (s * 0.008, z + 0.016, 0.004)]
+        if s < 0:
+            lens = lens[::-1]
+        lay_on(plate('visor', lens, 0.004, 'visor', y=-0.004, bevel=0.0012), eye_ring, on_head, spacing=0.014)
+    lay_on(plate('browbar', [(-0.072, z + 0.012, 0.003), (0.072, z + 0.012, 0.003), (0.072, z + 0.021, 0.003), (-0.072, z + 0.021, 0.003)], 0.008, 'plastic', y=-0.004, bevel=0.0018), eye_ring, on_head, spacing=0.016)
+    for s in (1, -1):
+        lay_on(plate('temple', [(s * 0.068, z + 0.010), (s * 0.150, z + 0.008), (s * 0.150, z + 0.016), (s * 0.068, z + 0.020)][::s], 0.005, 'plastic', y=-0.001, bevel=0.0014), eye_ring, on_head, spacing=0.016)
+    for obj in [p for p in kit.parts if p not in before]:
+        for v in obj.data.vertices:
+            v.co.y += middle.y
+
+    # The cap: a soft crown, a band, and a peak that curves down at its sides.
+    crown = Vector((0, middle.y + 0.002, base.z + 0.122))
+    size = Vector((0.0865, 0.1080, 0.1060))
+    sides, rows = 40, 12
+
+    def shell(turn, lift, out=0.0):
+        c, h = math.cos(lift) ** 0.86, math.sin(lift)
+        return crown + Vector((math.sin(turn) * c * (size.x + out), -math.cos(turn) * c * (size.y + out), h * (size.z + out)))
+    bm = bmesh.new()
+    rings = []
+    for lift, out in [(-0.10, -0.006), (-0.10, 0.0022), (0.10, 0.0026), (0.11, 0.0004)] + [(0.11 + (math.pi / 2 - 0.13) * (i / rows), 0.0) for i in range(1, rows + 1)]:
+        ring = []
+        for i in range(sides):
+            turn = 2 * math.pi * i / sides
+            seam = 0.0016 * math.exp(-((math.sin(turn * 3) / 0.16) ** 2)) if lift > 0.12 else 0
+            soft = 0.0035 * noise.noise(Vector((math.sin(turn) * 2.2, math.cos(turn) * 2.2, lift * 2.5))) if lift > 0.12 else 0
+            ring.append(bm.verts.new(shell(turn, lift, out - seam + soft)))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(sides):
+            bm.faces.new((a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    bind(kit._finish(bm, 'cap', 'helmet', smooth=50), on_head)
+    bind(_ready(rod('capbutton', crown + Vector((0, 0, size.z - 0.004)), crown + Vector((0, 0, size.z + 0.003)), 0.0075, 'helmet', sides=14, chamfer=0.002)), on_head)
+    bm = bmesh.new()
+    rows_out = []
+    for k, (away, under) in enumerate(((-0.10, 0), (0.0, 0), (0.35, 0), (0.70, 0), (0.96, 0), (1.0, 0.0022), (0.96, 0.0044), (0.70, 0.0044), (0.35, 0.0044), (0.0, 0.0044), (-0.10, 0.0044))):
+        row = []
+        for i in range(19):
+            turn = -1.12 + 2.24 * i / 18
+            start = shell(turn, -0.02, 0.001)
+            reach = 0.080 * (1 - (abs(turn) / 1.12) ** 2.6)
+            row.append(bm.verts.new(start + Vector((math.sin(turn) * 0.25, -1, 0)) * reach * away + Vector((0, 0, -0.012 * max(0, away) ** 1.4 - 0.55 * start.x * start.x * 2.6 * max(0, away) - under))))
+        rows_out.append(row)
+    for a, b in zip(rows_out, rows_out[1:]):
+        for i in range(18):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    bind(kit._finish(bm, 'peak', 'helmet', smooth=50), on_head)
+    patch = plate('cappatch', [(-0.024, 0, 0.003), (0.024, 0, 0.003), (0.024, 0.026, 0.003), (-0.024, 0.026, 0.003)], 0.0030, 'badge', bevel=0.0010)
+    kit._cut_all(patch)
+    kit._round_edges(patch)
+    patch['bevel'] = 0.0
+    split = bmesh.new()
+    split.from_mesh(patch.data)
+    for i in range(-3, 4):
+        bmesh.ops.bisect_plane(split, geom=[*split.verts, *split.edges, *split.faces], plane_co=(i * 0.006, 0, 0), plane_no=(1, 0, 0), dist=1e-5)
+        bmesh.ops.bisect_plane(split, geom=[*split.verts, *split.edges, *split.faces], plane_co=(0, 0, 0.013 + i * 0.004), plane_no=(0, 0, 1), dist=1e-5)
+    split.to_mesh(patch.data)
+    split.free()
+    for v in patch.data.vertices:
+        lift = 0.22 + v.co.z / size.z
+        v.co = shell(v.co.x / size.y, lift, 0.0030 - v.co.y)
+    bind(patch, on_head)
+
+    headset(middle, base, on_head)
+    arch = [shell(math.pi / 2, 0.20, 0.006), shell(math.pi / 2, 0.6, 0.007), shell(math.pi / 2, 1.1, 0.007), crown + Vector((0, 0, size.z + 0.008)), shell(-math.pi / 2, 1.1, 0.007), shell(-math.pi / 2, 0.6, 0.007), shell(-math.pi / 2, 0.20, 0.006)]
+    bind(_ready(wire('headband', curve(arch, 5), 0.0036, 'plastic', sides=8, flat=2.8)), on_head)
 
 
 # --- its own surfaces ---------------------------------------------------------
@@ -835,6 +1062,23 @@ def cloth_surfaces():
     })
 
 
+    if STYLE == 'scout':
+        sand, brown = dict(a=(0.300, 0.236, 0.152), b=(0.250, 0.195, 0.124)), dict(a=(0.120, 0.098, 0.068), b=(0.092, 0.074, 0.050))
+        slate, green = dict(a=(0.066, 0.070, 0.072), b=(0.050, 0.053, 0.055), kind='cloth'), dict(a=(0.094, 0.098, 0.060), b=(0.072, 0.076, 0.046))
+        looks = dict(shirt=sand, trousers=slate, helmet={**brown, 'kind': 'cloth'}, mask=dict(a=(0.066, 0.060, 0.050), b=(0.050, 0.045, 0.038)), carrier=green, webbing=dict(a=(0.070, 0.066, 0.044), b=(0.054, 0.050, 0.034)),
+                     glove=dict(a=(0.048, 0.047, 0.045), b=(0.034, 0.033, 0.032)), leather=dict(a=(0.150, 0.096, 0.052), b=(0.110, 0.070, 0.038)), visor=dict(a=(0.020, 0.022, 0.026), b=(0.014, 0.015, 0.018)), badge=dict(a=(0.06, 0.20, 0.23), b=(0.05, 0.16, 0.19)))
+        kit.SURFACES['scarf'] = {**kit.SURFACES['shirt'], 'a': (0.105, 0.150, 0.150), 'b': (0.074, 0.108, 0.110), 'rough': 0.92}
+    elif STYLE == 'breacher':
+        navy = dict(a=(0.044, 0.052, 0.068), b=(0.033, 0.039, 0.052), kind='cloth')
+        looks = dict(shirt=navy, trousers=navy, helmet=dict(a=(0.050, 0.054, 0.060), b=(0.038, 0.041, 0.046), rough=0.62, kind='grain', wear=0.6, under=(0.17, 0.17, 0.17), under_rough=0.5), mask=dict(a=(0.030, 0.031, 0.033), b=(0.022, 0.023, 0.025)),
+                     carrier=dict(a=(0.030, 0.032, 0.036), b=(0.022, 0.024, 0.027)), webbing=dict(a=(0.022, 0.023, 0.025), b=(0.016, 0.017, 0.019)), glove=dict(a=(0.044, 0.045, 0.048), b=(0.031, 0.032, 0.034)),
+                     leather=dict(a=(0.038, 0.036, 0.034), b=(0.026, 0.025, 0.024)), plastic=dict(a=(0.046, 0.049, 0.054), b=(0.060, 0.063, 0.069)), visor=dict(a=(0.030, 0.036, 0.046), b=(0.022, 0.026, 0.034)), badge=dict(a=(0.46, 0.44, 0.38), b=(0.38, 0.36, 0.31)))
+    else:
+        return
+    for name, look in looks.items():
+        kit.SURFACES[name] = {**kit.SURFACES[name], **look}
+
+
 def take_off(whole, name):
     """Move the points marked `name` to a mesh of their own."""
     top = whole.copy()
@@ -855,6 +1099,8 @@ def take_off(whole, name):
 def main():
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     out = args[args.index('--out') + 1] if '--out' in args else bpy.app.tempdir
+    global STYLE
+    STYLE = next((a for a in args if a in ('scout', 'breacher')), 'ranger')
     random.seed(3)
     kit.reset()
     kit.EDGE, kit.DIRT, kit.SHADE = 0.0016, 0.2, 0.5
@@ -875,7 +1121,7 @@ def main():
         name = part.name.split('.')[0]
         counts[name] = counts.get(name, 0) + sum(len(f.vertices) - 2 for f in part.data.polygons)
     print('MOUNT', sorted(counts.items(), key=lambda c: -c[1])[:26])
-    whole = kit.join('ranger')
+    whole = kit.join(STYLE)
     print('MOUNT triangles', len(whole.data.polygons), 'size', [round(v, 3) for v in whole.dimensions])
     if '--count' in args:
         return
@@ -892,12 +1138,15 @@ def main():
             mesh.parent = rig
             mod = mesh.modifiers.new('rig', 'ARMATURE')
             mod.object = rig
-        kit.export(OUT, 84, export_influence_nb=4, export_animations=False, export_def_bones=False)
+        kit.export(os.path.join(CHARACTERS, STYLE + '.glb'), 84, export_influence_nb=4, export_animations=False, export_def_bones=False)
         rig.hide_render = True
+    if '--face' in args:
+        kit.picture(os.path.join(out, f'{STYLE}_face.png'), [o for o in bpy.context.scene.objects if o.type == 'MESH'], direction=(0.6, -1, 0.05), size=(700, 700), samples=10, look=(0, 0, 1.56), span=0.5, sky=0.9)
+        return
     views = [('front', (0.25, -1, 0.12)), ('back', (-0.5, 1, 0.15))]
     for name, way in views:
-        kit.picture(os.path.join(out, f'ranger_{name}.png'), [o for o in bpy.context.scene.objects if o.type == 'MESH'], direction=way, size=(760, 860), samples=10, sky=0.9)
-    kit.picture(os.path.join(out, 'ranger_face.png'), [o for o in bpy.context.scene.objects if o.type == 'MESH'], direction=(0.45, -1, 0.08), size=(700, 700), samples=10, look=(0, 0, 1.52), span=0.56, sky=0.9)
+        kit.picture(os.path.join(out, f'{STYLE}_{name}.png'), [o for o in bpy.context.scene.objects if o.type == 'MESH'], direction=way, size=(760, 860), samples=10, sky=0.9)
+    kit.picture(os.path.join(out, f'{STYLE}_face.png'), [o for o in bpy.context.scene.objects if o.type == 'MESH'], direction=(0.45, -1, 0.08), size=(700, 700), samples=10, look=(0, 0, 1.52), span=0.56, sky=0.9)
 
 
 if __name__ == '__main__':

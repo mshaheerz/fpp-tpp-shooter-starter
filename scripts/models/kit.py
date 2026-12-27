@@ -279,25 +279,30 @@ def rail(x0, x1, z, mat, width=0.021, pitch=0.01):
 # --- surfaces -----------------------------------------------------------------
 
 # base colour, second colour, roughness, metal, how worn the edges are, colour under the wear, bump, kind
-# The game's shade is deep, so dark steel is lighter here than real steel.
+# a, b: the two colours it varies between. under: what shows where it is worn.
+# stain: how much the shine changes from place to place. rust, dust, scratch: how much of each.
+# Steel is all metal, and dark steel is a little lighter than in life, because the game's shade is deep.
 SURFACES = {
-    'gunmetal': dict(a=(0.066, 0.069, 0.076), b=(0.094, 0.097, 0.104), rough=0.46, metal=0.55, wear=0.75, under=(0.36, 0.35, 0.33), under_rough=0.32, bump=0.06),
-    'blued': dict(a=(0.050, 0.054, 0.066), b=(0.074, 0.079, 0.092), rough=0.38, metal=0.6, wear=0.6, under=(0.38, 0.37, 0.35), under_rough=0.28, bump=0.03),
-    'steel': dict(a=(0.30, 0.30, 0.30), b=(0.20, 0.20, 0.205), rough=0.3, metal=1.0, wear=0.4, under=(0.55, 0.55, 0.54), under_rough=0.22, bump=0.03),
-    'blade': dict(a=(0.10, 0.105, 0.11), b=(0.075, 0.078, 0.082), rough=0.42, metal=0.95, wear=0.9, under=(0.55, 0.55, 0.55), under_rough=0.2, bump=0.03),
-    'edge': dict(a=(0.52, 0.53, 0.54), b=(0.44, 0.45, 0.46), rough=0.24, metal=1.0, wear=0.2, under=(0.7, 0.7, 0.7), under_rough=0.18, bump=0.02),
-    'wood': dict(a=(0.150, 0.056, 0.022), b=(0.062, 0.021, 0.009), rough=0.45, metal=0.0, wear=0.55, under=(0.42, 0.22, 0.10), under_rough=0.7, bump=0.12, kind='wood'),
-    'polymer': dict(a=(0.050, 0.051, 0.054), b=(0.064, 0.065, 0.068), rough=0.62, metal=0.0, wear=0.4, under=(0.12, 0.12, 0.12), under_rough=0.5, bump=0.22, kind='grain'),
-    'bakelite': dict(a=(0.15, 0.040, 0.016), b=(0.07, 0.018, 0.010), rough=0.36, metal=0.0, wear=0.4, under=(0.27, 0.12, 0.06), under_rough=0.5, bump=0.05, kind='marble'),
-    'sand': dict(a=(0.35, 0.265, 0.17), b=(0.29, 0.215, 0.135), rough=0.62, metal=0.0, wear=0.5, under=(0.48, 0.40, 0.29), under_rough=0.5, bump=0.18, kind='grain'),
-    'ranger': dict(a=(0.105, 0.110, 0.080), b=(0.082, 0.087, 0.062), rough=0.6, metal=0.0, wear=0.5, under=(0.24, 0.24, 0.20), under_rough=0.5, bump=0.2, kind='grain'),
-    'olive': dict(a=(0.085, 0.092, 0.042), b=(0.062, 0.068, 0.030), rough=0.6, metal=0.1, wear=0.8, under=(0.22, 0.21, 0.18), under_rough=0.42, bump=0.10),
-    'rubber': dict(a=(0.036, 0.036, 0.037), b=(0.050, 0.050, 0.051), rough=0.85, metal=0.0, wear=0.25, under=(0.08, 0.08, 0.08), under_rough=0.8, bump=0.3, kind='grain'),
-    'stripe': dict(a=(0.62, 0.36, 0.05), b=(0.5, 0.28, 0.04), rough=0.55, metal=0.0, wear=0.8, under=(0.16, 0.16, 0.10), under_rough=0.5, bump=0.04),
-    'white': dict(a=(0.75, 0.75, 0.70), b=(0.65, 0.65, 0.6), rough=0.5, metal=0.0, wear=0.0, under=(0.7, 0.7, 0.7), under_rough=0.5, bump=0.0),
+    'gunmetal': dict(a=(0.250, 0.253, 0.262), b=(0.335, 0.335, 0.338), rough=0.50, metal=1.0, wear=1.0, under=(0.52, 0.50, 0.47), under_rough=0.30, bump=0.16, kind='steel', stain=0.17, rust=0.55, dust=0.8, scratch=0.7),
+    'blued': dict(a=(0.185, 0.198, 0.232), b=(0.270, 0.276, 0.296), rough=0.36, metal=1.0, wear=0.95, under=(0.54, 0.52, 0.49), under_rough=0.26, bump=0.10, kind='steel', stain=0.20, rust=0.40, dust=0.7, scratch=0.7),
+    'steel': dict(a=(0.46, 0.45, 0.44), b=(0.33, 0.325, 0.32), rough=0.32, metal=1.0, wear=0.5, under=(0.62, 0.61, 0.59), under_rough=0.20, bump=0.12, kind='steel', stain=0.16, rust=0.35, dust=0.7, scratch=0.5),
+    'blade': dict(a=(0.270, 0.274, 0.286), b=(0.350, 0.351, 0.357), rough=0.46, metal=1.0, wear=1.0, under=(0.58, 0.57, 0.55), under_rough=0.24, bump=0.14, kind='steel', stain=0.17, rust=0.35, dust=0.5, scratch=1.0),
+    'edge': dict(a=(0.62, 0.62, 0.61), b=(0.50, 0.50, 0.50), rough=0.24, metal=1.0, wear=0.3, under=(0.7, 0.7, 0.7), under_rough=0.18, bump=0.10, kind='steel', stain=0.10, rust=0.1, dust=0.2, scratch=0.6),
+    'wood': dict(a=(0.190, 0.072, 0.026), b=(0.092, 0.031, 0.012), rough=0.38, metal=0.0, wear=0.8, under=(0.40, 0.235, 0.115), under_rough=0.72, bump=0.35, kind='wood', stain=0.16, dust=0.8, scratch=0.7),
+    'polymer': dict(a=(0.044, 0.045, 0.047), b=(0.060, 0.060, 0.061), rough=0.60, metal=0.0, wear=0.6, under=(0.115, 0.113, 0.108), under_rough=0.38, bump=0.34, kind='grain', stain=0.14, dust=0.9, scratch=0.6),
+    'bakelite': dict(a=(0.200, 0.052, 0.017), b=(0.075, 0.018, 0.009), rough=0.30, metal=0.0, wear=0.6, under=(0.34, 0.15, 0.07), under_rough=0.55, bump=0.08, kind='marble', stain=0.16, dust=0.8, scratch=0.8),
+    'sand': dict(a=(0.35, 0.265, 0.17), b=(0.29, 0.215, 0.135), rough=0.62, metal=0.0, wear=0.6, under=(0.48, 0.40, 0.29), under_rough=0.42, bump=0.30, kind='grain', stain=0.14, dust=0.8, scratch=0.6),
+    'ranger': dict(a=(0.118, 0.122, 0.084), b=(0.088, 0.093, 0.064), rough=0.60, metal=0.0, wear=0.65, under=(0.235, 0.235, 0.190), under_rough=0.40, bump=0.32, kind='grain', stain=0.14, dust=1.0, scratch=0.7),
+    'olive': dict(a=(0.098, 0.105, 0.046), b=(0.066, 0.071, 0.031), rough=0.56, metal=0.0, wear=1.0, under=(0.46, 0.44, 0.41), under_rough=0.34, under_metal=1.0, bump=0.14, kind='paint', stain=0.16, rust=0.5, dust=1.0, scratch=0.9),
+    'rubber': dict(a=(0.034, 0.034, 0.035), b=(0.050, 0.049, 0.048), rough=0.86, metal=0.0, wear=0.35, under=(0.095, 0.093, 0.088), under_rough=0.7, bump=0.40, kind='grain', stain=0.10, dust=1.0, scratch=0.2),
+    'stripe': dict(a=(0.62, 0.36, 0.05), b=(0.48, 0.27, 0.04), rough=0.55, metal=0.0, wear=1.0, under=(0.14, 0.14, 0.09), under_rough=0.5, bump=0.06, stain=0.12, dust=0.9, scratch=0.9),
+    'white': dict(a=(0.72, 0.72, 0.66), b=(0.55, 0.55, 0.50), rough=0.55, metal=0.0, wear=0.6, under=(0.12, 0.125, 0.07), under_rough=0.5, bump=0.0, stain=0.1, dust=0.8, scratch=1.0),
     'glass': dict(a=(0.030, 0.055, 0.075), b=(0.02, 0.04, 0.06), rough=0.06, metal=0.6, wear=0.0, under=(0.1, 0.1, 0.1), under_rough=0.1, bump=0.0),
+    'stamp': dict(a=(0.42, 0.40, 0.35), b=(0.20, 0.19, 0.17), rough=0.8, metal=0.0, wear=0.0, under=(0, 0, 0), under_rough=1, bump=0.0, dust=0.6),
     'hole': dict(a=(0.004, 0.004, 0.004), b=(0.006, 0.006, 0.006), rough=0.9, metal=0.0, wear=0.0, under=(0, 0, 0), under_rough=1, bump=0.0),
 }
+DUST = (0.150, 0.122, 0.086)
+RUST = (0.150, 0.052, 0.020)
 
 
 def material(name):
@@ -405,20 +410,27 @@ def _build_surface(name, s):
     height = fine
     color = n.mix(spots, s['a'], s['b'])
     if kind == 'wood':
-        along = n.add('ShaderNodeMapping', Vector=place, Scale=(1.6, 26, 26))
+        # Long flame-shaped rings, dark pores along the grain, and darker streaks of old oil.
+        along = n.add('ShaderNodeMapping', Vector=place, Scale=(1.5, 34, 34))
         warp = n.noise(along, 2.2, 5, 0.55)
-        lines = n.add('ShaderNodeMapping', Vector=place, Scale=(7, 420, 420))
+        lines = n.add('ShaderNodeMapping', Vector=place, Scale=(11, 520, 520))
         pores = n.noise(lines, 1.0, 3, 0.7)
         rings = n.math('FRACT', n.math('MULTIPLY', warp, 7.0))
-        rings = n.math('ABSOLUTE', n.math('SUBTRACT', rings, 0.5))
-        color = n.mix(n.ramp(rings, 0.0, 0.42), s['b'], s['a'])
-        color = n.mix(n.math('MULTIPLY', n.ramp(pores, 0.52, 0.72), 0.65), color, tuple(v * 0.45 for v in s['b']))
-        height = pores
+        color = n.mix(n.ramp(rings, 0.05, 0.95), s['a'], s['b'])
+        color = n.mix(n.math('MULTIPLY', n.ramp(n.noise(place, 16, 4), 0.42, 0.68), 0.55), color, tuple(v * 0.6 for v in s['b']))
+        color = n.mix(n.math('MULTIPLY', n.ramp(pores, 0.50, 0.66), 0.75), color, tuple(v * 0.3 for v in s['b']))
+        height = n.math('SUBTRACT', 1.0, n.ramp(pores, 0.50, 0.70))
     elif kind == 'marble':
         swirl = n.noise(place, 42, 6, 0.7)
         color = n.mix(n.ramp(swirl, 0.42, 0.6), s['a'], s['b'])
     elif kind == 'grain':
-        height = n.noise(place, 900, 2, 0.6)
+        # Moulded texture: small bumps side by side.
+        height = n.math('SUBTRACT', 1.0, n.add('ShaderNodeTexVoronoi', Vector=place, Scale=560))
+        color = n.mix(n.math('MULTIPLY', n.ramp(height, 0.75, 0.40), 0.35), color, tuple(v * 0.5 for v in s['b']))
+    elif kind == 'steel':
+        # Fine lines from the grinding wheel.
+        ground = n.add('ShaderNodeMapping', Vector=place, Scale=(14, 520, 520))
+        height = n.math('ADD', n.math('MULTIPLY', n.noise(ground, 1.0, 3, 0.6), 0.7), n.math('MULTIPLY', fine, 0.5))
     elif kind in ('cloth', 'camo', 'nylon'):
         # Threads that cross; coarser on nylon gear.
         threads = 1900 if kind == 'nylon' else 2600
@@ -439,13 +451,20 @@ def _build_surface(name, s):
     dot = n.add('ShaderNodeVectorMath', out=1, operation='DOT_PRODUCT', i0=wide.outputs[0], i1=geometry.outputs['Normal'])
     bend = n.math('SUBTRACT', 1.0, dot)
     open_air = n.add('ShaderNodeAmbientOcclusion', out=1, samples=6, Distance=0.012)
-    edge = n.math('MULTIPLY', n.ramp(bend, 0.02, 0.16), n.ramp(open_air, 0.45, 0.8))
-    patchy = n.ramp(n.math('ADD', n.noise(place, 65, 5, 0.75), n.math('MULTIPLY', big, 0.35)), 0.62 , 0.86)
-    worn = n.math('MULTIPLY', n.math('MULTIPLY', edge, n.math('ADD', 0.22, patchy), True), s['wear'], True)
-    # A few fine scratches across the flat faces.
-    streaks = n.add('ShaderNodeMapping', Vector=place, Rotation=(0.3, 0.5, 0.2), Scale=(60, 900, 900))
-    scratch = n.math('MULTIPLY', n.ramp(n.noise(streaks, 1.0, 2, 0.5), 0.70, 0.76), n.ramp(big, 0.52, 0.66))
-    worn = n.math('MAXIMUM', worn, n.math('MULTIPLY', scratch, s['wear'] * 0.3), True)
+    edge = n.math('MULTIPLY', n.ramp(bend, 0.015, 0.13), n.ramp(open_air, 0.45, 0.8))
+    patchy = n.ramp(n.math('ADD', n.noise(place, 65, 5, 0.75), n.math('MULTIPLY', big, 0.35)), 0.50, 0.74)
+    worn = n.math('MULTIPLY', n.math('MULTIPLY', edge, n.math('ADD', 0.30, patchy), True), s['wear'], True)
+    # Scratches in three directions, in groups, and small chips.
+    scratches = 0.0
+    if s.get('scratch', 0.3):
+        for turn, shift, size in (((0.3, 0.45, 0.2), 0, 760), ((0.1, -0.8, -0.3), 3, 620), ((0.5, 1.3, 0.4), 8, 900)):
+            turned = n.add('ShaderNodeMapping', Vector=place, Location=(shift, shift, shift), Rotation=turn)
+            streaks = n.add('ShaderNodeMapping', Vector=turned, Scale=(26, size, size))
+            group = n.ramp(n.noise(n.add('ShaderNodeMapping', Vector=place, Location=(shift, 1, shift)), 24, 3), 0.50, 0.62)
+            scratches = n.math('MAXIMUM', scratches, n.math('MULTIPLY', n.ramp(n.noise(streaks, 1.0, 2, 0.5), 0.665, 0.715), group))
+        chips = n.math('MULTIPLY', n.ramp(n.noise(place, 330, 3, 0.6), 0.70, 0.74), n.ramp(big, 0.5, 0.62))
+        scratches = n.math('MULTIPLY', n.math('MAXIMUM', scratches, chips), s.get('scratch', 0.3), True)
+        worn = n.math('MAXIMUM', worn, n.math('MULTIPLY', scratches, 0.75), True)
 
     ao = n.add('ShaderNodeAmbientOcclusion', out=1, samples=10, Distance=0.035)
     dirt = n.math('MULTIPLY', n.ramp(ao, 0.75, 0.25), DIRT)
@@ -458,13 +477,38 @@ def _build_surface(name, s):
     color = n.mix(worn, color, s['under'])
     color = n.mix(dirt, color, tuple(v * 0.35 + 0.006 for v in s['a']))
     rough = n.blend(n.ramp(fine, 0.3, 0.7), s['rough'] - 0.07, s['rough'] + 0.09)
+    metal = n.blend(worn, s['metal'], s.get('under_metal', s['metal']))
+    stain = s.get('stain')
+    if stain:
+        # Hands leave oil in some places and a dry film in others, with a rim where a drop dried.
+        smear = n.add('ShaderNodeTexNoise', Vector=place, Scale=34, Detail=6.0, Roughness=0.62, Distortion=1.1)
+        rim = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('ABSOLUTE', n.math('SUBTRACT', smear, 0.56)), 45.0), True)
+        rough = n.math('ADD', rough, n.math('MULTIPLY', n.math('SUBTRACT', n.ramp(smear, 0.32, 0.68), 0.5), stain * 2))
+        rough = n.math('ADD', rough, n.math('MULTIPLY', rim, stain * 0.55), True)
+        color = n.mix(n.math('MULTIPLY', n.ramp(smear, 0.46, 0.70), 0.20), color, tuple(v * 0.55 for v in s['b']))
     rough = n.blend(worn, rough, s['under_rough'])
-    rough = n.math('ADD', rough, n.math('MULTIPLY', dirt, 0.3), True)
+    if s.get('rust'):
+        # Rust starts where the coat is gone or water stays.
+        spread = n.math('ADD', n.noise(place, 85, 6, 0.72), n.math('MULTIPLY', n.math('MAXIMUM', worn, n.ramp(ao, 0.85, 0.4)), 0.13))
+        rust = n.math('MULTIPLY', n.math('MULTIPLY', n.ramp(spread, 0.615, 0.70), n.ramp(big, 0.40, 0.58)), s['rust'], True)
+        color = n.mix(rust, color, n.mix(n.ramp(fine, 0.35, 0.65), RUST, tuple(v * 0.45 for v in RUST)))
+        rough = n.blend(rust, rough, 0.88)
+        metal = n.math('MULTIPLY', metal, n.math('SUBTRACT', 1.0, rust))
+    if s.get('dust'):
+        # Dust gathers in corners; a thin film lies on the rest.
+        film = n.math('MULTIPLY', n.ramp(n.noise(place, 20, 6, 0.7), 0.48, 0.74), 0.13)
+        corner = n.math('MULTIPLY', n.ramp(ao, 0.82, 0.38), n.ramp(n.noise(place, 120, 4, 0.7), 0.30, 0.62))
+        dust = n.math('MULTIPLY', n.math('MAXIMUM', film, n.math('MULTIPLY', corner, 0.62)), s['dust'], True)
+        color = n.mix(dust, color, DUST)
+        rough = n.blend(dust, rough, 0.95)
+        metal = n.math('MULTIPLY', metal, n.math('SUBTRACT', 1.0, dust))
+    else:
+        rough = n.math('ADD', rough, n.math('MULTIPLY', dirt, 0.3), True)
 
     orm = tree.nodes.new('ShaderNodeCombineColor')
     n.put(n.blend(SHADE, 1.0, ao), orm.inputs[0])
     n.put(rough, orm.inputs[1])
-    orm.inputs[2].default_value = s['metal']
+    n.put(metal, orm.inputs[2])
 
     round_edge = tree.nodes.new('ShaderNodeBevel')
     round_edge.samples = 8
@@ -472,6 +516,8 @@ def _build_surface(name, s):
     bump = tree.nodes.new('ShaderNodeBump')
     bump.inputs['Strength'].default_value = s['bump']
     bump.inputs['Distance'].default_value = 0.0006
+    if s.get('scratch') and s['bump']:
+        height = n.math('SUBTRACT', height, n.math('MULTIPLY', scratches, 0.9))
     n.put(height, bump.inputs['Height'])
     n.put(round_edge.outputs[0], bump.inputs['Normal'])
     if creases:
@@ -486,7 +532,7 @@ def _build_surface(name, s):
     shade.name = 'shade'
     n.put(color, shade.inputs['Base Color'])
     n.put(rough, shade.inputs['Roughness'])
-    shade.inputs['Metallic'].default_value = s['metal']
+    n.put(metal, shade.inputs['Metallic'])
     n.put(bump.outputs[0], shade.inputs['Normal'])
     for key, value in (('color', color), ('orm', orm.outputs[0])):
         glow = tree.nodes.new('ShaderNodeEmission')
@@ -520,6 +566,35 @@ def join(name):
     tri.keep_custom_normals = True
     bpy.ops.object.modifier_apply(modifier=tri.name)
     return body
+
+
+def stamp(body, words, x, z, size, side='right', mat='stamp'):
+    """Numbers and letters on a flat side of a finished model; (x, z) is their middle."""
+    way = -1 if side == 'right' else 1
+    hit, at, normal, _ = body.ray_cast(Vector((x, way, z)), Vector((0, -way, 0)))
+    if not hit:
+        raise ValueError(f'nothing to stamp at {x}, {z}')
+    curve = bpy.data.curves.new('stamp', 'FONT')
+    curve.body, curve.size, curve.resolution_u = words, size, 1
+    curve.align_x, curve.align_y, curve.space_character = 'CENTER', 'CENTER', 1.12
+    text = bpy.data.objects.new('stamp', curve)
+    bpy.context.scene.collection.objects.link(text)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(text.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(text)
+    for v in mesh.vertices:
+        v.co = Vector((x - v.co.x * way, at.y + way * 0.00012, z + v.co.y))
+    mesh.materials.clear()
+    mesh.materials.append(material(mat))
+    obj = bpy.data.objects.new('stamp', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    tri = body.modifiers.new('tri', 'TRIANGULATE')
+    bpy.ops.object.modifier_apply(modifier=tri.name)
 
 
 def unwrap(body, margin=0.003, angle=60, finer=None):

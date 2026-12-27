@@ -131,7 +131,7 @@ def vx9():
         cut(pad, box('cutter', (0.0070, 0.05, 0.0034), (-0.3035 - (0.010 - z) * 0.025, 0, z), None, keep=False))
     backup_sight(-0.082, 0.0370, True)
     backup_sight(0.316, 0.0370, False)
-    return dict(length=0.748, grip=(0.004, -0.060, 0), muzzle=(0.444, 0, 0), eject=(-0.13, 0.008, 0.022), rail=-0.02)
+    return dict(length=0.748, grip=(0.004, -0.060, 0), muzzle=(0.444, 0, 0), eject=(-0.13, 0.008, 0.022), rail=-0.02, stamps=[('VX-9   5.56', -0.040, 0.010, 0.0075), ('VX-9   5.56', -0.040, 0.010, 0.0075, 'left')])
 
 
 def guns_part(name):
@@ -186,7 +186,7 @@ def pistol():
     wire('guard', curve([(0.0020, 0, -0.0300), (0.0060, 0, -0.0460), (0.0160, 0, -0.0545), (0.0360, 0, -0.0560), (0.0500, 0, -0.0500), (0.0540, 0, -0.0360), (0.0560, 0, -0.0230)], 5), 0.0022, 'polymer', sides=10, flat=2.8)
     trigger(0.0220, -0.0250, 'polymer', 0.88)
     box('catch', (0.0070, 0.0305, 0.0070), (-0.0060, 0, -0.0380), 'gunmetal', bevel=0.0014)
-    return dict(length=0.2, grip=(-0.0290, -0.0480, 0), muzzle=(0.1155, 0, 0), eject=(0.039, 0.012, 0.012), rail=0.012, texture=1024)
+    return dict(length=0.2, grip=(-0.0290, -0.0480, 0), muzzle=(0.1155, 0, 0), eject=(0.039, 0.012, 0.012), rail=0.012, texture=1024, stamps=[('KP-9   9x19', 0.030, 0.003, 0.0055, 'left')])
 
 
 def knife():

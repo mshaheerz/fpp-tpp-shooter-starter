@@ -142,7 +142,7 @@ def ak47():
             wire('magrib', [(x, side * 0.0122, z) for x, z in pts], 0.0017, 'blued', sides=8, flat=0.9)
     loft('floor', [mag(0.474, 0.0270, 0.0650), mag(0.490, 0.0270, 0.0650)], 'blued', sides=32, bevel=0.0008)
     plate('well', [(0.130, -0.0365), (0.212, -0.0365), (0.212, -0.0425), (0.130, -0.0425)], 0.0300, 'gunmetal', bevel=0.0008)
-    return dict(length=0.875, grip=(0.036, -0.062, 0), muzzle=(0.640, 0.0, 0), eject=(0.165, 0.010, 0.016), rail=0.12)
+    return dict(length=0.875, grip=(0.036, -0.062, 0), muzzle=(0.640, 0.0, 0), eject=(0.165, 0.010, 0.016), rail=0.12, stamps=[('KP 40172', 0.030, -0.016, 0.0062), ('S  A  R', 0.060, -0.010, 0.0050, 'left'), ('KP 40172', 0.140, -0.030, 0.0062, 'left')])
 
 
 def parts_named(name):
@@ -170,6 +170,8 @@ def main():
     corners = [Vector(c) for c in body.bound_box]
     low, high = Vector(map(min, zip(*corners))), Vector(map(max, zip(*corners)))
     size = max(high - low)
+    for words in marks.pop('stamps', []):
+        kit.stamp(body, *words)
     middle = (low + high) / 2
     print('MOUNT', which, 'triangles', len(body.data.polygons), 'size', [round(v, 3) for v in high - low])
     for key, value in marks.items():
@@ -187,7 +189,10 @@ def main():
         kit.bake(body, marks.get('texture', 2048), out)
         print('MOUNT   baked in', round(time.time() - began), 's')
         kit.export(os.path.join(WEAPONS, f'{which}.glb'))
-    kit.picture(os.path.join(out, f'{which}_right.png'), samples=10)
+    if '--close' not in args:
+        kit.picture(os.path.join(out, f'{which}_right.png'), samples=10)
+    if '--close' in args:
+        kit.picture(os.path.join(out, f'{which}_close.png'), samples=20, look=(low.x + size * 0.42, 0, middle.z + size * 0.04), span=size * 0.42)
     if '--more' in args:
         kit.picture(os.path.join(out, f'{which}_left.png'), direction=(-0.5, 1, 0.35), samples=10)
 

@@ -9,6 +9,8 @@ const COARSE_DETAIL = 0.014
 export interface EnemyGun {
   /** Where bullets start. */
   readonly muzzle: Object3D
+  /** Null until its file is ready. */
+  readonly model: Object3D | null
   /** Draw a rougher gun, for soldiers farther from the player. */
   setCoarse(coarse: boolean): void
 }
@@ -27,6 +29,7 @@ export function attachEnemyGun(hand: Object3D): EnemyGun {
   hand.add(muzzle)
   const parts: Array<[mesh: Mesh, fine: BufferGeometry, coarse: BufferGeometry]> = []
   let isCoarse = false
+  let model: Object3D | null = null
   const show = () => {
     for (const [mesh, fine, coarse] of parts) mesh.geometry = isCoarse ? coarse : fine
   }
@@ -34,10 +37,12 @@ export function attachEnemyGun(hand: Object3D): EnemyGun {
     for (const mesh of meshesOf(gun)) parts.push([mesh, mesh.geometry, coarseOf(mesh)])
     mountWeapon(gun, hand, WEAPONS.ak47.mount)
     gun.getObjectByName('muzzle')?.add(muzzle)
+    model = gun
     show()
   })
   return {
     muzzle,
+    get model() { return model },
     setCoarse(coarse) {
       if (coarse === isCoarse) return
       isCoarse = coarse

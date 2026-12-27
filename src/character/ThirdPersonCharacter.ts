@@ -18,6 +18,8 @@ import {
 import { bindStance, type WeaponStance } from './locomotionBindings'
 import { pickGroundMove, type GroundMove } from './groundMove'
 import { SpineAim } from './SpineAim'
+import type { WeaponId } from '../weapon/WeaponData'
+import { HandGrip } from './HandGrip'
 import { LegIK } from './LegIK'
 import { SLIDE_HIPS, SlidePose } from './SlidePose'
 import { PronePose } from './PronePose'
@@ -93,6 +95,7 @@ export class ThirdPersonCharacter {
   private wasClimbing = false
   private spineAim: SpineAim
   private legIK: LegIK
+  private handGrip: HandGrip
   /** Leaning, braking steps and landings on top of the clips. */
   readonly weight = new BodyWeight()
   private readonly slide = new SlidePose()
@@ -123,6 +126,7 @@ export class ThirdPersonCharacter {
     this.rightHand = ph.rightHand
     this.spineAim = new SpineAim([ph.spine ?? null])
     this.legIK = new LegIK(ph.root)
+    this.handGrip = new HandGrip(ph.root)
     this.prone = new PronePose(ph.root)
     this.animator = new CharacterAnimator(ph.root)
   }
@@ -144,6 +148,7 @@ export class ThirdPersonCharacter {
     if (hand) this.rightHand = hand
     this.spineAim = new SpineAim(findSpine(baseRoot))
     this.legIK = new LegIK(baseRoot)
+    this.handGrip = new HandGrip(baseRoot)
     this.prone = new PronePose(baseRoot)
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
@@ -341,6 +346,11 @@ export class ThirdPersonCharacter {
     this.prone.apply(this.object, { soleY: this.soleY, aimYaw: this.aimYaw, lean: this.leanOut })
   }
 
+  /** Close the hands around the weapon in them. Call after `applySpineAim`. */
+  holdWeapon(model: Object3D | null, id: WeaponId | null) {
+    this.handGrip.apply(model, id, 1, (1 - this.animator.armActionShare) * (1 - this.prone.leftHandShare))
+  }
+
   /** Fall over at `place`, the middle of the body, and stay down until `revive()`. */
   die(place: Vector3, capsuleBottom: number, fall: Omit<Fall, 'undoPose'>) {
     this.animator.releaseArms()
@@ -364,6 +374,7 @@ export class ThirdPersonCharacter {
 
   /** Back to the pose of the clips alone. */
   private undoPose() {
+    this.handGrip.restore()
     this.prone.restore()
     this.spineAim.restore()
     this.legIK.restore()

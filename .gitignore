@@ -11,3 +11,4 @@ dist
 # your own settings; .env.example shows what they can be
 .env*
 !.env.example
+__pycache__/

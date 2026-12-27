@@ -749,7 +749,9 @@ async function main() {
     character.weight.enabled = !cam.isAtHead
     character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching,
       { lean: player.renderLean, sliding: player.slide.active, lying: player.prone.active ? player.prone : null, aiming: logic.isAiming })
-    if (!ledgeInfo) character.applySpineAim(cam.pitch)
+    if (ledgeInfo) return
+    character.applySpineAim(cam.pitch)
+    character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
   }
 
   function syncCamera(dt: number) {

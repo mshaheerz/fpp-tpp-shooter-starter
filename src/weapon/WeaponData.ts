@@ -199,8 +199,8 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
       palm: [0, 0.08, 0.03],
       rotation: [3.11, 0.1, -1.67],
     },
-    // Farther forward and lower, so the eyes aren't inside the tube.
-    firstPersonMount: { grip: [-0.55, 0.0, -0.06] },
+    // Lower and farther to the right, so the eyes aren't inside the tube.
+    firstPersonMount: { grip: [-0.16, 0.03, -0.09] },
   },
   sniper: {
     id: 'sniper',

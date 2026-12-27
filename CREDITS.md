@@ -39,12 +39,11 @@ The other maps were made for this game from the models below.
 
 | File | Source | License |
 | --- | --- | --- |
-| `steve.glb` and everything in `animations` | [Mixamo](https://www.mixamo.com) by Adobe | [Royalty free in games](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) |
-| `soldier.glb` | The operator from [3rd-person-physics-sandbox](https://github.com/josh-english-2k18/3rd-person-physics-sandbox) by Josh English, generated with OpenAI GPT Image and Tripo 3D. Made lighter and put on the Mixamo skeleton for this game | [MIT, notice below](#mit-notice-for-the-soldier) |
+| Everything in `animations` | [Mixamo](https://www.mixamo.com) by Adobe | [Royalty free in games](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) |
 
 The knife poses, and the leaning, braking steps and landings on top of the animations, were made for this game in code.
 
-`ranger.glb` was made for this game by `scripts/models/soldier.py`. Its body and gear are our own. Its bones have the names and directions of the Mixamo skeleton, so that the animations fit.
+`ranger.glb`, `scout.glb` and `breacher.glb` were made for this game by `scripts/models/soldier.py`. Their bodies and gear are our own. Their bones have the names and directions of the Mixamo skeleton, so that the animations fit.
 
 ## Sky (`public/assets/sky`)
 
@@ -97,29 +96,3 @@ All CC0.
 | `suburban` | City Kit Suburban by [Kenney](https://kenney.nl) |
 | `survival` | [Survival Kit](https://opengameart.org/content/survival-kit) by Kenney |
 | `structures` | Made for this game by `npm run structures` |
-
-## MIT notice for the soldier
-
-```
-MIT License
-
-Copyright (c) 2025 Josh English
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```

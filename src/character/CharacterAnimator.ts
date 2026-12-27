@@ -191,6 +191,11 @@ export class CharacterAnimator {
     this.upper.cancelOnce()
   }
 
+  /** How much (0 to 1) a reload or stab moves the arms now. */
+  get armActionShare(): number {
+    return this.upper.onceShare
+  }
+
   /** Give the arms back to the full-body clip. */
   releaseArms() {
     this.upper.cancelOnce()

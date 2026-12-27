@@ -6,6 +6,7 @@ import type { CharacterDefinition } from '../character/characterRegistry'
 import { findBoneByAnySuffix, findSpine, buildPlaceholderHumanoid } from '../character/rigHelpers'
 import { coarseGeometry } from '../character/coarseGeometry'
 import { bindStance } from '../character/locomotionBindings'
+import { HandGrip } from '../character/HandGrip'
 import { LegIK } from '../character/LegIK'
 import { SpineAim } from '../character/SpineAim'
 
@@ -22,6 +23,7 @@ export interface CharacterRig {
   readonly rightHand: Object3D
   readonly spineAim: SpineAim
   readonly legIK: LegIK
+  readonly handGrip: HandGrip
   /** Distance from object origin down to feet (capsule-bottom placement). */
   readonly feetOffset: number
   /** Draw a rougher model, for soldiers far from the player. */
@@ -68,6 +70,8 @@ export class CharacterPool {
     const rightHand =
       findBoneByAnySuffix(object, ['RightHand', 'mixamorigRightHand']) ?? object
 
+    // Before the clips move the bones out of the T-pose.
+    const handGrip = new HandGrip(object)
     const animator = new CharacterAnimator(object)
     for (const [name, clip] of this.assets.clips) animator.addClip(name, clip)
     bindStance(animator, 'rifle')
@@ -82,6 +86,7 @@ export class CharacterPool {
       rightHand,
       spineAim: new SpineAim(findSpine(object)),
       legIK: new LegIK(object),
+      handGrip,
       feetOffset: this.assets.feetOffset,
       setCoarse: this.detailSwitch(object),
       placeholder: false,
@@ -111,6 +116,7 @@ export class CharacterPool {
       rightHand: ph.rightHand,
       spineAim: new SpineAim([]),
       legIK: new LegIK(ph.root),
+      handGrip: new HandGrip(ph.root),
       feetOffset: 0,
       setCoarse: () => {},
       placeholder: true,

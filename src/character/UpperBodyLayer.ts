@@ -65,6 +65,7 @@ export class UpperBodyLayer {
   private hold: AnimationAction | null = null
   private once: AnimationAction | null = null
   private layers = new Map<AnimationAction, Layer>()
+  private readonly oneShots = new WeakSet<AnimationAction>()
   private readonly hips: Object3D | null
   private readonly spine: Object3D | null
   /** The spine rotation the movement clip gave, while ours is applied. */
@@ -94,12 +95,20 @@ export class UpperBodyLayer {
     action.clampWhenFinished = true
     action.setEffectiveTimeScale(speed)
     if (!this.layers.has(action)) action.weight = 0
+    this.oneShots.add(action)
     this.once = action
   }
 
   /** Abandon a one-shot such as a reload. */
   cancelOnce() {
     this.once = null
+  }
+
+  /** How much (0 to 1) a one-shot such as a reload moves the arms. */
+  get onceShare(): number {
+    let share = 0
+    for (const [action, { fade }] of this.layers) if (this.oneShots.has(action)) share = Math.max(share, fade)
+    return share
   }
 
   /** Set the weights. Call before the mixer updates. */

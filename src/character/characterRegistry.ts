@@ -63,22 +63,22 @@ const SHARED_ANIMATIONS: Record<string, string> = {
   dying: './assets/character/animations/dying.glb',
 }
 
-export const DEFAULT_PLAYER_CHARACTER_ID = 'steve'
+export const DEFAULT_PLAYER_CHARACTER_ID = 'scout'
 export const DEFAULT_ENEMY_CHARACTER_ID = 'ranger'
 
 export const CHARACTER_DEFINITIONS: CharacterDefinition[] = [
   {
-    id: 'steve',
-    label: 'Steve',
-    base: './assets/character/steve.glb',
+    id: 'scout',
+    label: 'Scout',
+    base: './assets/character/scout.glb',
     animations: SHARED_ANIMATIONS,
     roles: ['player', 'enemy'],
-    targetHeight: 1.8,
+    targetHeight: 1.82,
   },
   {
-    id: 'soldier',
-    label: 'Operator',
-    base: './assets/character/soldier.glb',
+    id: 'breacher',
+    label: 'Breacher',
+    base: './assets/character/breacher.glb',
     animations: SHARED_ANIMATIONS,
     roles: ['player', 'enemy'],
     targetHeight: 1.85,

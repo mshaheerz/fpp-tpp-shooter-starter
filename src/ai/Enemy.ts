@@ -372,13 +372,14 @@ export class Enemy implements Combatant {
 
   /** Limp to the ground; far away the death clip will do. */
   private fall(blow?: Blow) {
-    const { object, animator, spineAim, legIK, rightHand } = this.rig
+    const { object, animator, spineAim, legIK, handGrip, rightHand } = this.rig
     const { y } = this.body.linvel()
     this.ragdoll = this.hiddenFrom ? null : Ragdoll.start(this.physics, object, {
       velocity: this.velocity.clone().setY(this.led ? 0 : y),
       blow,
       held: rightHand.children.find((part) => part !== this.muzzle && !(part as Bone).isBone),
       undoPose: () => {
+        handGrip.restore()
         spineAim.restore()
         legIK.restore()
       },
@@ -1119,7 +1120,8 @@ export class Enemy implements Combatant {
 
   private animate(dt: number, fitFeet: boolean) {
     if (this.ragdoll) return
-    const { animator, spineAim, legIK, object, feetOffset } = this.rig
+    const { animator, spineAim, legIK, handGrip, object, feetOffset } = this.rig
+    handGrip.restore()
     spineAim.restore()
     legIK.restore()
     if (!this.alive) {
@@ -1153,6 +1155,7 @@ export class Enemy implements Combatant {
       this.lookPitch + flinch,
       this.lookYaw - this.legYaw + flinch * this.flinchSide,
     )
+    if (fitFeet) handGrip.apply(this.gun.model, 'ak47', 1, 1 - animator.armActionShare)
   }
 
   /** Place the model between the last two physics steps, so movement is smooth
