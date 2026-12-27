@@ -64,7 +64,7 @@ const SHARED_ANIMATIONS: Record<string, string> = {
 }
 
 export const DEFAULT_PLAYER_CHARACTER_ID = 'steve'
-export const DEFAULT_ENEMY_CHARACTER_ID = 'ybot'
+export const DEFAULT_ENEMY_CHARACTER_ID = 'ranger'
 
 export const CHARACTER_DEFINITIONS: CharacterDefinition[] = [
   {
@@ -90,14 +90,6 @@ export const CHARACTER_DEFINITIONS: CharacterDefinition[] = [
     animations: SHARED_ANIMATIONS,
     roles: ['player', 'enemy'],
     targetHeight: 1.85,
-  },
-  {
-    id: 'ybot',
-    label: 'Y Bot',
-    base: './assets/character/ybot.glb',
-    animations: SHARED_ANIMATIONS,
-    roles: ['player', 'enemy'],
-    targetHeight: 1.8,
   },
 ]
 

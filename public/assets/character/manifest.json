@@ -1,5 +1,5 @@
 {
-  "base": "./assets/character/ybot.glb",
+  "base": "./assets/character/ranger.glb",
   "animations": {
     "idle": "./assets/character/animations/idle.glb",
     "walk_forward": "./assets/character/animations/walk_forward.glb",
