@@ -52,6 +52,7 @@ import { createMatchController } from './setup/matchController'
 import { createRoamSession } from './setup/roamSession'
 import { countDownloads, measureDownloads } from './setup/downloads'
 import { createMapLoader, describeMatch, getRequestedSession, pickInitialMap } from './setup/mapFlow'
+import { setUpPhoneScreen } from './ui/phoneScreen'
 import { drawHudFrame } from './setup/hudState'
 import { drawItemPictures } from './setup/itemPictures'
 import { drawMapPicture } from './setup/mapPicture'
@@ -81,6 +82,7 @@ const _forwardTmp = new Vector3()
 const _fallenTmp = new Vector3()
 
 async function main() {
+  setUpPhoneScreen()
   countDownloads()
   const loading = new LoadingScreen()
   loading.begin(LOADING_PLANS.page)

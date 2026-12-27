@@ -2,6 +2,7 @@ import {
   GRAPHICS_LEVELS, graphicsLevel, MAX_SENSITIVITY, MIN_SENSITIVITY, RESOLUTIONS, settings, SHADOWS, updateSettings, VIEW_DISTANCES, watchSettings,
   type GraphicsLevel,
 } from '../settings'
+import { isTouch } from '../common/device'
 import { el, slider, stepper } from './dom'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -25,7 +26,7 @@ function createGamePanel(): HTMLElement {
   return el(
     'div',
     'options',
-    slider('Mouse sensitivity', {
+    slider(isTouch ? 'Look sensitivity' : 'Mouse sensitivity', {
       min: MIN_SENSITIVITY, max: MAX_SENSITIVITY, step: 0.1, value: settings.sensitivity,
       format: (value) => value.toFixed(1),
       onInput: (sensitivity) => updateSettings({ sensitivity }),
@@ -138,7 +139,8 @@ export function createSettings(): HTMLElement {
     ['Graphics', createGraphicsPanel()],
     ['Sound', createSoundPanel()],
     ['Game', createGamePanel()],
-    ['Controls', createControlsList()],
+    // The list is about the keyboard.
+    ...(isTouch ? [] : [['Controls', createControlsList()]] as const),
   ] as const).map(([name, panel]) => {
     const button = el('button', 'group-button', name)
     button.type = 'button'

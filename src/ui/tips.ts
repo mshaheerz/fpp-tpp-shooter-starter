@@ -1,5 +1,6 @@
-/** Shown while loading. Keys are in square brackets. */
-export const TIPS = [
+import { isTouch } from '../common/device'
+
+const ALL_TIPS = [
   'Press [C] while sprinting to slide into cover.',
   'Hold [Q] or [E] to lean around a corner without showing much of yourself.',
   'Press [Z] to lie down. Crawling makes you a small target.',
@@ -12,3 +13,6 @@ export const TIPS = [
   'A hit to the head does the most damage.',
   'Press [T] for a torch when you play at night.',
 ]
+
+/** Shown while loading. Keys are in square brackets; on a phone, tips about keys and the mouse are left out. */
+export const TIPS = isTouch ? ALL_TIPS.filter((tip) => !/\[|click/.test(tip)) : ALL_TIPS

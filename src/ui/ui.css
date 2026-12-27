@@ -407,7 +407,7 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .controls { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 820px) and (min-height: 501px) {
   #map-menu .menu-soldier, #map-menu[data-screen="loadout"] .menu-soldier { width: 100%; opacity: 0.3; }
   .menu-tabs { overflow-x: auto; }
   #map-menu .menu-brand { display: none; }
@@ -422,7 +422,126 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .menu-hints { display: none; }
 }
 
+/* ── Phones ──────────────────────────────────────────────────────────────── */
+
+/* Keys mean nothing there. */
+.is-touch :is(kbd, .menu-hints > span) { display: none; }
+.is-touch #map-menu .hint-back { min-height: 40px; padding: 0 18px; background: var(--panel); }
+.is-touch #map-menu.has-tabs .hint-back { display: none; }
+.is-touch :is(button, .option-row, .slider) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+#turn-phone { display: none; }
+@media (orientation: portrait) {
+  .is-touch #turn-phone {
+    position: fixed; inset: 0; z-index: 110000;
+    display: grid; place-content: center; justify-items: center; gap: 22px;
+    padding: 24px; background: var(--ink); color: var(--white); font: 400 19px/1.35 var(--font); font-stretch: 85%; text-align: center;
+  }
+}
+#turn-phone p { margin: 0; font-size: 27px; font-weight: 700; }
+#turn-phone i { width: 52px; height: 92px; border: 4px solid var(--glow); border-radius: 10px; animation: turn 2.4s ease-in-out infinite; }
+#turn-phone button { padding: 12px 28px; border: 0; background: var(--glow); color: var(--ink); font: inherit; font-weight: 700; clip-path: var(--cut-corner); }
+@keyframes turn { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
+
+/* A phone held sideways: everything fits on the screen, and only lists scroll. */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --edge: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); --cut: 10px; }
+  #loading, #map-menu, #pause-menu, #start-prompt, #bag-screen, #gun-screen { font-size: 16px; }
+  .screen-title { font-size: 28px; }
+  .step-title { font-size: 16px; }
+  .card { padding: 12px 14px; }
+  .card-title { font-size: 23px; }
+
+  .loading-title { font-size: 46px; }
+  .loading-detail { font-size: 18px; }
+  .loading-tip, .loading-status { font-size: 16px; }
+  .loading-percent { font-size: 30px; }
+
+  .option-row, .match-options .option-row { grid-template-columns: minmax(0, 1fr) minmax(110px, 1.2fr) 44px; gap: 8px; min-height: 40px; padding: 0 4px 0 12px; font-size: 16px; }
+  .slider { height: 40px; }
+  #map-menu .stepper-arrow, #pause-menu .stepper-arrow { width: 40px; height: 40px; }
+  #map-menu .action-button { padding: 9px 22px; font-size: 18px; }
+  #map-menu .action-button.start-button { padding: 9px 34px; font-size: 22px; }
+
+  .menu-tabs { height: 44px; gap: 2px; }
+  .has-tabs .menu-screen { top: 44px; }
+  #map-menu .menu-brand { margin: 0 8px 0 -12px; padding: 0 12px; font-size: 22px; }
+  #map-menu .menu-tab { padding: 0 14px; font-size: 17px; white-space: nowrap; }
+  .menu-tab[aria-current]::after { bottom: 1px; }
+  .menu-screen { padding-block: 10px; }
+
+  .menu-screen.home-screen { gap: 10px; }
+  .game-title { font-size: 42px; }
+  #map-menu .menu-item, #pause-menu .menu-item { min-width: 260px; margin-left: -14px; padding: 6px 30px 7px 14px; font-size: 24px; }
+  .menu-item small { font-size: 14px; }
+
+  .menu-screen.play-screen { grid-template: "modes match" auto "maps match" minmax(0, 1fr) / minmax(0, 1fr) min(38%, 340px); gap: 10px 14px; overflow: hidden; }
+  .play-screen .step-title, .mode-button span, .map-about { display: none; }
+  .mode-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  #map-menu .mode-button { align-content: center; min-height: 44px; padding: 4px 8px; }
+  .mode-button::after { display: none; }
+  .mode-button strong { font-size: clamp(13px, 1.85vw, 17px); }
+  .map-picker { grid-template-rows: minmax(0, 1fr); }
+  .map-strip { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .map-tile span { padding: 18px 8px 5px; font-size: 14px; line-height: 1.15; white-space: normal; }
+  .match-card { grid-template-rows: auto minmax(0, 1fr) auto; align-self: stretch; gap: 8px; min-height: 0; margin: 0; }
+  .match-options { min-height: 0; overflow-y: auto; }
+
+  .menu-screen.loadout-screen { grid-template-columns: minmax(0, 1fr) 34%; align-items: start; gap: 0 3%; }
+  .menu-screen.loadout-screen .soldier-options { margin: 0; }
+  .soldier-options .option-row { grid-template-columns: minmax(0, 1fr) minmax(130px, 1.2fr); }
+  .gun-picker { gap: 8px; }
+  .gun-picker .step-title { margin-bottom: 5px; }
+  .gun-picker > p, .gun-tile span { display: none; }
+  .gun-tiles { gap: 8px; }
+  #map-menu .gun-tile, #gun-screen .gun-tile { padding: 8px 10px 6px; }
+  .gun-tile::after { right: 6px; top: 4px; }
+  .gun-tile img { aspect-ratio: 2.2; }
+  .gun-tile strong { font-size: 17px; }
+
+  .menu-screen.settings-screen { overflow: hidden; }
+  .settings, .pause-settings .settings { grid-template-columns: 128px minmax(0, 1fr); gap: 14px; }
+  .settings-screen .settings { height: 100%; margin: 0; }
+  #map-menu .group-button, #pause-menu .group-button { min-height: 42px; padding: 4px 14px; font-size: 18px; }
+  .settings-panel { box-sizing: border-box; max-height: 100%; padding: 10px; overflow-y: auto; }
+
+  .menu-screen.join-screen { align-content: start; gap: 10px; }
+  .join-ways { gap: 12px; }
+  .join-ways .card { gap: 8px; }
+  .join-ways p { font-size: 15px; }
+  .text-field { min-height: 36px; font-size: 16px; }
+
+  #map-menu .guns-row { font-size: 16px; }
+  .menu-screen.room-screen { display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); justify-content: stretch; align-items: stretch; gap: 8px; overflow: hidden; }
+  .room-head { justify-content: space-between; flex-wrap: nowrap; }
+  #map-menu .room-button { min-height: 38px; white-space: nowrap; }
+  .room-head .screen-title { font-size: 24px; white-space: nowrap; }
+  .room-invite, .room-link { min-width: 0; }
+  .room-columns { flex-wrap: nowrap; align-items: stretch; gap: 14px; min-height: 0; }
+  .room-players, .room-columns .options { flex: 1 1 0; width: auto; min-width: 0; overflow-y: auto; }
+  .room-players { align-content: start; gap: 8px; }
+  .room-columns .options { align-content: start; padding: 8px; }
+  .room-team ul { min-height: 64px; margin-top: 4px; }
+  .room-team li { padding: 3px 12px; font-size: 16px; }
+  .online-notice:empty { display: none; }
+  .room-waiting { font-size: 18px; }
+
+  #pause-menu { gap: 14px; padding: 10px var(--edge); }
+  .pause-main { gap: 10px; }
+  #pause-menu .menu-item { min-width: 170px; }
+  .pause-settings { height: calc(100vh - 20px); height: calc(100dvh - 20px); }
+  .pause-settings .settings { height: 100%; }
+
+  #start-prompt p { padding: 8px 30px; font-size: 24px; }
+}
+
+/* Coming back to a room, the button is all there is below the guns. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #map-menu[data-screen="loadout"]:not(.has-tabs) .loadout-screen { padding-bottom: 56px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  #turn-phone i { animation: none; transform: rotate(-90deg); }
   #app canvas, #loading, .loading-bar i { transition: none; }
   #loading.is-match .loading-picture, .loading-bar i::after { animation: none; }
   .loading-bar i::after { display: none; }

@@ -1,5 +1,5 @@
 import type AudioManager from '../audio/AudioManager'
-import { el, enableMenuKeys } from './dom'
+import { el, enableMenuKeys, focusEntry } from './dom'
 import { createGunPicker } from './GunPicker'
 
 export interface GunScreenDeps {
@@ -38,7 +38,7 @@ export class GunScreen {
 
   open() {
     this.root.classList.remove('hidden')
-    this.root.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    focusEntry(this.root.querySelector<HTMLElement>('[aria-pressed="true"]'))
   }
 
   close() {

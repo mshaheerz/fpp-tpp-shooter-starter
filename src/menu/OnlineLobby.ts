@@ -6,7 +6,7 @@ import {
 } from '../net/room'
 import type { RoomClient } from '../net/RoomClient'
 import type { ConditionsChoice } from '../weather/conditions'
-import { el, stepper } from './dom'
+import { el, focusEntry, stepper } from './dom'
 
 const NAME_KEY = 'fppandtpp:name'
 const CODE_LENGTH = 5
@@ -122,7 +122,7 @@ export class OnlineLobby {
   invite(code: string) {
     this.code.input.value = code.toUpperCase().slice(0, CODE_LENGTH)
     this.options.open('online')
-    if (!this.name.input.value) this.name.input.focus()
+    if (!this.name.input.value) focusEntry(this.name.input)
   }
 
   /** Explain what just happened, on both screens. */
