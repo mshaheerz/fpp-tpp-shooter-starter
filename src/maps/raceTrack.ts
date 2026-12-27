@@ -9,6 +9,8 @@ const STEP = 1.25
 /** The first car stands this far (m) behind the start line, and the others behind it. */
 const FIRST_CAR = 5
 const CAR_GAP = 7
+/** What stands at the start, from the front on. */
+const GRID = ['race', 'sports', 'sedan', 'pickup']
 
 export interface TrackPoint {
   x: number
@@ -64,9 +66,22 @@ export function findOnTrack({ points, length }: TrackPath, x: number, z: number)
   return { along: (nearest / points.length) * length, off: Math.sqrt(best) }
 }
 
+export interface Stand {
+  vehicle: string
+  x: number
+  z: number
+  yaw: number
+}
+
 /** Where the cars wait: in pairs behind the start line. */
-export function startingGrid(track: RaceTrack): Array<{ x: number; z: number; yaw: number }> {
+export function startingGrid(track: RaceTrack): Stand[] {
   const path = trackPath(track)
-  return Array.from({ length: track.cars ?? 0 }, (_, i) =>
-    placeOnTrack(path, -FIRST_CAR - i * CAR_GAP, (i % 2 ? -1 : 1) * path.width * 0.23))
+  return Array.from({ length: track.cars ?? 0 }, (_, i) => ({
+    vehicle: GRID[i % GRID.length], ...placeOnTrack(path, -FIRST_CAR - i * CAR_GAP, (i % 2 ? -1 : 1) * path.width * 0.23),
+  }))
+}
+
+/** All places with a vehicle: at the start, and beside the track. */
+export function vehicleStands(track: RaceTrack): Stand[] {
+  return [...startingGrid(track), ...(track.parked ?? []).map(({ vehicle, x, z, rotY }) => ({ vehicle, x, z, yaw: rotY }))]
 }

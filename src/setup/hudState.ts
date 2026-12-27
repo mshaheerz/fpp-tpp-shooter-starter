@@ -9,7 +9,6 @@ import type { Spectator } from '../modes/Spectator'
 import type { Match } from '../modes/session'
 import type { TdmState } from '../modes/TdmMatch'
 import type { Garage } from '../vehicle/Garage'
-import { VEHICLE_HEALTH } from '../vehicle/Vehicle'
 import type { Mate, RosterEntry } from '../net/OnlineMatch'
 import { settings } from '../settings'
 import { SCOPES } from '../weapon/scopes'
@@ -110,6 +109,13 @@ function tdmBanner(match: TdmState): HUDFrame['banner'] {
   }
 }
 
+/** Where on the screen the cannon of a tank points, and how far it is loaded. */
+function cannonSight({ driving, gunner }: Garage, { three }: CameraRig): NonNullable<HUDFrame['driving']>['cannon'] {
+  if (!driving?.kind.cannon) return undefined
+  _head.copy(gunner.sight).project(three)
+  return { loaded: gunner.loaded(driving), at: _head.z > 1 ? null : { x: (_head.x + 1) / 2, y: (1 - _head.y) / 2 } }
+}
+
 export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: HudStateDeps, fps: number, session: SessionInfo, dt: number) {
   const { match, death, online } = session
   const tdm = match?.mode === 'tdm' ? match : null
@@ -156,7 +162,7 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: Hud
       roster: online?.roster,
       watching: watched ? { name: watched.name, health: watched.health, canSwitch, respawnIn } : undefined,
       canPickGuns: session.canPickGuns,
-      driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / VEHICLE_HEALTH } : undefined,
+      driving: driving ? { speed: Math.abs(driving.speed) * 3.6, health: driving.health / driving.kind.health, cannon: cannonSight(garage, cam) } : undefined,
       medkits: battleground?.medkits,
       healing: battleground?.healing ?? undefined,
       score: tdm

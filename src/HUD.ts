@@ -45,7 +45,12 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** The safe zone; `distance` (m) and `angle` (world yaw) lead to the next circle. */
   zone?: { shrinking: boolean; closed: boolean; timer: number; outside: boolean; distance: number; angle: number }
   /** Set while driving: the speed (km/h) and how much of the car is left, 0..1. */
-  driving?: { speed: number; health: number }
+  driving?: {
+    speed: number
+    health: number
+    /** In a tank: how far the cannon is loaded, 0..1, and where on the screen it points. */
+    cannon?: { loaded: number; at: { x: number; y: number } | null }
+  }
   /** What F does here. */
   prompt?: string
   /** The key it is for, when that isn't the usual one. */
@@ -212,7 +217,8 @@ export class HUD {
     } else {
       // The scope has its own.
       if (!frame.driving && !(frame.scope && frame.scope.progress > 0.3)) this.drawCrosshair(frame)
-      if (!frame.driving) this.drawHitMarker()
+      if (frame.driving?.cannon) this.drawCannonSight(frame.driving.cannon)
+      if (!frame.driving || frame.driving.cannon) this.drawHitMarker()
       this.drawDamageArrows(frame)
       this.drawHealth(frame)
       this.drawHands(frame)
@@ -456,7 +462,32 @@ export class HUD {
     })
   }
 
-  private drawDashboard({ speed, health }: NonNullable<HUDFrame['driving']>) {
+  /** A dot where the player looks, and a ring that shows where the cannon points and fills while it is loaded. */
+  private drawCannonSight({ loaded, at }: NonNullable<NonNullable<HUDFrame['driving']>['cannon']>) {
+    const { ctx } = this
+    ctx.fillStyle = WHITE
+    ctx.beginPath()
+    ctx.arc(this.width / 2, this.height / 2, 2, 0, Math.PI * 2)
+    ctx.fill()
+    if (!at) return
+    const [x, y] = [at.x * this.width, at.y * this.height]
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(22, 32, 47, 0.55)'
+    ctx.beginPath()
+    ctx.arc(x, y, 17, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = loaded < 1 ? YELLOW : WHITE
+    ctx.beginPath()
+    ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(loaded, 0, 1))
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) {
+      ctx.moveTo(x + dx * 17, y + dy * 17)
+      ctx.lineTo(x + dx * 25, y + dy * 25)
+    }
+    ctx.stroke()
+  }
+
+  private drawDashboard({ speed, health, cannon }: NonNullable<HUDFrame['driving']>) {
     const right = this.width - MARGIN
     const bottom = this.height - MARGIN
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)
@@ -465,6 +496,9 @@ export class HUD {
     this.panel(right - 236, bottom - 6, 218, 4, 'rgba(246, 248, 251, 0.18)')
     this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : YELLOW)
     this.keyHint('F', 'Get out', right - 80, bottom - 96)
+    if (!cannon) return
+    this.text('Left button: cannon', right, bottom - 128, 17, MUTED, 'right')
+    this.text('Right button: machine gun', right, bottom - 150, 17, MUTED, 'right')
   }
 
   private drawFeed() {
