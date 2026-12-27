@@ -5,7 +5,7 @@
   "description": "Multiplayer first-person and third-person shooter in the browser, built with Three.js, Rapier and TypeScript",
   "keywords": ["threejs", "rapier", "typescript", "fps", "third-person-shooter", "multiplayer", "browser-game", "webgl", "inverse-kinematics", "battle-royale"],
   "homepage": "https://fpp-tpp-shooter-starter.vercel.app",
-  "repository": { "type": "git", "url": "git+https://github.com/mshaheerz/fpp-tpp-shooter-starter.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/mshaheerz/ravok.git" },
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

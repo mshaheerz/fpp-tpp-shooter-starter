@@ -13,8 +13,8 @@ The demo is for playing alone against bots. Online rooms need the [game's own se
 You need [Node.js](https://nodejs.org) 20.19 or newer.
 
 ```
-git clone https://github.com/mshaheerz/fpp-tpp-shooter-starter.git
-cd fpp-tpp-shooter-starter
+git clone https://github.com/mshaheerz/ravok.git
+cd ravok
 npm install
 npm run dev
 ```
@@ -540,14 +540,14 @@ Copies taken while the project was under the MIT license stay under MIT.
 Copy this into your README, your website or your game's credits:
 
 ```md
-Based on [Ravok](https://github.com/mshaheerz/fpp-tpp-shooter-starter) by mshaheerz (code: Apache 2.0, models: CC BY 4.0).
+Based on [Ravok](https://github.com/mshaheerz/ravok) by mshaheerz (code: Apache 2.0, models: CC BY 4.0).
 ```
 
 For plain text, such as a credits screen:
 
 ```text
 Based on Ravok by mshaheerz
-https://github.com/mshaheerz/fpp-tpp-shooter-starter
+https://github.com/mshaheerz/ravok
 Code: Apache 2.0. Models: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 ```
 

@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, ideas, maps, sounds and code are all welcome, a
 
 ## Reporting a bug or an idea
 
-Open an [issue](https://github.com/mshaheerz/fpp-tpp-shooter-starter/issues/new/choose). For a bug, say what you did, what happened, and which map, mode and browser you used. A screenshot or the errors from the browser's console (F12) help a lot.
+Open an [issue](https://github.com/mshaheerz/ravok/issues/new/choose). For a bug, say what you did, what happened, and which map, mode and browser you used. A screenshot or the errors from the browser's console (F12) help a lot.
 
 Found a security problem? Follow [SECURITY.md](SECURITY.md) instead.
 
@@ -13,8 +13,8 @@ Found a security problem? Follow [SECURITY.md](SECURITY.md) instead.
 You need [Node.js](https://nodejs.org) 20.19 or newer.
 
 ```
-git clone https://github.com/<your name>/fpp-tpp-shooter-starter.git
-cd fpp-tpp-shooter-starter
+git clone https://github.com/<your name>/ravok.git
+cd ravok
 npm install
 npm run dev
 ```

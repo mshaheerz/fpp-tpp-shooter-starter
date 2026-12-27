@@ -4,7 +4,7 @@
 
 Please don't describe a security problem in a public issue.
 
-Open the repository's [Security tab](https://github.com/mshaheerz/fpp-tpp-shooter-starter/security) and choose **Report a vulnerability**. If that button isn't there, open an issue that only asks for a private way to get in touch, without any details.
+Open the repository's [Security tab](https://github.com/mshaheerz/ravok/security) and choose **Report a vulnerability**. If that button isn't there, open an issue that only asks for a private way to get in touch, without any details.
 
 Say what someone could do with the problem and how to repeat it. Only the newest version on `main` gets fixes.
 
