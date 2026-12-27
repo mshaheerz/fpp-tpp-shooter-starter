@@ -26,7 +26,9 @@ import { pickDrums } from './maps/arenaDrums'
 import { loadMap } from './maps'
 import { modelsOfMap } from './maps/modelsOfMap'
 import { layGround, realisticPart, realisticProp } from './maps/realistic'
-import { REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
+import type { RaceTrack } from './maps/layoutTypes'
+import { buildRaceTrack } from './maps/raceTrackMesh'
+import { groundMaterial, REAL_FOLDER, surface, type Ground } from './maps/realistic/surfaces'
 import { Debris } from './particle/Debris'
 import { ContactShadows } from './character/ContactShadows'
 import { DEFAULT_PLAY_AREA, getMapScene, playAreaOf } from './maps/mapScenes'
@@ -458,10 +460,20 @@ export class Scene {
       }
     }
 
+    const layTrack: MapBuilder['layTrack'] = async (track) => {
+      const looks = opts?.realistic ? await Promise.all([groundMaterial({ surface: 'asphalt', tint: 0xffffff }), surface('paint')]).catch(() => []) : []
+      const { object, solid } = buildRaceTrack(track, ...looks)
+      root.add(object)
+      object.updateMatrixWorld(true)
+      for (const mesh of solid) colliders.addMesh(mesh, 'concrete')
+      loadedAny = true
+    }
+
     return {
       root,
       physics,
       place,
+      layTrack,
       loadGlb,
       addSolid: (object, surface) => {
         object.updateMatrixWorld(true)
@@ -957,6 +969,8 @@ export interface MapBuilder {
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>
   /** Add something made in code, already in its place. */
   addSolid: (object: Object3D, surface: Surface) => void
+  /** Lay a race track on the flat ground. */
+  layTrack: (track: RaceTrack) => Promise<void>
   /** Call once everything is placed, to draw the props and make them solid. */
   finish: () => void
   didLoadAny: () => boolean

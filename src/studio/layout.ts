@@ -44,6 +44,7 @@ export function buildLayout(sources?: Map<object, Entity>): MapLayout {
       }))
     }
   }
+  if (state.raceTrack) layout.raceTrack = state.raceTrack
   const waypoints = [...getRoutes()].map(([id, points]) => ({ id, points: points.map((point) => from(point, position(point))) }))
   if (enemies.length) layout.enemies = enemies
   if (waypoints.length) layout.waypoints = waypoints

@@ -12,6 +12,7 @@ import type { Scene } from '../Scene'
 import { spawnRegisteredEnemy } from '../setup/enemyLifecycle'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
 import type { Match, OnlineNotice } from './session'
+import { LapTimer, type LapState } from './LapTimer'
 import { createSigns, type Signs } from './trainingSigns'
 
 export interface TrainingState extends OnlineNotice {
@@ -22,6 +23,8 @@ export interface TrainingState extends OnlineNotice {
   shots: number
   hits: number
   lastHit: { what: string; damage: number; distance: number; age: number; isBest: boolean } | null
+  /** Set while driving, on a map with a race track. */
+  lap: LapState | null
   /** Seconds until the player is back, while dead. */
   respawnIn: number
 }
@@ -37,6 +40,8 @@ export interface TrainingDeps {
   layout: MapLayout | null
   getPlayerSpawn: () => Vector3
   getViewpoint: () => Vector3
+  /** The middle of the car the player drives. */
+  getCar: () => Vector3 | null
 }
 
 /** Seconds until something that was shot is back. */
@@ -46,6 +51,8 @@ const PROP_BACK = 8
 const PLAYER_BACK = 2
 /** Nothing comes back closer to the player than this (m), so nobody gets stuck in it. */
 const CLEAR_OF_PLAYER = 2.5
+/** The ground under a dummy is looked for from this far (m) above its place. */
+const ABOVE_FLOOR = 0.5
 /** How fast (m/s) the dummies on each route go: walking, jogging, running. */
 const DUMMY_SPEEDS = [1.5, 3.2, 5]
 /** The middle of a target, compared with its whole radius. */
@@ -74,17 +81,21 @@ export class Training implements Match {
   private readonly signs: Signs = createSigns()
   /** Broken props by id, with the seconds until they are back. */
   private readonly broken = new Map<string, number>()
-  readonly state: TrainingState = { mode: 'training', phase: 'active', timer: 0, shots: 0, hits: 0, lastHit: null, respawnIn: PLAYER_BACK }
+  private readonly laps: LapTimer | null
+  readonly state: TrainingState = { mode: 'training', phase: 'active', timer: 0, shots: 0, hits: 0, lastHit: null, lap: null, respawnIn: PLAYER_BACK }
 
   constructor(private readonly deps: TrainingDeps) {
     const { scene, player, layout } = deps
     player.team = 'blue'
+    this.laps = layout?.raceTrack ? new LapTimer(layout.raceTrack) : null
     this.squad = new EnemySquad({ player, damage: deps.damage, events: deps.enemyEvents, getViewpoint: deps.getViewpoint })
     for (const id of scene.brokenProps) scene.restoreProp(id)
     scene.onPropBroken = (id, kind) => this.broken.set(id, kind === 'target' ? TARGET_BACK : PROP_BACK)
     scene.add(this.signs.object)
     // Also hands out every gun and scope.
     player.respawn(deps.getPlayerSpawn())
+    // The physics engine only finds what was added after a step.
+    deps.physics.step(0)
     this.dummies = (layout?.enemies ?? []).map((spawn) => this.placeDummy(spawn, layout))
   }
 
@@ -101,6 +112,7 @@ export class Training implements Match {
     }
     for (const dummy of this.dummies) this.moveDummy(dummy, dt)
     this.squad.updateFollowers(dt)
+    this.timeLap(dt)
 
     for (const [id, left] of this.broken) {
       const home = scene.homeOf(id)
@@ -111,6 +123,15 @@ export class Training implements Match {
         this.broken.delete(id)
       }
     }
+  }
+
+  private timeLap(dt: number) {
+    const { laps, state } = this
+    if (!laps) return
+    const car = this.deps.getCar()
+    if (car) laps.update(dt, car)
+    else if (state.lap) laps.stop()
+    state.lap = car && laps.state
   }
 
   countShot() {
@@ -152,7 +173,7 @@ export class Training implements Match {
   // ── Dummies ───────────────────────────────────────────────────────────────
 
   private placeDummy(spawn: EnemySpawn, layout: MapLayout | null): Dummy {
-    const place = ({ x, y = 0, z }: { x: number; y?: number; z: number }) => new Vector3(x, y + ENEMY_FULL_HALF, z)
+    const place = (spot: { x: number; y?: number; z: number }) => new Vector3(spot.x, this.floorAt(spot) + ENEMY_FULL_HALF, spot.z)
     const route = layout?.waypoints?.find(({ id }) => id === spawn.patrolId)?.points.map(place) ?? []
     const at = place(spawn)
     return {
@@ -163,6 +184,13 @@ export class Training implements Match {
       next: 0,
       back: 0,
     }
+  }
+
+  /** Height of the ground at a place in the layout, which is given a little above it. */
+  private floorAt({ x, y = 0, z }: { x: number; y?: number; z: number }): number {
+    const { physics } = this.deps
+    const ground = physics.raycast({ x, y: y + ABOVE_FLOOR, z }, { x: 0, y: -1, z: 0 }, ABOVE_FLOOR + 3, undefined, (collider) => !physics.isCharacter(collider.handle))
+    return ground?.point.y ?? 0
   }
 
   private makeEnemy({ hp }: EnemySpawn, at: Vector3): Enemy {

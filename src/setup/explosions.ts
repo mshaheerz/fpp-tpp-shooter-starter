@@ -32,13 +32,15 @@ export interface ExplosionDeps {
   cam: CameraRig
   audio: AudioManager
   soft: SoftThings
+  /** Tell the vehicles about it. */
+  onBlast: (center: Vector3, source: Combatant) => void
 }
 
 const _target = new Vector3()
 const _direction = new Vector3()
 
 /** Exploding barrels: what they look and sound like, and whom they hurt. */
-export function createExplosions({ scene, physics, damage, player, cam, audio, soft }: ExplosionDeps) {
+export function createExplosions({ scene, physics, damage, player, cam, audio, soft, onBlast }: ExplosionDeps) {
   const fx = new ExplosionFx()
   scene.add(fx.object)
   let pending: Array<{ at: Vector3; wait: number; source: Combatant }> = []
@@ -74,6 +76,7 @@ export function createExplosions({ scene, physics, damage, player, cam, audio, s
     soft.blast(center, (away) => THROW_SPEED * strengthAt(away))
     // Before the props, so a crate still protects whoever is behind it.
     damage.applyBlast(center, (target) => damageTo(target, center), source)
+    onBlast(center, source)
     for (const at of scene.applyBlast(center, BLAST_RADIUS, (away) => BLAST_DAMAGE * strengthAt(away))) {
       pending.push({ at, source, wait: CHAIN_DELAY[0] + Math.random() * (CHAIN_DELAY[1] - CHAIN_DELAY[0]) })
     }

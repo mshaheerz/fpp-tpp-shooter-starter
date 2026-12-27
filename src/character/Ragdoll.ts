@@ -168,24 +168,24 @@ export class Ragdoll {
 
     const waist = at.spine
     add('pelvis', WEIGHTS.pelvis, [at.hips, at.hips], [
-      capsule(at.left.hip, at.right.hip, 0.1),
-      capsule(at.hips, waist, 0.11),
+      capsule(at.left.hip, at.right.hip, 0.11),
+      capsule(at.hips, waist, 0.125),
     ])
     const collar = at.neck.clone().addScaledVector(up, -0.1 * size)
     add('chest', WEIGHTS.chest, [waist, at.neck], [
-      capsule(waist.clone().addScaledVector(up, 0.08 * size), collar, 0.125),
-      capsule(at.left.shoulder.clone().lerp(at.right.shoulder, 0.12), at.right.shoulder.clone().lerp(at.left.shoulder, 0.12), 0.065),
+      capsule(waist.clone().addScaledVector(up, 0.08 * size), collar, 0.14),
+      capsule(at.left.shoulder.clone().lerp(at.right.shoulder, 0.12), at.right.shoulder.clone().lerp(at.left.shoulder, 0.12), 0.08),
     ])
     const skull = at.head.clone().addScaledVector(_v.subVectors(at.head, at.neck).normalize(), 0.09 * size)
     add('head', WEIGHTS.head, [skull, skull], [RAPIER.ColliderDesc.ball(0.105 * size).setTranslation(skull.x, skull.y, skull.z)])
     for (const side of SIDES) {
       const { shoulder, elbow, wrist, hip, knee, ankle, toes } = at[side]
-      const palm = wrist.clone().addScaledVector(_v.subVectors(wrist, elbow).normalize(), 0.08 * size)
-      add(`${side}UpperArm`, WEIGHTS.UpperArm, [shoulder, elbow], [capsule(shoulder.clone().lerp(elbow, 0.2), elbow, 0.045)])
+      const palm = wrist.clone().addScaledVector(_v.subVectors(wrist, elbow).normalize(), 0.13 * size)
+      add(`${side}UpperArm`, WEIGHTS.UpperArm, [shoulder, elbow], [capsule(shoulder.clone().lerp(elbow, 0.2), elbow, 0.06)])
       add(`${side}Forearm`, WEIGHTS.Forearm, [elbow, wrist], [capsule(elbow, palm, 0.038)])
-      add(`${side}Thigh`, WEIGHTS.Thigh, [hip, knee], [capsule(hip.clone().lerp(knee, 0.2), knee, 0.065)])
+      add(`${side}Thigh`, WEIGHTS.Thigh, [hip, knee], [capsule(hip.clone().lerp(knee, 0.2), knee, 0.08)])
       const heel = ankle.clone().lerp(knee, -0.1)
-      add(`${side}Shin`, WEIGHTS.Shin, [knee, ankle], [capsule(knee, ankle, 0.05), capsule(heel, toes, 0.035)])
+      add(`${side}Shin`, WEIGHTS.Shin, [knee, ankle], [capsule(knee, ankle, 0.05), capsule(heel, toes, 0.05)])
     }
 
     const pelvis = this.piece('pelvis')
@@ -438,7 +438,7 @@ export class Ragdoll {
       _q.slerpQuaternions(piece.fromTurn, piece.toTurn, alpha)
       if (between) {
         _p.slerpQuaternions(between.piece.fromTurn, between.piece.toTurn, alpha)
-        _q.slerpQuaternions(_p, _q, between.share)
+        _q.slerp(_p, 1 - between.share)
       }
       _q.multiply(turn)
       bone.quaternion.copy(bone.parent!.getWorldQuaternion(_p).invert().multiply(_q))

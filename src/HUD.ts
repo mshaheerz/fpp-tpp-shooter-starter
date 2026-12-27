@@ -45,7 +45,12 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** The safe zone; `distance` (m) and `angle` (world yaw) lead to the next circle. */
   zone?: { shrinking: boolean; closed: boolean; timer: number; outside: boolean; distance: number; angle: number }
   /** Set while driving: the speed (km/h) and how much of the car is left, 0..1. */
-  driving?: { speed: number; health: number }
+  driving?: {
+    speed: number
+    health: number
+    /** In a tank: how far the cannon is loaded, 0..1, and where on the screen it points. */
+    cannon?: { loaded: number; at: { x: number; y: number } | null }
+  }
   /** What F does here. */
   prompt?: string
   /** The key it is for, when that isn't the usual one. */
@@ -59,7 +64,7 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   /** Kills this session. */
   kills?: number
   /** How well the shooting goes, on the training ground. */
-  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit'>
+  training?: Pick<TrainingState, 'shots' | 'hits' | 'lastHit' | 'lap'>
   /** Team deathmatch score. */
   score?: { round: number; you: number; bots: number; botsAlive: number; botsTotal: number; allies?: { alive: number; total: number } }
   /** Large message in the upper middle. */
@@ -98,6 +103,13 @@ const YELLOW = '#ffc233'
 const RED = '#e8432f'
 const BLUE = '#5fb4ff'
 const GREEN = '#7fe08a'
+
+/** Like 1:04.3 */
+const lapTime = (seconds: number | null) => {
+  if (seconds === null) return '-'
+  const tenths = Math.floor(seconds * 10)
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
+}
 
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
@@ -205,7 +217,8 @@ export class HUD {
     } else {
       // The scope has its own.
       if (!frame.driving && !(frame.scope && frame.scope.progress > 0.3)) this.drawCrosshair(frame)
-      if (!frame.driving) this.drawHitMarker()
+      if (frame.driving?.cannon) this.drawCannonSight(frame.driving.cannon)
+      if (!frame.driving || frame.driving.cannon) this.drawHitMarker()
       this.drawDamageArrows(frame)
       this.drawHealth(frame)
       this.drawHands(frame)
@@ -449,7 +462,32 @@ export class HUD {
     })
   }
 
-  private drawDashboard({ speed, health }: NonNullable<HUDFrame['driving']>) {
+  /** A dot where the player looks, and a ring that shows where the cannon points and fills while it is loaded. */
+  private drawCannonSight({ loaded, at }: NonNullable<NonNullable<HUDFrame['driving']>['cannon']>) {
+    const { ctx } = this
+    ctx.fillStyle = WHITE
+    ctx.beginPath()
+    ctx.arc(this.width / 2, this.height / 2, 2, 0, Math.PI * 2)
+    ctx.fill()
+    if (!at) return
+    const [x, y] = [at.x * this.width, at.y * this.height]
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(22, 32, 47, 0.55)'
+    ctx.beginPath()
+    ctx.arc(x, y, 17, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = loaded < 1 ? YELLOW : WHITE
+    ctx.beginPath()
+    ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(loaded, 0, 1))
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) {
+      ctx.moveTo(x + dx * 17, y + dy * 17)
+      ctx.lineTo(x + dx * 25, y + dy * 25)
+    }
+    ctx.stroke()
+  }
+
+  private drawDashboard({ speed, health, cannon }: NonNullable<HUDFrame['driving']>) {
     const right = this.width - MARGIN
     const bottom = this.height - MARGIN
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)
@@ -458,6 +496,9 @@ export class HUD {
     this.panel(right - 236, bottom - 6, 218, 4, 'rgba(246, 248, 251, 0.18)')
     this.panel(right - 236, bottom - 6, 218 * clamp(health, 0, 1), 4, health < 0.4 ? RED : YELLOW)
     this.keyHint('F', 'Get out', right - 80, bottom - 96)
+    if (!cannon) return
+    this.text('Left button: cannon', right, bottom - 128, 17, MUTED, 'right')
+    this.text('Right button: machine gun', right, bottom - 150, 17, MUTED, 'right')
   }
 
   private drawFeed() {
@@ -492,11 +533,15 @@ export class HUD {
   }
 
   /** Shots and hits so far, and what the last hit did. */
-  private drawTraining({ shots, hits, lastHit }: NonNullable<HUDFrame['training']>) {
+  private drawTraining({ shots, hits, lastHit, lap }: NonNullable<HUDFrame['training']>) {
     const { ctx } = this
     const cx = this.width / 2
     const share = shots > 0 ? `${Math.round((hits / shots) * 100)}%` : '-'
-    for (const [i, [label, value]] of [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]].entries()) {
+    const counts = lap
+      ? [['Lap', lapTime(lap.time)], ['Last', lapTime(lap.last)], ['Best', lapTime(lap.best)]]
+      : [['Shots', String(shots)], ['Hits', String(hits)], ['Accuracy', share]]
+    if (lap?.isCut) this.text("You left out a part of the track, so this lap doesn't count", cx, MARGIN + 56, 21, YELLOW, 'center')
+    for (const [i, [label, value]] of counts.entries()) {
       const x = cx + (i - 1) * 176 - 82
       this.panel(x, MARGIN - 8, 164, 42, PANEL)
       this.text(label, x + 22, MARGIN + 14, 19, MUTED)

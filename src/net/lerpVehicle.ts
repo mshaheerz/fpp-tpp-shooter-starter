@@ -1,5 +1,5 @@
 import { Quaternion } from 'three'
-import { lerp } from '../common/math'
+import { lerp, wrapAngle } from '../common/math'
 import type { VehiclePose } from '../vehicle/Vehicle'
 
 const _from = new Quaternion()
@@ -13,5 +13,7 @@ export function lerpVehicle(from: VehiclePose, to: VehiclePose, t: number): Vehi
   pose[4] = _from.y
   pose[5] = _from.z
   pose[6] = _from.w
+  // The short way round.
+  pose[12] = from[12] + wrapAngle(to[12] - from[12]) * t
   return pose
 }

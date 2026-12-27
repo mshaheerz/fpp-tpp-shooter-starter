@@ -7,6 +7,7 @@ import { commit, setEntities } from './history'
 import { buildLayout, createEntities } from './layout'
 import { loadModel } from './models'
 import { state } from './state'
+import { setRaceTrack } from './view'
 import { messageOf, toast } from './toast'
 
 /**
@@ -44,6 +45,7 @@ export function initAi() {
       const { layout, notes } = applySteps(buildLayout(), findSteps(steps.value), loadedBounds)
       setEntities(createEntities(layout))
       state.soft = layout.soft
+      setRaceTrack(layout.raceTrack)
       commit()
       const problems = await findProblems()
       const report = [...notes, ...problems.map(({ text }) => text)]
