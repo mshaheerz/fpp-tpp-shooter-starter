@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
 import type { WeaponId } from '../weapon/WeaponData'
-import { WEAPON_HOLDS, type HandHold } from '../weapon/weaponHolds'
+import { WEAPON_HOLDS, type HandHold, type WeaponHold } from '../weapon/weaponHolds'
 import { findBoneByAnySuffix } from './rigHelpers'
 
 /** Distance (m) from the wrist to where the held part crosses the hand. */
@@ -18,6 +18,9 @@ const STRAIGHT = 0.95
 const CURL_STEP = 0.04
 /** A reach beyond this share of the arm's length lets go of the gun. */
 const STRETCH = 0.995
+/** The left arm stays bent a little when the gun is brought closer for it. */
+const EASY_REACH = 0.96
+const CLEAR_ROUNDS = 4
 
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
@@ -58,6 +61,7 @@ const _swing = new Quaternion()
 const _shoulder = new Vector3()
 const _elbow = new Vector3()
 const _wrist = new Vector3()
+const _hand = new Vector3()
 const _direction = new Vector3()
 const _pole = new Vector3()
 const _from = new Vector3()
@@ -67,8 +71,9 @@ const _to = new Vector3()
  * Closes both hands around the gun, on top of the clips. The clips were made for
  * another gun and other hands, so they only say roughly where the arms are.
  *
- * The gun stays where the right hand's clip points it. Both arms then reach for
- * it, and the fingers bend until they touch it.
+ * The gun stays where the right hand's clip points it, unless its stock would go
+ * through the forearm. Both arms then reach for it, and the fingers bend until
+ * they touch it.
  */
 export class HandGrip {
   private readonly hands: Hand[]
@@ -127,9 +132,10 @@ export class HandGrip {
       _gun.copy(gun.matrixWorld).decompose(_gunAt, _gunTurn, _size)
 
       const poses = this.posesFor(id)
+      if (hold.forearm) this.clearForearm(poses, hold.forearm, right, left)
       this.hands.forEach((hand, i) => this.hold(hand, poses[i], i === 0 ? right : left))
 
-      // The gun itself doesn't move.
+      // The hand has moved, the gun stays.
       const { bone } = this.hands[0].hand
       bone.updateWorldMatrix(true, false)
       _gun.premultiply(_grip.copy(bone.matrixWorld).invert()).decompose(gun.position, gun.quaternion, _size)
@@ -137,30 +143,45 @@ export class HandGrip {
     for (const hand of this.hands) shareTwist(hand)
   }
 
-  private hold({ upper, lower, hand, fingers }: Hand, pose: HandPose, share: number) {
-    if (share <= 0) return
-    upper.bone.getWorldPosition(_shoulder)
-    lower.bone.getWorldPosition(_elbow)
-    hand.bone.getWorldPosition(_wrist)
-    const upperLength = _shoulder.distanceTo(_elbow)
-    const lowerLength = _elbow.distanceTo(_wrist)
+  /**
+   * Turn the gun around the right wrist, just enough for the forearm to pass
+   * beside the stock, and bring it closer if the left hand no longer reaches it.
+   */
+  private clearForearm(poses: HandPose[], { side, lean }: NonNullable<WeaponHold['forearm']>, right: number, left: number) {
+    const [rightHand, leftHand] = this.hands
+    for (let round = 0; round < CLEAR_ROUNDS; round++) {
+      _wrist.copy(poses[0].position).applyQuaternion(_gunTurn).add(_gunAt)
+      findElbow(rightHand, _wrist)
+      _from.copy(_elbow).sub(_wrist).normalize()
+      _to.set(...side).applyQuaternion(_gunTurn)
+      const missing = Math.asin(lean) - Math.asin(clamp(_from.dot(_to), -1, 1))
+      if (missing <= 0) break
+      _swing.setFromAxisAngle(_to.cross(_from).normalize(), missing * right)
+      _gunTurn.premultiply(_swing)
+      _gunAt.sub(_wrist).applyQuaternion(_swing).add(_wrist)
 
+      _at.copy(poses[1].position).applyQuaternion(_gunTurn).add(_gunAt)
+      leftHand.upper.bone.getWorldPosition(_shoulder)
+      leftHand.lower.bone.getWorldPosition(_elbow)
+      leftHand.hand.bone.getWorldPosition(_wrist)
+      const tooFar = _at.distanceTo(_shoulder) - (_shoulder.distanceTo(_elbow) + _elbow.distanceTo(_wrist)) * EASY_REACH
+      if (tooFar > 0) _gunAt.addScaledVector(_shoulder.sub(_at).normalize(), tooFar * left * right)
+    }
+    _gun.compose(_gunAt, _gunTurn, _size)
+  }
+
+  private hold(arm: Hand, pose: HandPose, share: number) {
+    if (share <= 0) return
+    const { upper, lower, hand, fingers } = arm
     _at.copy(pose.position).applyQuaternion(_gunTurn).add(_gunAt)
     _turn.copy(_gunTurn).multiply(pose.rotation)
     hand.bone.getWorldQuaternion(_swing)
     _turn.copy(_swing.slerp(_turn, share))
-    _at.lerpVectors(_wrist, _at, share)
+    _at.lerpVectors(hand.bone.getWorldPosition(_wrist), _at, share)
 
-    _direction.copy(_at).sub(_shoulder)
-    const reach = clamp(_direction.length(), Math.abs(upperLength - lowerLength) + 0.01, (upperLength + lowerLength) * STRETCH)
-    _direction.normalize()
-    _pole.copy(_elbow).sub(_shoulder)
-    _pole.addScaledVector(_direction, -_pole.dot(_direction)).normalize()
-    const along = (upperLength * upperLength + reach * reach - lowerLength * lowerLength) / (2 * reach)
-    const out = Math.sqrt(Math.max(0, upperLength * upperLength - along * along))
-
-    _to.copy(_direction).multiplyScalar(along).addScaledVector(_pole, out)
-    swing(upper.bone, _from.copy(_elbow).sub(_shoulder), _to)
+    const reach = findElbow(arm, _at)
+    _to.copy(_elbow).sub(_shoulder)
+    swing(upper.bone, lower.bone.getWorldPosition(_from).sub(_shoulder), _to)
     lower.bone.getWorldPosition(_elbow)
     hand.bone.getWorldPosition(_wrist)
     _to.copy(_shoulder).addScaledVector(_direction, reach).sub(_elbow)
@@ -183,6 +204,27 @@ export class HandGrip {
 }
 
 const _grip = new Matrix4()
+
+/**
+ * Where the elbow goes (`_elbow`) when the hand reaches for `target`, bent the way
+ * it is now. Also sets `_shoulder` and `_direction`, and returns the reach.
+ */
+function findElbow({ upper, lower, hand }: Hand, target: Vector3): number {
+  upper.bone.getWorldPosition(_shoulder)
+  lower.bone.getWorldPosition(_elbow)
+  hand.bone.getWorldPosition(_hand)
+  const upperLength = _shoulder.distanceTo(_elbow)
+  const lowerLength = _elbow.distanceTo(_hand)
+  _direction.copy(target).sub(_shoulder)
+  const reach = clamp(_direction.length(), Math.abs(upperLength - lowerLength) + 0.01, (upperLength + lowerLength) * STRETCH)
+  _direction.normalize()
+  _pole.copy(_elbow).sub(_shoulder)
+  _pole.addScaledVector(_direction, -_pole.dot(_direction)).normalize()
+  const along = (upperLength * upperLength + reach * reach - lowerLength * lowerLength) / (2 * reach)
+  const out = Math.sqrt(Math.max(0, upperLength * upperLength - along * along))
+  _elbow.copy(_shoulder).addScaledVector(_direction, along).addScaledVector(_pole, out)
+  return reach
+}
 
 /** Turn `bone` so that what pointed along `from` points along `to` (world directions). */
 function swing(bone: Object3D, from: Vector3, to: Vector3) {
