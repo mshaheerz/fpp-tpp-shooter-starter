@@ -9,9 +9,9 @@ import { ThirdPersonCharacter } from './character/ThirdPersonCharacter'
 import { WeaponRenderer } from './weapon/WeaponRenderer'
 import { ScopeRaise } from './weapon/ScopeRaise'
 import { pickedGuns } from './weapon/loadout'
-import { WEAPONS, type WeaponId } from './weapon/WeaponData'
+import { TANK_GUN, WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
-import { Rockets } from './weapon/Rockets'
+import { Rockets, SHELL_SPEED } from './weapon/Rockets'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
@@ -19,7 +19,7 @@ import { Vector3, type Object3D } from 'three'
 import { WeaponTransformDebugger } from './debug/WeaponTransformDebugger'
 import PlayerDebugger from './debug/PlayerDebugger'
 import { MapMenu, type MenuSelection } from './MapMenu'
-import { DamageSystem, ZONE_TEAM } from './ai/DamageSystem'
+import { DamageSystem, ZONE_TEAM, type Combatant } from './ai/DamageSystem'
 import { CharacterPool } from './ai/CharacterPool'
 import { preloadEnemyWeapon } from './ai/EnemyWeapon'
 import { NavGrid } from './ai/NavGrid'
@@ -62,6 +62,7 @@ import { createBackgroundTimer } from './net/backgroundTimer'
 import type { SessionConfig } from './modes/session'
 import { Training } from './modes/Training'
 import { Garage } from './vehicle/Garage'
+import type { Vehicle } from './vehicle/Vehicle'
 import { DEFAULT_CONDITIONS, pickConditions } from './weather/conditions'
 import { Weather } from './weather/Weather'
 
@@ -226,7 +227,7 @@ async function main() {
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
   const { muzzleFx, impactFx, decals, shells } = particles
-  const explosions = createExplosions({ scene, physics, damage, player, cam, audio })
+  const explosions = createExplosions({ scene, physics, damage, player, cam, audio, onBlast: (center, by) => garage.blast(center, by) })
 
   const rockets = new Rockets({ scene, physics, smoke: () => smokeSprites, explode: (at, by) => explosions.trigger(at, by) })
 
@@ -234,9 +235,9 @@ async function main() {
     damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
     hitVehicle: (handle, amount) => garage.shoot(handle, amount),
     onBarrelDestroyed: (center) => explosions.trigger(center),
-    onGunshot: (direction, length, stats) => {
+    onGunshot: (direction, length, stats, muzzle) => {
       getSquad().hearGunshot(cam.three.position, direction, length)
-      getOnline()?.shot(stats, weapons.getMuzzleWorld(_eyeTmp), direction, length)
+      getOnline()?.shot(stats, muzzle, direction, length)
       getTraining()?.countShot()
     },
     onPropHit: (id, amount, point, direction) => {
@@ -374,10 +375,26 @@ async function main() {
     weapons.setVisible(visible)
   }
 
+  /** The cannon of a tank goes off. */
+  function launchShell(owner: Combatant, tank: Vehicle, muzzle: Vector3, direction: Vector3) {
+    audio.play('sniper', { position: muzzle, volume: 2.2, rate: 0.5 })
+    audio.play('explosion', { position: muzzle, volume: 0.6, rate: 1.7 })
+    flashSprites?.spawn(muzzle, { count: 4, life: [0.05, 0.12], speed: [1, 7], size: [0.6, 1.1], grow: 1.6, spread: 0.25, dir: direction, opacity: 0.9, gravity: 0, drag: 6 })
+    smokeSprites?.spawn(muzzle, { count: 9, life: [0.5, 1.4], speed: [1.5, 8], size: [0.4, 0.8], grow: 2.6, spread: 0.3, dir: direction, opacity: 0.5, gravity: -0.2, drag: 4 })
+    rockets.launch(muzzle, direction, muzzle, owner, tank.body, SHELL_SPEED)
+  }
+
   const garage = new Garage({
     physics, scene, player, cam, damage, audio, smoke: smokeSprites,
     explode: (at, by) => explosions.trigger(at, by),
     showPlayer,
+    fireShell: (tank, muzzle, direction) => {
+      launchShell(player, tank, muzzle, direction)
+      cam.shake(0.22)
+      getSquad().hearGunshot(muzzle, direction, 0)
+      getOnline()?.shell(tank, muzzle, direction)
+    },
+    fireGun: (muzzle, direction, body) => shooter.fireFrom(muzzle, direction, muzzle, TANK_GUN, body),
   })
 
   const spectator = new Spectator({
@@ -507,6 +524,10 @@ async function main() {
         onlineEffects.shot(shooter, weapon, muzzle, direction, length)
         if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
       },
+      onShell: (shooter, tank, muzzle, direction) => {
+        tank.turret?.recoil()
+        launchShell(shooter, tank, muzzle, direction)
+      },
       onPhaseChange,
       onPickUp,
       sitOut: () => {
@@ -531,7 +552,6 @@ async function main() {
     // Restarting a match has nothing to prepare, so don't flash the loading screen.
     const notice = window.setTimeout(() => { if (isCurrent()) loadingUi.show('Getting ready') }, 80)
     try {
-      await garage.modelsReady()
       await scene.skyReady
       scene.add(scopeRaise.mark)
       if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three)
@@ -731,7 +751,8 @@ async function main() {
     cam.lean = player.renderLean
     cam.prone = player.prone.share
     cam.pitchRange = player.prone.active ? player.prone.pitchRange : null
-    if (garage.driving) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
+    // In a tank the view aims the cannon.
+    if (garage.driving && !garage.driving.turret) cam.followChase(garage.driving.cameraYaw, dt, Math.abs(garage.driving.speed) > 2)
     const eyeAnchor = (cam.mode === 'FPP' || cam.ads || cam.nearsEye) && player.alive ? character.getHeadWorldPosition(_eyeTmp) ?? undefined : undefined
     const { watched } = spectator
     cam.watchedYaw = watched?.yaw ?? null

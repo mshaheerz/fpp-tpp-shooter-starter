@@ -6,6 +6,8 @@ import type { PhysicsSystem } from '../PhysicsSystem'
 import type { Scene } from '../Scene'
 
 const SPEED = 55
+/** The shell of a tank. */
+export const SHELL_SPEED = 120
 /** Seconds until a rocket that hits nothing blows up. */
 const LIFE = 5
 /** Metres between puffs of smoke. */
@@ -27,6 +29,7 @@ interface Rocket {
   age: number
   sincePuff: number
   owner: Combatant
+  speed: number
   ownBody?: RAPIER.RigidBody
 }
 
@@ -44,14 +47,14 @@ export class Rockets {
   constructor(private deps: RocketDeps) {}
 
   /** `from` is where the line of sight starts, `muzzle` where the rocket is seen to leave. */
-  launch(from: Vector3, direction: Vector3, muzzle: Vector3, owner: Combatant, ownBody?: RAPIER.RigidBody) {
+  launch(from: Vector3, direction: Vector3, muzzle: Vector3, owner: Combatant, ownBody?: RAPIER.RigidBody, speed = SPEED) {
     const object = new Group()
     object.add(new Mesh(body, steel), new Mesh(flame, fire))
     object.quaternion.setFromUnitVectors(FORWARD, direction)
     object.position.copy(muzzle)
     this.deps.scene.add(object)
     this.flying.push({
-      object, at: from.clone(), direction: direction.clone(), offset: muzzle.clone().sub(from), age: 0, sincePuff: 0, owner, ownBody,
+      object, at: from.clone(), direction: direction.clone(), offset: muzzle.clone().sub(from), age: 0, sincePuff: 0, owner, speed, ownBody,
     })
   }
 
@@ -62,7 +65,7 @@ export class Rockets {
 
   private fly(rocket: Rocket, dt: number): boolean {
     const { at, direction, object, offset } = rocket
-    const step = SPEED * dt
+    const step = rocket.speed * dt
     const hit = this.deps.physics.raycast(at, direction, step + 0.2, rocket.ownBody)
     rocket.age += dt
     if (hit || rocket.age > LIFE) {

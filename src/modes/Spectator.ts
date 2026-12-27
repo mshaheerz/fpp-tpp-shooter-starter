@@ -84,7 +84,7 @@ export class Spectator {
     const { position, car } = watching
     const vehicle = car && this.deps.garage.find(car[0])
     return vehicle
-      ? { name, health, position, body: vehicle.body, yaw: vehicle.cameraYaw, distance: DISTANCE.driving }
+      ? { name, health, position, body: vehicle.body, yaw: vehicle.cameraYaw, distance: Math.max(DISTANCE.driving, vehicle.kind.view.distance) }
       : { name, health, position, body, yaw: watching.yaw, distance: DISTANCE.onFoot }
   }
 

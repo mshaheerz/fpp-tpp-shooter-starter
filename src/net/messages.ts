@@ -114,6 +114,8 @@ export type GameMessage =
   | { t: 'me'; at: number; pose: PersonPose }
   | { t: 'shot'; w: WeaponId; m: Vec; d: Vec; l: number }
   | { t: 'act'; clip: string; speed: number }
+  /** The tank someone drives fires its cannon. */
+  | { t: 'shell'; car: number; m: Vec; d: Vec }
   // To the host
   | { t: 'ready' }
   | { t: 'hit'; who: string; n: number; head?: boolean; car?: boolean }

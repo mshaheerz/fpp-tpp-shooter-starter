@@ -69,6 +69,8 @@ export interface OnlineDeps {
   setConditions: (conditions: Conditions) => void
   /** Someone on another computer fired; the bullet flew `length` metres. */
   onShot: (shooter: RemotePlayer, weapon: WeaponStats, muzzle: Vector3, direction: Vector3, length: number) => void
+  /** Someone on another computer fired the cannon of a tank. */
+  onShell: (shooter: RemotePlayer, tank: Vehicle, muzzle: Vector3, direction: Vector3) => void
   onStep: (who: RemotePlayer, speed: number) => void
   onPhaseChange: (hasBegun: boolean, playerWon: boolean) => void
   onPickUp: () => void
@@ -303,6 +305,10 @@ export class OnlineMatch implements Match {
     this.send({ t: 'shot', w: stats.id, m: pack(muzzle), d: pack(direction), l: brief(length) })
   }
 
+  shell(tank: Vehicle, muzzle: Vector3, direction: Vector3) {
+    this.send({ t: 'shell', car: tank.id, m: pack(muzzle), d: pack(direction) })
+  }
+
   propHit(id: string, amount: number, point: Vector3, direction: Vector3) {
     if (!this.isHost) this.send({ t: 'prop', id, n: amount, p: pack(point), d: pack(direction) })
   }
@@ -442,8 +448,7 @@ export class OnlineMatch implements Match {
       person.shelter = (amount) => {
         const vehicle = person.car && garage.find(person.car[0])
         if (!vehicle) return 0
-        garage.wear(vehicle, amount / 2)
-        return amount / 2
+        return garage.shelter(vehicle, amount)
       }
     }
     this.ready.add(this.you)
@@ -591,6 +596,10 @@ export class OnlineMatch implements Match {
         this.receive(from, message)
         this.squad.hearGunshot(vector(message.m), vector(message.d), message.l, person)
         return
+      case 'shell':
+        this.receive(from, message)
+        this.squad.hearGunshot(vector(message.m), vector(message.d), 0, person)
+        return
       case 'me':
       case 'act':
         this.receive(from, message)
@@ -606,6 +615,12 @@ export class OnlineMatch implements Match {
         return person?.receive(message.at, message.pose)
       case 'act':
         return person?.act(message.clip, message.speed)
+      case 'shell': {
+        const vehicle = this.deps.garage.find(message.car)
+        if (!person || !vehicle?.turret || this.drivers.get(vehicle.id) !== from) return
+        this.deps.onShell(person, vehicle, vector(message.m), vector(message.d))
+        return
+      }
       case 'shot': {
         if (!person || !WEAPONS[message.w]) return
         this.deps.onShot(person, WEAPONS[message.w], vector(message.m), vector(message.d), message.l)
