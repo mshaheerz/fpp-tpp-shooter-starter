@@ -6,7 +6,7 @@ import type { DamageSystem } from '../ai/DamageSystem'
 import type AudioManager from '../audio/AudioManager'
 import { bulletHitSound } from '../audio/surfaces'
 import type { WeaponStats } from '../weapon/WeaponData'
-import type { ImpactParticle } from '../particle/ImpactParticle'
+import type { HitFx } from '../particle/HitFx'
 import type { SpriteFxSystem } from '../particle/SpriteFxSystem'
 import { spawnMuzzleFlash } from './muzzleFx'
 
@@ -20,9 +20,8 @@ export interface WeaponHitHandlerDeps {
   damage: DamageSystem
   player: Player
   scene: Scene
-  smokeSprites: SpriteFxSystem | null
   flashSprites: SpriteFxSystem | null
-  impactFx: ImpactParticle
+  hitFx: HitFx
   audio: AudioManager
   /** Passes a shot on to the car it hit; false if it hit something else. */
   hitVehicle: (colliderHandle: number, damage: number) => boolean
@@ -35,36 +34,6 @@ export interface WeaponHitHandlerDeps {
 }
 
 export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
-  const spawnImpactSmoke = (point: Vector3, normal: Vector3) => {
-    deps.smokeSprites?.spawn(point, {
-      count: 2,
-      life: [0.2, 0.45],
-      speed: [0.12, 0.45],
-      size: [0.14, 0.24],
-      grow: 1.8,
-      spread: 0.35,
-      dir: normal,
-      opacity: 0.42,
-      gravity: -0.16,
-      drag: 2.2,
-    })
-  }
-
-  const spawnCombatantSmoke = (point: Vector3, normal: Vector3) => {
-    deps.smokeSprites?.spawn(point, {
-      count: 3,
-      life: [0.18, 0.4],
-      speed: [0.2, 0.7],
-      size: [0.12, 0.2],
-      grow: 1.6,
-      spread: 0.5,
-      dir: normal,
-      opacity: 0.5,
-      gravity: -0.1,
-      drag: 2.0,
-    })
-  }
-
   return {
     onHit(hit: HitInfo, stats: WeaponStats, shotDir: Vector3) {
       _hitPoint.set(hit.point.x, hit.point.y, hit.point.z)
@@ -72,7 +41,7 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
 
       const wound = { point: _hitPoint, direction: shotDir, isBullet: stats.id !== 'knife' }
       if (deps.damage.applyHitByCollider(hit.colliderHandle, stats.damage, deps.player.team, deps.player, wound)) {
-        spawnCombatantSmoke(_hitPoint, _hitNormal)
+        deps.hitFx.spawn(_hitPoint, _hitNormal, 'body')
         deps.audio.play('bodyHit', { position: _hitPoint, volume: 2 })
         return
       }
@@ -84,11 +53,7 @@ export function createWeaponHitHandlers(deps: WeaponHitHandlerDeps) {
       deps.scene.applyBulletImpulse(hit.colliderHandle, _hitPoint, shotDir, stats.damage)
       const reaction = deps.scene.applyBulletHit(hit.colliderHandle, stats.damage)
 
-      if (deps.smokeSprites) {
-        spawnImpactSmoke(_hitPoint, _hitNormal)
-      } else {
-        deps.impactFx.spawn(_hitPoint, _hitNormal, 4)
-      }
+      deps.hitFx.spawn(_hitPoint, _hitNormal, surface)
 
       if (reaction.kind === 'barrel' && reaction.center) deps.onBarrelDestroyed(reaction.center)
     },

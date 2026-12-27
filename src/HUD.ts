@@ -5,6 +5,7 @@ import { isTouch } from './common/device'
 import { Minimap, type MinimapFrame } from './ui/Minimap'
 import { drawScopeView } from './ui/scopeView'
 import { SCOPES, type ScopeView, type SightId } from './weapon/scopes'
+import { ALL_THROWABLES, THROWABLES, type ThrowableId } from './weapon/throwables'
 import type { WeaponId } from './weapon/WeaponData'
 
 export interface WeaponSlot {
@@ -64,6 +65,13 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   healing?: number
   /** Whether the gun in hand has something to look through. */
   hasSight: boolean
+  /** Grenades carried, and the one held ready to throw. */
+  throwables: Record<ThrowableId, number>
+  throwing: ThrowableId | null
+  /** Which way the player leans: 1 is right, -1 is left. */
+  leaning: number
+  /** How much smoke is around the eye, 0..1, and how bright it is. */
+  smoke: { share: number; light: number }
   /** Kills this session. */
   kills?: number
   /** How well the shooting goes, on the training ground. */
@@ -82,6 +90,14 @@ export interface HUDFrame extends Pick<MinimapFrame, 'circles' | 'vehicles' | 'm
   tags?: Array<{ name: string; x: number; y: number; isHuman: boolean }>
   /** Shown next to the whole map, in an online match. */
   roster?: Array<{ name: string; kills: number; alive: boolean; isAlly: boolean; isYou: boolean }>
+}
+
+/** A square on the screen: its middle and its side (px). */
+export interface MapBox {
+  x: number
+  y: number
+  size: number
+  opacity: number
 }
 
 export interface Kill {
@@ -117,6 +133,9 @@ const lapTime = (seconds: number | null) => {
   return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
 }
 
+/** Like 270° */
+const headingOf = ({ yaw }: HUDFrame) => `${Math.round(((-yaw * 180) / Math.PI % 360 + 360) % 360) % 360}°`
+
 const HIT_TIME = 0.16
 const KILL_TIME = 0.4
 const DAMAGE_ARROW_TIME = 2
@@ -144,6 +163,8 @@ const CUT = 9
 /** The in-game overlay, drawn on its own canvas above the 3D view. */
 export class HUD {
   readonly minimap = new Minimap(lettering)
+  /** On a phone, where on the screen (px) the player wants the map; null for nowhere. */
+  mapBox: MapBox | null = null
   private hitMarker = 0
   private killMarker = 0
   private headshot = false
@@ -214,6 +235,7 @@ export class HUD {
     this.width = canvas.width / scale
     this.height = canvas.height / scale
 
+    this.drawSmoke(frame.smoke)
     if (frame.scope) drawScopeView(ctx, this.width, this.height, frame.scope)
     this.drawVignette(frame)
     if (frame.tags) this.drawTags(frame.tags)
@@ -337,6 +359,14 @@ export class HUD {
     ctx.globalAlpha = 1
   }
 
+  /** The clouds themselves leave out what is right in front of the eye. */
+  private drawSmoke({ share, light }: HUDFrame['smoke']) {
+    if (share <= 0.01) return
+    const grey = [168, 173, 176].map((value) => Math.round(value * light))
+    this.ctx.fillStyle = `rgba(${grey.join(', ')}, ${share * 0.93})`
+    this.ctx.fillRect(0, 0, this.width, this.height)
+  }
+
   private drawVignette({ health, maxHealth, death, zone }: HUDFrame) {
     const { ctx } = this
     const low = death ? 0 : clamp(1 - health / maxHealth / 0.35, 0, 1)
@@ -355,13 +385,28 @@ export class HUD {
   // ── Map ───────────────────────────────────────────────────────────────────
 
   private drawMinimap(frame: HUDFrame) {
+    if (isTouch) {
+      if (this.mapBox) this.drawPlacedMap(this.mapBox, frame)
+      return
+    }
     const cx = MARGIN + MINIMAP_RADIUS
     const bottom = MARGIN + MINIMAP_RADIUS * 2
     this.minimap.draw(this.ctx, cx, MARGIN + MINIMAP_RADIUS, MINIMAP_RADIUS, frame)
-    const heading = Math.round(((-frame.yaw * 180) / Math.PI % 360 + 360) % 360) % 360
     this.panel(cx - 38, bottom + 16, 70, 28, PANEL)
-    this.text(`${heading}°`, cx + 2, bottom + 31, 20, WHITE, 'center')
+    this.text(headingOf(frame), cx + 2, bottom + 31, 20, WHITE, 'center')
     if (frame.fps !== null) this.text(`${frame.fps} fps`, MARGIN, bottom + 31, 16, MUTED)
+  }
+
+  private drawPlacedMap(box: MapBox, frame: HUDFrame) {
+    const pixel = this.width / innerWidth
+    const [x, y, half] = [box.x * pixel, box.y * pixel, (box.size / 2) * pixel]
+    this.ctx.globalAlpha = box.opacity
+    this.minimap.draw(this.ctx, x, y, half, frame, true)
+    // Above the letter for south.
+    this.panel(x - 24, y + half - 32, 48, 20, PANEL)
+    this.text(headingOf(frame), x + 1, y + half - 21, 16, WHITE, 'center')
+    this.ctx.globalAlpha = 1
+    if (frame.fps !== null) this.text(`${frame.fps} fps`, x - half, y + half + 14, 16, MUTED)
   }
 
   private drawFullMap(frame: HUDFrame) {
@@ -421,8 +466,9 @@ export class HUD {
   }
 
   /** Picking up and healing. */
-  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing }: HUDFrame) {
+  private drawHands({ prompt, promptKey, isBagFull, medkits = 0, healing, throwing }: HUDFrame) {
     const cx = this.width / 2
+    if (throwing && !isTouch) this.edgedText('Let go to throw, right click to put it away', cx, this.height * 0.72, 21, WHITE)
     if (prompt && !isTouch) this.keyHint(promptKey ?? (isBagFull ? 'B' : 'F'), prompt, cx, this.height * 0.64)
     // What can be done has a button there.
     else if (prompt && (promptKey || isBagFull)) this.edgedText(prompt, cx, this.height * 0.64, 23, WHITE)
@@ -449,9 +495,19 @@ export class HUD {
     this.text(label, cx - width / 2 + 54, y + 1, 23, WHITE)
   }
 
-  private drawWeapons({ weapons, current, ammoMag, ammoReserve, magSize, reload }: HUDFrame) {
+  private drawWeapons({ weapons, current, ammoMag, ammoReserve, magSize, reload, throwables, throwing }: HUDFrame) {
     const right = this.width - MARGIN
     const bottom = this.height - MARGIN
+    let left = right - 250
+    for (const id of ALL_THROWABLES) {
+      if (throwables[id] <= 0) continue
+      left -= 124
+      const isHeld = throwing === id
+      this.panel(left, bottom - 66, 116, 66, isHeld ? GLOW : PANEL)
+      this.text(String(throwables[id]), left + 16, bottom - 31, 36, isHeld ? INK : WHITE)
+      this.text(THROWABLES[id].name, left + 42, bottom - 44, 16, isHeld ? INK : WHITE)
+      this.text(THROWABLES[id].key.slice(3), left + 42, bottom - 22, 17, isHeld ? INK : GLOW)
+    }
     const melee = magSize === 0
 
     this.panel(right - 250, bottom - 66, 250, 66, PANEL)

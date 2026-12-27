@@ -86,7 +86,8 @@ export function importLayout(text: string): boolean {
 
 /** Where a button is: where the player put it, or its usual place. */
 export function arranged(set: ButtonSet, id: string, usual: Place): Arranged {
-  const own = set === 'dead' ? undefined : saved[set]?.[id]
+  // The dead see the map where they had it.
+  const own = set !== 'dead' ? saved[set]?.[id] : id === 'map' ? saved.foot?.[id] : undefined
   return isPlaced(own) ? own : { ...usual, scale: 1, opacity: 1, hidden: false }
 }
 

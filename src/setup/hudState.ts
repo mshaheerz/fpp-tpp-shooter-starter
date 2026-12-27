@@ -11,6 +11,7 @@ import type { TdmState } from '../modes/TdmMatch'
 import type { Garage } from '../vehicle/Garage'
 import type { Mate, RosterEntry } from '../net/OnlineMatch'
 import { settings } from '../settings'
+import type { Throwing } from '../weapon/Throwing'
 import { SCOPES } from '../weapon/scopes'
 import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 
@@ -21,12 +22,14 @@ export interface HudStateDeps {
   player: Player
   garage: Garage
   spectator: Spectator
+  throwing: Throwing
 }
 
 export interface SessionInfo {
   /** Null in free roam. */
   match: Match['state'] | null
   kills: number
+  smoke: HUDFrame['smoke']
   /** Set while the player is dead. */
   death: { cause: string; time: number } | null
   /** Whether the whole map is open. */
@@ -117,7 +120,7 @@ function cannonSight({ driving, gunner }: Garage, { three }: CameraRig): NonNull
 }
 
 /** Draw the overlay, and return what it shows. */
-export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: HudStateDeps, fps: number, session: SessionInfo, dt: number): HUDFrame {
+export function drawHudFrame({ hud, cam, logic, player, garage, spectator, throwing }: HudStateDeps, fps: number, session: SessionInfo, dt: number): HUDFrame {
   const { match, death, online } = session
   const tdm = match?.mode === 'tdm' ? match : null
   const battleground = match?.mode === 'battleground' ? match : null
@@ -151,6 +154,10 @@ export function drawHudFrame({ hud, cam, logic, player, garage, spectator }: Hud
     armor: player.armor / player.maxArmor,
     training: training ?? undefined,
     hasSight: logic.scopes.sightOn(logic.current) !== null,
+    throwables: logic.throwables,
+    throwing: throwing.ready,
+    leaning: player.wantedLean,
+    smoke: session.smoke,
     kills: tdm || training ? undefined : session.kills,
     alive: battleground?.alive,
     zone: battleground && battleground.phase === 'active' ? zoneInfo(battleground, viewpoint) : undefined,

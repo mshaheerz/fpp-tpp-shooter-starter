@@ -8,7 +8,8 @@ import type { Blow } from './character/Ragdoll'
 import { lerp } from './common/math'
 import { dlog } from './debug/log'
 import { hasHeadroom, updateCrouch } from './player/crouch'
-import { headShift, stepLean, wantedLean } from './player/lean'
+import { settings } from './settings'
+import { headShift, LeanKeys, stepLean } from './player/lean'
 import { LyingBody, Prone } from './player/prone'
 import { Slide } from './player/slide'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
@@ -132,6 +133,9 @@ export class Player implements Combatant {
   // ── Lean ────────────────────────────────────────────────────────────────────
   /** How far the player leans out: 1 is all the way to the right, -1 to the left. */
   lean = 0
+  private readonly leanKeys = new LeanKeys()
+  /** Which way the player wants to lean. */
+  wantedLean = 0
   /** `lean` blended between physics steps. */
   renderLean = 0
   private previousLean = 0
@@ -328,7 +332,11 @@ export class Player implements Combatant {
     else if (this.crouching) wishSpeed *= CROUCH_SPEED_SCALE
 
     const canLean = this.grounded && !this.slide.active && wishSpeed < RUN_SPEED
-    this.lean = stepLean(this.lean, canLean ? wantedLean(input) * (this.prone.active ? PRONE_LEAN_SHARE : 1) : 0, this.eyePosition, camera.yaw, this.physics, this.body, dt)
+    // Running or jumping ends it.
+    if (!canLean) this.leanKeys.drop()
+    const wanted = this.leanKeys.read(input, settings.leanButton, dt)
+    this.wantedLean = canLean ? wanted : 0
+    this.lean = stepLean(this.lean, this.wantedLean * (this.prone.active ? PRONE_LEAN_SHARE : 1), this.eyePosition, camera.yaw, this.physics, this.body, dt)
     headShift(this.headShift, camera.yaw, this.lean)
 
     _hVel.set(this.velocity.x, 0, this.velocity.z)
@@ -567,7 +575,8 @@ export class Player implements Combatant {
   }
 
   private standStraight() {
-    this.lean = this.previousLean = this.renderLean = 0
+    this.lean = this.previousLean = this.renderLean = this.wantedLean = 0
+    this.leanKeys.drop()
     this.headShift.set(0, 0, 0)
   }
 

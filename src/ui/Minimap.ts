@@ -27,7 +27,7 @@ const SHOT_TIME = 2
 const RANGE = { share: 0.42, min: 26, max: 75 }
 const LETTERS: Array<[letter: string, turn: number]> = [['N', 0], ['E', 0.5], ['S', 1], ['W', 1.5]]
 
-/** A round map that turns with the player, with a compass around it, and a full one. */
+/** A map that turns with the player, with a compass around it, and a full one. */
 export class Minimap {
   private picture: HTMLCanvasElement | null = null
   private halfExtent = 60
@@ -57,14 +57,18 @@ export class Minimap {
     }
   }
 
-  /** The round map, centred on `cx`, `cy`. */
-  draw(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, frame: MinimapFrame) {
+  /** The map that turns, centred on `cx`, `cy`: round, or a square whose sides are `radius` from there. */
+  draw(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, frame: MinimapFrame, isSquare = false) {
     const { position, yaw } = frame
     const scale = radius / clamp(this.halfExtent * RANGE.share, RANGE.min, RANGE.max)
     ctx.save()
+    const outline = () => {
+      ctx.beginPath()
+      if (isSquare) ctx.rect(-radius, -radius, radius * 2, radius * 2)
+      else ctx.arc(0, 0, radius, 0, Math.PI * 2)
+    }
     ctx.translate(cx, cy)
-    ctx.beginPath()
-    ctx.arc(0, 0, radius, 0, Math.PI * 2)
+    outline()
     ctx.fillStyle = NAVY
     ctx.fill()
     ctx.save()
@@ -75,18 +79,19 @@ export class Minimap {
     this.drawWorld(ctx, 1 / scale, frame)
     ctx.restore()
 
-    ctx.beginPath()
-    ctx.arc(0, 0, radius, 0, Math.PI * 2)
-    ctx.lineWidth = 5
-    ctx.strokeStyle = NAVY
+    outline()
+    ctx.lineWidth = isSquare ? 3 : 5
+    ctx.strokeStyle = isSquare ? 'rgba(238, 245, 243, 0.55)' : NAVY
     ctx.stroke()
     this.drawPlayer(ctx, 11)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const [letter, turn] of LETTERS) {
       const angle = yaw + turn * Math.PI
-      const x = Math.sin(angle) * radius
-      const y = -Math.cos(angle) * radius
+      // Out to the edge, whatever its shape.
+      const reach = isSquare ? radius / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle))) : radius
+      const x = Math.sin(angle) * reach
+      const y = -Math.cos(angle) * reach
       ctx.fillStyle = NAVY
       ctx.beginPath()
       ctx.arc(x, y, letter === 'N' ? 13 : 10, 0, Math.PI * 2)
@@ -146,8 +151,9 @@ export class Minimap {
       ctx.strokeStyle = '#0c1719'
       ctx.stroke()
     }
+    const { globalAlpha } = ctx
     for (const { x, z, age } of this.shots.values()) {
-      ctx.globalAlpha = Math.min(1, (1 - age / SHOT_TIME) * 2)
+      ctx.globalAlpha = globalAlpha * Math.min(1, (1 - age / SHOT_TIME) * 2)
       ctx.beginPath()
       ctx.arc(x, z, 6 * pixel, 0, Math.PI * 2)
       ctx.fillStyle = RED
@@ -156,7 +162,7 @@ export class Minimap {
       ctx.strokeStyle = WHITE
       ctx.stroke()
     }
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = globalAlpha
   }
 
   private drawCircle(ctx: CanvasRenderingContext2D, { center, radius }: Circle, color: string, width: number) {

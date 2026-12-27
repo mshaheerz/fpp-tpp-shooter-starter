@@ -31,6 +31,7 @@ const GENERATED = {
   headshot: { make: synth.headshot, level: 0.5 },
   kill: { make: synth.killConfirm, level: 0.45 },
   explosion: { make: synth.explosion, level: 1, jitter: 0.12, reach: 20, maxDistance: 400 },
+  smoke: { make: synth.smoke, level: 0.5, jitter: 0.08, reach: 6 },
   uiMove: { make: synth.uiMove, level: 0.14 },
   uiSelect: { make: synth.uiSelect, level: 0.3 },
   uiBack: { make: synth.uiBack, level: 0.25 },

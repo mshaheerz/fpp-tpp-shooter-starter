@@ -3,7 +3,7 @@ import type { ButtonSet, Place } from './layout'
 
 export type ButtonId =
   | 'stick' | 'fire' | 'fireLeft' | 'aim' | 'jump' | 'crouch' | 'lie' | 'peekLeft' | 'peekRight' | 'reload' | 'guns' | 'bag' | 'view' | 'pause' | 'torch'
-  | 'medkit' | 'use' | 'changeGuns' | 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'cannon' | 'machineGun' | 'previous' | 'next'
+  | 'medkit' | 'use' | 'changeGuns' | 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'cannon' | 'machineGun' | 'previous' | 'next' | 'map' | 'kit'
 
 export interface ButtonKind {
   id: ButtonId
@@ -31,6 +31,8 @@ const PAUSE: ButtonKind = { id: 'pause', name: 'Pause', icon: 'pause', size: 38,
 const TORCH: ButtonKind = { id: 'torch', name: 'Torch', icon: 'torch', size: 38, place: top(176), key: 'KeyT' }
 const CHANGE_GUNS: ButtonKind = { id: 'changeGuns', name: 'Change guns', icon: 'changeGuns', isWide: true, size: 38, place: middle(0, 172), key: 'KeyB' }
 
+const MAP: ButtonKind = { id: 'map', name: 'Map', size: 104, place: { from: 'left', x: 62, fromY: 'top', y: 60 } }
+
 export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
   foot: [
     { id: 'stick', name: 'Move', size: 112, place: left(110, 100), isNeeded: true },
@@ -47,6 +49,8 @@ export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
     { id: 'crouch', name: 'Crouch, slide', icon: 'crouch', size: 50, place: right(44, 36) },
     { id: 'lie', name: 'Lie down', icon: 'lie', size: 46, place: right(104, 34) },
     { id: 'reload', name: 'Reload', icon: 'reload', size: 46, place: right(170, 64), key: 'KeyR' },
+    { id: 'kit', name: 'Grenades, knife', icon: 'grenade', size: 46, place: right(116, 180), looks: true },
+    MAP,
     PAUSE,
     { id: 'view', name: 'First or third person', icon: 'view', size: 38, place: top(80), key: 'KeyV' },
     { id: 'bag', name: 'Bag', icon: 'bag', size: 38, place: top(128), key: 'KeyB' },
@@ -62,10 +66,12 @@ export const BUTTONS: Record<ButtonSet, ButtonKind[]> = {
     { id: 'machineGun', name: 'Machine gun', icon: 'machineGun', size: 54, place: right(126, 178), looks: true },
     { id: 'use', name: 'Get out', icon: 'getOut', isWide: true, size: 38, place: top(104), key: 'KeyF', isNeeded: true },
     CHANGE_GUNS,
+    MAP,
     PAUSE,
     TORCH,
   ],
   dead: [
+    MAP,
     { id: 'previous', name: 'Previous', icon: 'left', size: 56, place: left(60, 60), key: 'ArrowLeft' },
     { id: 'next', name: 'Next', icon: 'right', size: 56, place: right(60, 60), key: 'ArrowRight' },
     { ...CHANGE_GUNS, place: right(110, 130) },

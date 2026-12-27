@@ -1,8 +1,9 @@
 import type { Player } from '../Player'
 import { ALL_SCOPES, type ScopeId } from '../weapon/scopes'
+import { ALL_THROWABLES, type ThrowableId } from '../weapon/throwables'
 import type { AmmoKind, WeaponId } from '../weapon/WeaponData'
 import type { WeaponLogicSystem } from '../weapon/WeaponLogicSystem'
-import { fullCount, GUN_KINDS, isScope, type Item, type ItemKind } from './Loot'
+import { fullCount, GUN_KINDS, isScope, isThrowable, type Item, type ItemKind } from './Loot'
 
 export const MEDKIT_HEALTH = 60
 const HEAL_TIME = 2.5
@@ -12,6 +13,7 @@ const CAPACITY = 100
 const ROUND_SIZE: Record<AmmoKind, number> = { rifle: 1 / 3, pistol: 1 / 5, rocket: 10 }
 const MEDKIT_SIZE = 8
 const SCOPE_SIZE: Record<ScopeId, number> = { x2: 3, x3: 4, x4: 5, x8: 8 }
+const THROWABLE_SIZE: Record<ThrowableId, number> = { grenade: 6, smoke: 5 }
 /** Rifles and launchers that someone can carry. */
 const MAX_BIG_GUNS = 2
 
@@ -23,12 +25,13 @@ export interface BagItem {
 }
 
 /** What is loose in the bag, the same things together. */
-export function listBag({ reserve, scopes }: WeaponLogicSystem, medkits: number): BagItem[] {
+export function listBag({ reserve, scopes, throwables }: WeaponLogicSystem, medkits: number): BagItem[] {
   const items: BagItem[] = [
     { kind: 'rifleAmmo', count: reserve.rifle },
     { kind: 'pistolAmmo', count: reserve.pistol },
     { kind: 'rocket', count: reserve.rocket },
     { kind: 'medkit', count: medkits },
+    ...ALL_THROWABLES.map((kind) => ({ kind, count: throwables[kind] })),
     ...ALL_SCOPES.map((kind) => ({ kind, count: scopes.count(kind) })),
   ]
   return items.filter(({ count }) => count > 0)
@@ -38,6 +41,7 @@ function sizeOf(kind: ItemKind, count: number): number {
   const ammo = AMMO_KINDS[kind]
   if (ammo) return ROUND_SIZE[ammo] * count
   if (isScope(kind)) return SCOPE_SIZE[kind] * count
+  if (isThrowable(kind)) return THROWABLE_SIZE[kind] * count
   return kind === 'medkit' ? MEDKIT_SIZE * count : 0
 }
 
@@ -84,6 +88,7 @@ export class Backpack {
     if (gun) this.addGun(gun, count)
     else if (ammo) logic.reserve[ammo] += count
     else if (isScope(kind)) this.addScope(kind)
+    else if (isThrowable(kind)) logic.throwables[kind] += count
     else if (kind === 'medkit') this.medkits++
     else player.armor = player.maxArmor
   }
@@ -122,6 +127,10 @@ export class Backpack {
       this.layDown(kind, rounds)
     } else if (isScope(kind)) {
       if (logic.scopes.remove(kind)) this.layDown(kind, 1)
+    } else if (isThrowable(kind)) {
+      if (logic.throwables[kind] <= 0) return
+      logic.throwables[kind]--
+      this.layDown(kind, 1)
     } else if (kind === 'medkit' && this.medkits > 0) {
       this.medkits--
       if (this.medkits === 0) this.stopHealing()

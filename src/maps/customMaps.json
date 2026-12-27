@@ -42,7 +42,7 @@
   {
     "id": "training-ground",
     "name": "Training Ground",
-    "description": "A firing range up to 200 m, courses for sliding, leaning and climbing, and a race track.",
+    "description": "A firing range up to 200 m, courses for sliding, leaning and climbing, a yard for grenades and smoke, and a race track.",
     "modes": [
       "training"
     ],

@@ -120,6 +120,15 @@ export function explosion(rate: number): Samples {
   return sound.finish()
 }
 
+/** Smoke that rushes out of a can. */
+export function smoke(rate: number): Samples {
+  return new Sound(rate, 3.4, 77)
+    .noise(0, 0.05, 300, 3000, 0.9, (t) => decay(t, 0.02))
+    .noise(0.02, 3.3, 1800, 9000, 0.5, (t) => Math.min(1, t / 0.08) * decay(t, 1.7))
+    .noise(0.02, 3.3, 300, 1400, 0.35, (t) => Math.min(1, t / 0.1) * decay(t, 1.5))
+    .finish()
+}
+
 /** One second of a running engine. Whole numbers of cycles make it loop without a click. */
 export function engineLoop(rate: number): Samples {
   const data: Samples = new Float32Array(rate)

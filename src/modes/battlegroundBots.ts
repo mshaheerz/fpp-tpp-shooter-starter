@@ -103,5 +103,6 @@ export function leaveBelongings(loot: Loot, nav: NavGrid, position: Vector3) {
   if (Math.random() < 0.06) loot.leaveNear(nav, position, 1.5, 'sniper')
   else drop(Math.random() < 0.5 ? 'rifle' : 'rifleAmmo')
   if (Math.random() < 0.3) drop(pickScope())
+  if (Math.random() < 0.3) drop(Math.random() < 0.6 ? 'grenade' : 'smoke')
   if (Math.random() < 0.4) drop(Math.random() < 0.6 ? 'medkit' : 'vest')
 }

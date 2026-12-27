@@ -14,6 +14,8 @@ import { pickedGuns } from './weapon/loadout'
 import { TANK_GUN, WEAPONS, type WeaponId } from './weapon/WeaponData'
 import { MeleeAttack } from './weapon/MeleeAttack'
 import { Rockets, SHELL_SPEED } from './weapon/Rockets'
+import { Throwing } from './weapon/Throwing'
+import { Thrown, ThrowPath } from './weapon/Thrown'
 import { WeaponShooter } from './weapon/WeaponShooter'
 import { WeaponLogicSystem } from './weapon/WeaponLogicSystem'
 import { HUD } from './HUD'
@@ -24,6 +26,8 @@ import PlayerDebugger from './debug/PlayerDebugger'
 import { MapMenu, type MenuSelection } from './MapMenu'
 import { DamageSystem, ZONE_TEAM, type Combatant } from './ai/DamageSystem'
 import { CharacterPool } from './ai/CharacterPool'
+import { hideFromBots } from './ai/Enemy'
+import { EnemyGlow } from './character/EnemyGlow'
 import { preloadEnemyWeapon } from './ai/EnemyWeapon'
 import { NavGrid } from './ai/NavGrid'
 import {
@@ -67,7 +71,7 @@ import type { DebugMenu } from './debug/DebugMenu'
 import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
-import { createOnlineEffects } from './setup/onlineEffects'
+import { createOnlineEffects, showHit } from './setup/onlineEffects'
 import { OnlineMatch } from './net/OnlineMatch'
 import { RoomClient } from './net/RoomClient'
 import { createBackgroundTimer } from './net/backgroundTimer'
@@ -85,6 +89,7 @@ const STORM_WIND = 1.6
 const _eyeTmp = new Vector3()
 const _forwardTmp = new Vector3()
 const _fallenTmp = new Vector3()
+const _hitTmp = new Vector3()
 
 async function main() {
   setUpPhoneScreen()
@@ -234,13 +239,28 @@ async function main() {
 
   const { smokeSprites, flashSprites } = await createSpriteFx(scene)
   const particles = createParticles(scene)
-  const { muzzleFx, impactFx, decals, shells } = particles
+  const { muzzleFx, hitFx, smoke, decals, shells } = particles
+  hideFromBots((from, to) => smoke.blocks(from, to))
   const explosions = createExplosions({ scene, physics, damage, player, cam, audio, soft, onBlast: (center, by) => garage.blast(center, by) })
 
   const rockets = new Rockets({ scene, physics, smoke: () => smokeSprites, explode: (at, by) => explosions.trigger(at, by) })
 
+  const thrown = new Thrown({
+    scene, physics, audio,
+    onEnd: (id, at, by) => {
+      if (id === 'grenade') {
+        explosions.trigger(at, by)
+        return
+      }
+      smoke.start(at)
+      audio.play('smoke', { position: at })
+    },
+  })
+  const throwPath = new ThrowPath(physics)
+  scene.add(throwPath.object)
+
   const weaponHitHandlers = createWeaponHitHandlers({
-    damage, player, scene, smokeSprites, flashSprites, impactFx, audio,
+    damage, player, scene, flashSprites, hitFx, audio,
     hitVehicle: (handle, amount) => garage.shoot(handle, amount),
     onBarrelDestroyed: (center) => explosions.trigger(center),
     onGunshot: (direction, length, stats, muzzle) => {
@@ -254,7 +274,7 @@ async function main() {
       getTraining()?.hitProp(id, amount, point)
     },
   })
-  const shooter = new WeaponShooter(physics, weapons, muzzleFx, impactFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle,
+  const shooter = new WeaponShooter(physics, weapons, muzzleFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle,
     (from, direction, muzzle, stats) => {
       audio.play(stats.sound, { volume: 1.2, rate: 0.55 })
       rockets.launch(from, direction, muzzle, player, player.body)
@@ -301,6 +321,22 @@ async function main() {
   weapons.setScope('sniper', logic.scopes.on('sniper'))
   logic.onShot = () => firstPersonGun.shoot(logic.stats.cameraShake * 20)
   logic.onBolt = (time) => weapons.workBolt(time)
+  const throwing = new Throwing({
+    input, cam, physics, player, logic, path: throwPath,
+    getHand: () => character.rightHand,
+    onReady: () => audio.play('pistolMagOut'),
+    onThrow: (id, from, velocity) => {
+      audio.play('rustle', { volume: 2 })
+      thrown.launch(id, from, velocity, player, player.body)
+      getOnline()?.threw(id, from, velocity)
+    },
+  })
+  const enemyGlow = new EnemyGlow()
+  /** Let go of the aim and of a grenade held ready. */
+  function dropHeld() {
+    logic.dropAim()
+    throwing.cancel()
+  }
   const hud = new HUD(renderer.hudCtx, renderer.hudCanvas)
   const weather = new Weather(scene, physics, audio)
   // The build leaves this out, whatever the .env file says.
@@ -441,7 +477,10 @@ async function main() {
   const { onFire } = enemyEvents
   enemyEvents.onFire = (muzzle, dir, hit, target, shooter) => {
     onFire(muzzle, dir, hit, target, shooter)
-    soft.shoot(muzzle, dir, hit ? muzzle.distanceTo(target.position) : physics.raycastMap(muzzle, dir, ENEMY_MISS_LENGTH)?.toi ?? ENEMY_MISS_LENGTH)
+    const length = hit ? muzzle.distanceTo(target.position) : physics.raycastMap(muzzle, dir, ENEMY_MISS_LENGTH)?.toi ?? ENEMY_MISS_LENGTH
+    soft.shoot(muzzle, dir, length)
+    // On the player it would be in front of the eye.
+    if (length < ENEMY_MISS_LENGTH && !(hit && target === player)) showHit({ physics, scene, hitFx }, _hitTmp.copy(muzzle).addScaledVector(dir, length), dir)
     if (shooter.team !== player.team) hud.minimap.noteShot(shooter.id, shooter.position)
   }
   const onPickUp = () => audio.play('rustle', { volume: 2 })
@@ -503,6 +542,8 @@ async function main() {
   }
   player.onDeath = (blow) => {
     garage.leave()
+    dropHeld()
+    weapons.setVisible(true)
     // It may have been hidden by a scope.
     character.object.visible = true
     death = { cause: deathCause, time: 0 }
@@ -523,7 +564,7 @@ async function main() {
   }
 
   const onlineEffects = createOnlineEffects({
-    audio, scene, muzzleFx, impactFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
+    audio, scene, physics, muzzleFx, hitFx, getFlashSprites: () => flashSprites, getEarPosition: () => cam.three.position,
   })
 
   /** Join the others in the room on the current map. */
@@ -549,6 +590,7 @@ async function main() {
         tank.turret?.recoil()
         launchShell(shooter, tank, muzzle, direction)
       },
+      onThrow: (thrower, id, from, velocity) => thrown.launch(id, from, velocity, thrower, thrower.body),
       onPhaseChange,
       onPickUp,
       sitOut: () => {
@@ -586,6 +628,7 @@ async function main() {
       enter('light')
       await scene.skyReady
       scene.add(scopeRaise.mark)
+      showGlow()
       if (isCurrent()) await prepareShaders(renderer.gl, scene.three, cam.three, report)
       if (isCurrent()) {
         enter('textures')
@@ -637,6 +680,10 @@ async function main() {
     roam.squad.clear()
     explosions.clear()
     rockets.clear()
+    thrown.clear()
+    smoke.clear()
+    dropHeld()
+    enemyGlow.update([], innerHeight)
     character.endFall()
     soft.reset()
   }
@@ -656,6 +703,7 @@ async function main() {
     },
   })
   input.onLockChange = (locked) => {
+    if (!locked) dropHeld()
     if (locked) {
       closeBag(false)
       pauseMenu.close()
@@ -712,6 +760,8 @@ async function main() {
 
   // ── Frame loop ────────────────────────────────────────────────────────────
 
+  /** How bright smoke and dust look. */
+  const daylight = () => weather.current.isDark ? 0.12 : weather.current.rain ? 0.72 : 1
   const playerSounds = createPlayerSounds(audio, player, scene)
   const updateCountdownSound = createCountdownSound(audio)
   // A frame can carry an older time than the one before it when the computer is busy. Never step back.
@@ -732,7 +782,10 @@ async function main() {
     updateBag()
     if (!garage.driving) {
       if (input.wasPressed('KeyV')) cam.toggleMode()
-      for (const { id, key } of logic.carried) if (input.wasPressed(`Digit${key}`)) logic.requestSwitch(id)
+      for (const { id, key } of logic.carried) if (input.wasPressed(`Digit${key}`)) {
+        throwing.cancel()
+        logic.requestSwitch(id)
+      }
     }
     if (input.wasPressed('KeyM')) input.letGo()
     const match = getMatch()
@@ -758,6 +811,7 @@ async function main() {
         else roam.update(FIXED_DT, nav, gunScreen.isOpen())
       }
       rockets.update(FIXED_DT)
+      thrown.update(FIXED_DT)
       physics.step(FIXED_DT)
       acc -= FIXED_DT
       input.endStep()
@@ -770,7 +824,18 @@ async function main() {
     garage.animate(dt, alpha)
   }
 
+  /** Red edges around the enemies of a team match. In a battleground nobody helps to find them. */
+  function showGlow() {
+    const online = getOnline()
+    const hasSides = online ? online.hasSides : getMatch()?.state.mode === 'tdm'
+    const foes = hasSides ? (online?.others ?? getSquad().members).filter(({ alive, team }) => alive && team !== player.team) : []
+    enemyGlow.update(foes.map(({ figure }) => figure), renderer.domElement.clientHeight)
+  }
+
+  let wasDriving = false
   function updateAnimationAndFx(dt: number) {
+    showGlow()
+    particles.setLight(daylight())
     handsFree = false
     scene.update(spectator.viewpoint, dt)
     particles.update(dt)
@@ -786,13 +851,19 @@ async function main() {
       return
     }
 
-    if (garage.driving) return
+    const isDriving = garage.driving !== null
+    if (isDriving && !wasDriving) dropHeld()
+    wasDriving = isDriving
+    if (isDriving) return
     logic.isProne = player.prone.active
+    logic.isLeaning = player.wantedLean !== 0
+    if (player.mode === 'hanging' || player.mode === 'climbing') throwing.cancel()
+    else throwing.update(dt)
     if (player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
     const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
       ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
     // Both hands are needed on the wall.
-    weapons.setVisible(!ledgeInfo)
+    weapons.setVisible(!ledgeInfo && !throwing.isBusy)
     weapons.update(dt)
     if (ledgeInfo) cam.stopAiming()
     // Looking through a scope, the eye would be inside the head.
@@ -802,7 +873,7 @@ async function main() {
       { lean: player.renderLean, sliding: player.slide.active, lying: player.prone.active ? player.prone : null, aiming: logic.isAiming })
     if (ledgeInfo) return
     character.applySpineAim(cam.pitch)
-    handsFree = true
+    handsFree = !throwing.isBusy
   }
 
   /** Once the view is where it will be drawn from: in first person the gun follows it. */
@@ -810,7 +881,7 @@ async function main() {
     if (!handsFree) return
     const id = weapons.getCurrentId()
     const speed = player.grounded && !player.slide.active ? Math.hypot(player.velocity.x, player.velocity.z) : 0
-    const target = cam.mode === 'FPP' ? firstPersonGun.place(id, cam.three, {
+    const target = cam.mode === 'FPP' || (cam.isOverSights && cam.isAtHead) ? firstPersonGun.place(id, cam.three, {
       aim: cam.atSights, yaw: cam.yaw, pitch: cam.pitch, speed, drawn: logic.drawn, reload: logic.reloadProgress,
       running: speed > RUN_SPEED_THRESHOLD && !logic.isAiming,
     }, dt) : null
@@ -834,13 +905,14 @@ async function main() {
     cam.update(input, watched?.position ?? (fallen ? _fallenTmp : player.renderPosition), dt, physics, watched?.body ?? player.body, eyeAnchor)
     cam.three.updateMatrixWorld()
     holdWeapon(dt)
+    throwing.showPath()
     // The view may just have moved into the head.
     if (cam.scoped) character.object.visible = false
     if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     weather.update(dt, cam.three, garage.driving, player.alive)
     if (isPreparing) return
-    if (cam.nearsEye && cam.isAtHead && !cam.scoped) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
+    if (cam.nearsEye && cam.isAtHead && !cam.scoped && !cam.isOverSights) scopeRaise.raise(character.object, weapons.getCurrentObject(), cam.three, cam.scopeView)
     scene.beforeDraw(cam.three)
     debugMenu?.beforeDraw()
     renderer.render(scene.three, cam.three)
@@ -856,7 +928,8 @@ async function main() {
     const match = getMatch()?.state ?? null
     const online = getOnline()
     updateCountdownSound(input.engaged || online ? match : null)
-    const shown = drawHudFrame({ hud, cam, logic, player, garage, spectator }, fps, { match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, canPickGuns: canPickGuns(), online: online ?? undefined }, dt)
+    hud.mapBox = touch?.mapBox ?? null
+    const shown = drawHudFrame({ hud, cam, logic, player, garage, spectator, throwing }, fps, { smoke: { share: smoke.around(cam.three.position), light: daylight() }, match, kills, death, fullMap: input.isDown('Tab'), respawnIn: roam.respawnIn, canPickGuns: canPickGuns(), online: online ?? undefined }, dt)
     touch?.update(input.locked ? { ...shown, isDark: weather.current.isDark, isProne: player.prone.active } : null)
   }
 
@@ -898,7 +971,7 @@ async function main() {
 
   // Dev-only handle for the browser console and automated checks.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, soft, explosions, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
+    Object.assign(window, { __game: { player, character, cam, input, logic, weapons, scene, physics, getMatch, getSquad, getOnline, spectator, connection, mapMenu, damage, audio, soft, explosions, throwing, thrown, smoke, hitFx, hud, bagScreen, gunScreen, openBag, garage, weather, debugMenu, getNav: () => nav } })
   }
 }
 

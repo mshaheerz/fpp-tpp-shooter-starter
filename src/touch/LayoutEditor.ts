@@ -25,15 +25,21 @@ export class LayoutEditor {
     const reset = textButton('Reset', () => { resetLayout(this.set); this.show(this.set) })
     const done = textButton('Done', () => this.close())
     done.classList.add('is-main')
-    this.root.append(this.field, el('div', 'layout-bar',
-      el('div', '', ...this.tabs.map(({ button }) => button), reset, done),
-      el('div', '', this.name, slider('Size', this.size), slider('Visible', this.opacity), this.hide)))
+    const bar = el('div', 'layout-bar')
+    const move = textButton('Move down', () => { move.textContent = bar.classList.toggle('is-low') ? 'Move up' : 'Move down' })
+    bar.append(
+      el('div', '', ...this.tabs.map(({ button }) => button), reset, move, done),
+      el('div', '', this.name, slider('Size', this.size), slider('Visible', this.opacity), this.hide))
+    this.root.append(this.field, bar)
     document.body.append(this.root)
     this.size.addEventListener('input', () => this.change((now) => ({ ...now, scale: this.size.valueAsNumber })))
     this.opacity.addEventListener('input', () => this.change((now) => ({ ...now, opacity: this.opacity.valueAsNumber })))
     this.field.addEventListener('pointerdown', (event) => this.take(event))
     this.field.addEventListener('pointermove', (event) => this.move(event))
-    for (const type of ['pointerup', 'pointercancel'] as const) this.field.addEventListener(type, () => { this.grip = null })
+    for (const type of ['pointerup', 'pointercancel'] as const) this.field.addEventListener(type, () => {
+      this.grip = null
+      this.root.classList.remove('is-moving')
+    })
     window.addEventListener('resize', () => { if (this.isOpen()) this.placeAll() })
   }
 
@@ -103,6 +109,7 @@ export class LayoutEditor {
     const box = element.getBoundingClientRect()
     this.grip = { pointer: event.pointerId, dx: box.x + box.width / 2 - event.clientX, dy: box.y + box.height / 2 - event.clientY }
     this.field.setPointerCapture(event.pointerId)
+    this.root.classList.add('is-moving')
   }
 
   private move(event: PointerEvent) {

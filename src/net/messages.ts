@@ -9,6 +9,7 @@ import type { CarState } from '../vehicle/Garage'
 import type { VehiclePose } from '../vehicle/Vehicle'
 import type { ConditionsId } from '../weather/conditions'
 import type { WeaponId } from '../weapon/WeaponData'
+import type { ThrowableId } from '../weapon/throwables'
 import type { ScopeId } from '../weapon/scopes'
 import type { LedgePose } from '../character/ThirdPersonCharacter'
 import type { Side } from './room'
@@ -120,6 +121,8 @@ export type GameMessage =
   | { t: 'act'; clip: string; speed: number }
   /** The tank someone drives fires its cannon. */
   | { t: 'shell'; car: number; m: Vec; d: Vec }
+  /** Someone threw a grenade, from `m` and as fast as `v`. */
+  | { t: 'throw'; k: ThrowableId; m: Vec; v: Vec }
   // To the host
   | { t: 'ready' }
   | { t: 'hit'; who: string; n: number; head?: boolean; car?: boolean; blow?: PackedBlow }

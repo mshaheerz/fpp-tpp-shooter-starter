@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Vector3 } from 'three'
+import { Vector3, type Object3D } from 'three'
 import { ZONE_TEAM, type Combatant, type DamageSystem, type Team } from '../ai/DamageSystem'
 import { StepTracker } from '../audio/StepTracker'
 import type { Blow } from '../character/Ragdoll'
@@ -159,6 +159,11 @@ export class RemotePlayer implements Combatant {
     this.hold(this.weapon ?? 'ak47')
   }
 
+  /** What is seen of them. */
+  get figure(): Object3D {
+    return this.character.object
+  }
+
   // ── What they do ──────────────────────────────────────────────────────────
 
   receive(at: number, pose: PersonPose) {
@@ -251,7 +256,8 @@ export class RemotePlayer implements Combatant {
     if (pose.w !== this.weapon) this.hold(pose.w)
     weapons.setScope(pose.w, pose.s ?? null)
     character.animator.setArmPose(pose.ledge ? null : pose.arms)
-    weapons.setVisible(!pose.ledge)
+    const throws = pose.arms === 'throw_hold'
+    weapons.setVisible(!pose.ledge && !throws)
     weapons.update(dt)
     character.update(
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
@@ -259,7 +265,7 @@ export class RemotePlayer implements Combatant {
     )
     if (pose.ledge) return
     character.applySpineAim(this.pitch)
-    character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
+    if (!throws) character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
   }
 
   private hold(id: WeaponId) {

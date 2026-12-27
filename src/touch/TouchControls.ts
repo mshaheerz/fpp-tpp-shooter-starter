@@ -1,5 +1,8 @@
 import { el } from '../menu/dom'
-import type { HUDFrame } from '../HUD'
+import type { HUDFrame, MapBox } from '../HUD'
+import { TAP_TIME } from '../common/HeldButton'
+import { CANCEL_KEY } from '../weapon/Throwing'
+import { ALL_THROWABLES, THROWABLES } from '../weapon/throwables'
 import type { InputManager } from '../InputManager'
 import { BUTTONS, type ButtonId, type ButtonKind } from './buttons'
 import { icon, type IconName } from './icons'
@@ -14,9 +17,17 @@ const DEAD_ZONE = 0.18
 const SPRINT_FROM = 1.2
 /** Closer to the edge of the screen (px), a finger can hardly get. */
 const EDGE = 14
-/** A touch of the aim button shorter than this (ms) keeps aiming until the next one. */
-const TAP = 250
+/** A touch of the grenade button shorter than this (ms) holds the grenade ready until the next one. */
+const TAP = TAP_TIME * 1000
+/** Rifles and launchers in the row at the bottom; the others open from there. */
+const GUNS_IN_ROW = 2
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']
+
+const KIT = [...ALL_THROWABLES, 'knife'] as const
+type KitId = (typeof KIT)[number]
+const KIT_NAMES: Record<KitId, string> = { grenade: THROWABLES.grenade.name, smoke: THROWABLES.smoke.name, knife: 'Knife' }
+const THROW_KEYS = ALL_THROWABLES.map((id) => THROWABLES[id].key)
+const MAP_PLACE = BUTTONS.foot.find(({ id }) => id === 'map')!.place
 
 type Finger = { button: ButtonKind | null; x: number; y: number; since: number; isStick: boolean }
 
@@ -32,24 +43,37 @@ export interface TouchState extends HUDFrame {
  */
 export class TouchControls {
   readonly root = el('div', 'touch-controls hidden')
-  private readonly map = el('button', 'touch-map')
   private readonly buttons = new Map<ButtonId, { kind: ButtonKind; element: HTMLElement }>()
   private knob = el('i')
   private readonly fingers = new Map<number, Finger>()
   private set: ButtonSet | null = null
   private stickAt = { x: 0, y: 0 }
   private isCrouching = false
-  /** Aiming goes on without a finger. */
-  private isAimHeld = false
+  /** Where the map is, measured when it was placed. */
+  private mapPlace: MapBox | null = null
+  /** The big guns that are in the row, and whether the others are shown. */
+  private row: string[] = []
+  private isRowOpen = false
+  /** What the button for grenades and the knife does, and whether the choice is open. */
+  private chosenKit: KitId = 'grenade'
+  /** What the button is for now: the chosen one, or another while there is none of it. */
+  private kit: KitId = 'grenade'
+  private isKitOpen = false
+  /** A grenade stays ready without a finger. */
+  private isThrowKept = false
+  private readonly cancel = el('div', 'touch-cancel hidden')
   private isMapOpen = false
   private state: TouchState | null = null
   private shownGuns = ''
+  private shownKit = ''
+  private knifeKey = ''
   /** The player asked for the pause menu. */
   onPause?: () => void
 
   constructor(private input: InputManager, private pictures: Map<PictureId, string>) {
-    this.map.type = 'button'
-    this.map.setAttribute('aria-label', 'Whole map')
+    this.cancel.innerHTML = icon('cancel')
+    this.cancel.setAttribute('role', 'button')
+    this.cancel.setAttribute('aria-label', 'Put it away')
     document.body.append(this.root)
     const listen = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (event: PointerEvent) => void) =>
       this.root.addEventListener(type, (event) => { event.preventDefault(); act(event) })
@@ -85,8 +109,8 @@ export class TouchControls {
   /** Let go of everything, such as when a menu opens. */
   letGo() {
     for (const id of [...this.fingers.keys()]) this.lift(id, true)
-    this.isCrouching = this.isAimHeld = this.isMapOpen = false
-    for (const key of ['KeyC', 'Tab']) this.input.release(key)
+    this.isCrouching = this.isMapOpen = this.isKitOpen = this.isRowOpen = this.isThrowKept = false
+    for (const key of ['KeyC', 'Tab', ...THROW_KEYS]) this.input.release(key)
     this.input.lmb = this.input.rmb = false
   }
 
@@ -95,9 +119,9 @@ export class TouchControls {
   private build(set: ButtonSet) {
     this.letGo()
     this.set = set
-    this.shownGuns = ''
+    this.shownGuns = this.shownKit = ''
     this.buttons.clear()
-    this.root.replaceChildren(this.map)
+    this.root.replaceChildren(this.cancel)
     for (const kind of BUTTONS[set]) {
       if (arranged(set, kind.id, kind.place).hidden) continue
       const element = createButton(kind)
@@ -113,6 +137,18 @@ export class TouchControls {
     if (!set) return
     this.root.style.setProperty('--unit', `${unit()}px`)
     for (const { kind, element } of this.buttons.values()) placeButton(element, kind, arranged(set, kind.id, kind.place))
+    this.mapPlace = null
+  }
+
+  /** Where the map goes; null while there is none. */
+  get mapBox(): MapBox | null {
+    const map = this.buttons.get('map')?.element
+    if (!this.state || !map) return null
+    if (!this.mapPlace) {
+      const { x, y, width } = map.getBoundingClientRect()
+      this.mapPlace = { x: x + width / 2, y: y + width / 2, size: width, opacity: arranged(this.set!, 'map', MAP_PLACE).opacity }
+    }
+    return this.mapPlace
   }
 
   private showWhatFits(state: TouchState) {
@@ -136,8 +172,46 @@ export class TouchControls {
     light('crouch', this.isCrouching)
     light('lie', state.isProne)
     light('aim', state.ads > 0.5)
+    light('peekLeft', state.leaning < 0)
+    light('peekRight', state.leaning > 0)
     this.root.classList.toggle('has-map', this.isMapOpen)
     if (this.buttons.has('guns')) this.showGuns(state)
+    if (this.buttons.has('kit')) this.showKit(state)
+    this.cancel.classList.toggle('hidden', state.throwing === null)
+    // It was thrown or put away.
+    if (this.isThrowKept && state.throwing === null) {
+      this.isThrowKept = false
+      for (const key of THROW_KEYS) this.input.release(key)
+    }
+  }
+
+  /** The grenade or knife that the button is for, and the others to choose from. */
+  private showKit(state: TouchState) {
+    const { throwables, current, weapons } = state
+    const has = (id: KitId) => id === 'knife' || throwables[id] > 0
+    this.kit = has(this.chosenKit) ? this.chosenKit : ALL_THROWABLES.find(has) ?? 'knife'
+    const element = this.buttons.get('kit')!.element
+    const now = JSON.stringify([this.kit, throwables, this.isKitOpen, current === 'knife'])
+    this.root.classList.toggle('is-throwing', state.throwing !== null)
+    element.classList.toggle('is-on', state.throwing !== null || (current === 'knife' && this.kit === 'knife'))
+    if (now === this.shownKit) return
+    this.shownKit = now
+    this.knifeKey = `Digit${weapons.find(({ id }) => id === 'knife')?.key}`
+    const count = (id: KitId) => (id === 'knife' ? '' : String(throwables[id]))
+    element.innerHTML = icon(this.kit)
+    element.append(...(this.kit === 'knife' ? [] : [el('small', 'touch-count', count(this.kit))]))
+    const choices = KIT.filter(has)
+    if (choices.length < 2) return
+    const more = part('touch-more', 'more', this.isKitOpen ? 'Close' : 'Choose a grenade or the knife')
+    more.dataset.more = ''
+    element.append(more)
+    if (!this.isKitOpen) return
+    element.append(el('div', 'touch-choices', ...choices.map((id) => {
+      const choice = part(`touch-choice${id === this.kit ? ' is-chosen' : ''}`, id, KIT_NAMES[id])
+      choice.dataset.kit = id
+      if (id !== 'knife') choice.append(el('small', 'touch-count', count(id)))
+      return choice
+    })))
   }
 
   private describeUse(prompt: string) {
@@ -148,7 +222,7 @@ export class TouchControls {
   /** The player's health, and the guns to switch between. */
   private showGuns(state: TouchState) {
     const { weapons, current, ammoMag, ammoReserve, magSize, reload, health, maxHealth, armor } = state
-    const now = JSON.stringify([weapons, current, ammoMag, ammoReserve, reload !== null, Math.ceil(health), Math.round(armor * 50)])
+    const now = JSON.stringify([weapons, current, ammoMag, ammoReserve, reload !== null, Math.ceil(health), Math.round(armor * 50), this.isRowOpen])
     if (now === this.shownGuns) return
     this.shownGuns = now
     const share = Math.max(0, Math.min(1, health / maxHealth))
@@ -156,11 +230,25 @@ export class TouchControls {
     bar.style.setProperty('--health', `${share * 100}%`)
     bar.style.setProperty('--armor', `${armor * 100}%`)
     const rounds = magSize === 0 ? '' : reload !== null ? 'Reloading' : `${ammoMag} / ${ammoReserve}`
-    this.buttons.get('guns')!.element.replaceChildren(bar, el('div', 'touch-gun-list', ...weapons.map(({ id, key, name, scope }) => {
+    const big = weapons.filter(({ id }) => id !== 'knife' && id !== 'pistol')
+    this.row = this.row.filter((id) => big.some((gun) => gun.id === id))
+    for (const { id } of big) if (this.row.length < GUNS_IN_ROW && !this.row.includes(id)) this.row.push(id)
+    // A gun from the others takes the place of the one that was there longest.
+    if (!this.row.includes(current) && big.some(({ id }) => id === current)) this.row = [...this.row.slice(1), current]
+    const inRow = weapons.filter(({ id }) => id === 'pistol' || this.row.includes(id))
+    const others = big.filter(({ id }) => !this.row.includes(id))
+    const chip = ({ id, key, name, scope }: TouchState['weapons'][number]) => {
       const gun = el('span', `touch-gun${id === current ? ' is-on' : ''}`, this.picture(id, name), el('small', '', id === current && rounds ? rounds : scope ?? ''))
       gun.dataset.key = `Digit${key}`
       return gun
-    })))
+    }
+    const list = el('div', 'touch-gun-list', ...inRow.map(chip))
+    if (others.length > 0) {
+      const more = part('touch-more', 'more', this.isRowOpen ? 'Close' : 'More guns')
+      more.dataset.more = ''
+      list.append(more)
+    }
+    this.buttons.get('guns')!.element.replaceChildren(bar, list, ...(this.isRowOpen && others.length > 0 ? [el('div', 'touch-more-guns', ...others.map(chip))] : []))
   }
 
   private picture(id: PictureId, name: string) {
@@ -176,14 +264,23 @@ export class TouchControls {
   private touch(event: PointerEvent) {
     const target = event.target as Element
     this.root.setPointerCapture(event.pointerId)
-    if (target === this.map || this.isMapOpen) {
-      this.isMapOpen = !this.isMapOpen
-      if (this.isMapOpen) this.input.press('Tab')
-      else this.input.release('Tab')
+    if (this.isMapOpen) {
+      this.showMap(false)
+      return
+    }
+    if (this.cancel.contains(target)) {
+      this.putAway()
       return
     }
     const element = target.closest<HTMLElement>('[data-button]')
     const button = this.buttons.get(element?.dataset.button as ButtonId)?.kind ?? null
+    if (button?.id !== 'kit') this.isKitOpen = false
+    if (button?.id !== 'guns') this.isRowOpen = false
+    if (button?.id === 'map') {
+      this.showMap(true)
+      return
+    }
+    if (button?.id === 'kit' && this.chooseKit(target)) return
     const { clientX: x, clientY: y } = event
     // Anywhere low on the left will do for the stick, which then goes to the finger.
     const isStick = button?.id === 'stick'
@@ -233,8 +330,11 @@ export class TouchControls {
       const isStillHeld = [...this.fingers.values()].some((other) => other.button?.id === 'fire' || other.button?.id === 'fireLeft' || other.button?.id === 'cannon')
       this.input.lmb = isStillHeld
     }
-    if (button.id === 'machineGun') this.input.rmb = false
-    if (button.id === 'aim') this.stopAiming(!wasTaken && performance.now() - finger.since < TAP)
+    if (button.id === 'machineGun' || button.id === 'aim') this.input.rmb = false
+    if (button.id !== 'kit' || this.kit === 'knife') return
+    if (wasTaken || isInside(this.cancel, finger)) this.putAway()
+    else if (!this.isThrowKept && performance.now() - finger.since < TAP) this.isThrowKept = true
+    else this.throwIt()
   }
 
   private press({ id, key }: ButtonKind, target: Element) {
@@ -248,11 +348,11 @@ export class TouchControls {
         input.lmb = true
         break
       case 'machineGun':
+      case 'aim':
         input.rmb = true
         break
-      case 'aim':
-        // The second touch ends it, when the finger is lifted.
-        input.rmb = !this.isAimHeld
+      case 'kit':
+        this.useKit()
         break
       case 'crouch':
         this.crouch()
@@ -267,23 +367,53 @@ export class TouchControls {
         break
       case 'guns': {
         const gun = target.closest<HTMLElement>('[data-key]')?.dataset.key
-        if (!gun) break
-        this.isAimHeld = input.rmb = false
-        input.press(gun)
-        input.release(gun)
+        this.isRowOpen = !gun && target.closest('[data-more]') !== null && !this.isRowOpen
+        if (gun) this.tapKey(gun)
         break
       }
-      case 'view':
-        this.isAimHeld = input.rmb = false
-        break
     }
   }
 
-  /** In third person the game itself keeps a scope open after a tap. */
-  private stopAiming(wasTap: boolean) {
-    const staysByItself = this.state?.mode === 'TPP' && this.state.hasSight
-    this.isAimHeld = wasTap && !this.isAimHeld && !staysByItself
-    this.input.rmb = this.isAimHeld
+  private tapKey(key: string) {
+    this.input.press(key)
+    this.input.release(key)
+  }
+
+  private showMap(isOpen: boolean) {
+    this.isMapOpen = isOpen
+    if (isOpen) this.input.press('Tab')
+    else this.input.release('Tab')
+  }
+
+  /** Whether the touch was for the choice, not for the button itself. */
+  private chooseKit(target: Element): boolean {
+    const chosen = target.closest<HTMLElement>('[data-kit]')?.dataset.kit as KitId | undefined
+    if (chosen) {
+      this.chosenKit = this.kit = chosen
+      this.isKitOpen = false
+      if (chosen === 'knife') this.tapKey(this.knifeKey)
+      return true
+    }
+    if (!target.closest('[data-more]')) return false
+    this.isKitOpen = !this.isKitOpen
+    return true
+  }
+
+  private useKit() {
+    this.isKitOpen = false
+    if (this.kit === 'knife') this.tapKey(this.knifeKey)
+    // The second touch throws it, when the finger is lifted.
+    else if (!this.isThrowKept) this.input.press(THROWABLES[this.kit].key)
+  }
+
+  private throwIt() {
+    this.isThrowKept = false
+    for (const key of THROW_KEYS) this.input.release(key)
+  }
+
+  private putAway() {
+    this.throwIt()
+    this.tapKey(CANCEL_KEY)
   }
 
   /** A tap crouches until the next one, and slides while sprinting. */
@@ -344,12 +474,27 @@ export function createButton(kind: ButtonKind): HTMLElement {
   element.setAttribute('aria-label', kind.name)
   if (kind.icon && !kind.isWide) element.innerHTML = icon(kind.icon)
   else if (kind.id === 'stick') element.append(el('i'))
+  else if (kind.id === 'map') return element
   else {
     element.classList.add('is-wide')
     if (kind.icon) label(element, kind.icon, kind.name)
     else element.textContent = kind.name
   }
   return element
+}
+
+/** A small button with a drawing. */
+function part(className: string, drawing: IconName, name: string): HTMLElement {
+  const element = el('span', className)
+  element.innerHTML = icon(drawing)
+  element.setAttribute('role', 'button')
+  element.setAttribute('aria-label', name)
+  return element
+}
+
+function isInside(element: HTMLElement, { x, y }: { x: number; y: number }): boolean {
+  const box = element.getBoundingClientRect()
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
 }
 
 /** A drawing with a few words next to it. */

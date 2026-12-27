@@ -3,11 +3,14 @@ import { WEAPONS, type AmmoKind, type WeaponId, type WeaponStats } from './Weapo
 import { isMainGun, MAIN_GUNS, type MainGun } from './loadout'
 import { ScopeKit } from './scopes'
 import type { MeleeAttack } from './MeleeAttack'
+import { THROWABLES_PER_LIFE, type ThrowableId } from './throwables'
 import type { WeaponShooter } from './WeaponShooter'
 import type { SoundName } from '../audio/soundBank'
 import type { InputManager } from '../InputManager'
 import type { CameraRig } from '../Camera'
 import type { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
+import { HeldButton, TAP_TIME } from '../common/HeldButton'
+import { settings } from '../settings'
 import { MOVE_SPEED_THRESHOLD, RUN_SPEED_THRESHOLD } from '../character/locomotionConstants'
 
 /** Seconds the gun stays up after the last shot, so bursts don't lower it. */
@@ -64,15 +67,16 @@ function fullReserve(weapons: Iterable<WeaponId> = ALL_WEAPONS): Reserve {
  * for the raycast and plays the matching clip on the character, which is what
  * both the first and third person views show.
  */
-/** Presses of the aim button shorter than this (s) open or close the scope in third person. */
-const QUICK_PRESS = 0.25
-
 export class WeaponLogicSystem {
   state: State = 'Idle'
   current: WeaponId = 'ak47'
   loaded: Loaded = fullMags()
   reserve: Reserve = fullReserve()
   readonly scopes = new ScopeKit()
+  /** Grenades that the player carries. */
+  throwables: Record<ThrowableId, number> = { grenade: 0, smoke: 0 }
+  /** How the arms are held for a throw; the gun is put away meanwhile. */
+  throwPose: string | null = null
   /** What the player carries. */
   owned = new Set<WeaponId>(ALL_WEAPONS)
   /** Which main gun is in which place, so that it keeps its key when another is dropped. */
@@ -87,6 +91,7 @@ export class WeaponLogicSystem {
   private knifeAttacks = 0
   /** Seconds until the bolt is worked after a shot, or null when it isn't due. */
   private boltTimer: number | null = null
+  private readonly aimButton = new HeldButton()
   private wasAimPressed = false
   /** The press of the aim button that is going on, for telling a quick one in third person. */
   private aimPress: { time: number; closes: boolean } | null = null
@@ -99,6 +104,8 @@ export class WeaponLogicSystem {
   onBolt?: (time: number) => void
   /** The player is lying down. */
   isProne = false
+  /** The player leans out. */
+  isLeaning = false
   /** The clip the arms hold, or null. */
   armPose: string | null = null
 
@@ -122,6 +129,7 @@ export class WeaponLogicSystem {
     for (const id of this.hasAllGuns ? new Set([...guns, ...MAIN_GUNS]) : guns) this.own(id)
     this.loaded = fullMags()
     this.reserve = fullReserve(this.owned)
+    this.throwables = { grenade: THROWABLES_PER_LIFE, smoke: THROWABLES_PER_LIFE }
     this.scopes.fill()
     this.state = 'Idle'
     this.timer = 0
@@ -165,9 +173,10 @@ export class WeaponLogicSystem {
     return list.sort((a, b) => Number(a.key) - Number(b.key))
   }
 
-  /** Fill the bag with rounds; what is in the guns stays. */
+  /** Fill the bag with rounds and grenades; what is in the guns stays. */
   restock() {
     this.reserve = fullReserve()
+    this.throwables = { grenade: THROWABLES_PER_LIFE, smoke: THROWABLES_PER_LIFE }
   }
 
   /** Take away everything but the knife and these guns with the rounds in them, and draw the best one. */
@@ -179,6 +188,7 @@ export class WeaponLogicSystem {
       this.loaded[id] = guns[id] ?? 0
     }
     this.reserve = { rifle: 0, pistol: 0, rocket: 0, ...reserve }
+    this.throwables = { grenade: 0, smoke: 0 }
     this.scopes.clear()
     this.requestSwitch(this.best)
     if (this.hasAllGuns) this.takeAllGuns()
@@ -219,7 +229,7 @@ export class WeaponLogicSystem {
 
   /** The gun is pointed at something, so the hands can't let go of it. */
   get isAiming(): boolean {
-    return this.camera.ads || this.camera.nearsEye || this.hasJustFired || this.input.lmb || this.state === 'Reloading'
+    return this.throwPose !== null || this.camera.ads || this.camera.nearsEye || this.hasJustFired || this.input.lmb || this.state === 'Reloading'
   }
 
   /** True for a moment after a shot or a stab. */
@@ -259,8 +269,16 @@ export class WeaponLogicSystem {
     void this.onEquip(id)
   }
 
+  /** Take the hands off the gun: a reload stops, and so does aiming. */
+  interrupt() {
+    if (this.state === 'Reloading') this.state = 'Idle'
+    this.character.animator.cancelArmAction()
+    this.strikeTimer = null
+    this.dropAim()
+  }
+
   requestReload() {
-    if (this.state !== 'Idle') return
+    if (this.state !== 'Idle' || this.throwPose) return
     const s = this.stats
     if (this.loaded[this.current] >= s.magSize || this.spareRounds <= 0) return
     this.state = 'Reloading'
@@ -295,7 +313,7 @@ export class WeaponLogicSystem {
 
     const isMelee = this.current === 'knife'
     // The knife has nothing to aim.
-    const wantAds = this.readAimButton(dt) && !isMelee && this.state !== 'Reloading' && this.state !== 'Switching'
+    const wantAds = this.readAimButton(dt) && !isMelee && this.state !== 'Reloading' && this.state !== 'Switching' && !this.throwPose
     this.camera.ads = wantAds
     this.camera.scope = this.scopes.sightOn(this.current)
 
@@ -318,7 +336,7 @@ export class WeaponLogicSystem {
       }
     }
 
-    if (this.state === 'Idle' && this.input.lmb) {
+    if (this.state === 'Idle' && this.input.lmb && !this.throwPose) {
       const s = this.stats
       const interval = 60 / s.rpm
       if (this.timeSinceShot >= interval) {
@@ -341,14 +359,14 @@ export class WeaponLogicSystem {
       }
     }
 
-    this.armPose = this.pickArmPose(wantAds || this.camera.nearsEye)
+    this.armPose = this.throwPose ?? this.pickArmPose(wantAds || this.camera.nearsEye)
     this.character.animator.setArmPose(this.armPose)
   }
 
   /**
-   * Whether to aim. In first person that is while the button is held. In third
-   * person holding it aims over the shoulder, and a quick press opens the scope
-   * until the next press.
+   * Whether to aim. In first person, or if the player wants that in third person
+   * too, the button opens the scope. Otherwise holding it aims over the shoulder,
+   * and a quick press opens the scope until the next press.
    */
   private readAimButton(dt: number): boolean {
     const { camera } = this
@@ -357,27 +375,38 @@ export class WeaponLogicSystem {
     const released = !rmb && this.wasAimPressed
     this.wasAimPressed = rmb
 
-    if (camera.mode === 'FPP' || !this.scopes.sightOn(this.current) || this.state === 'Switching') {
-      camera.scopeOpen = false
+    if (this.state === 'Switching') this.aimButton.drop()
+    if (camera.mode === 'FPP' || settings.directScope || !this.scopes.sightOn(this.current) || this.state === 'Switching') {
+      const aims = this.aimButton.read(rmb, settings.aimButton, dt) || (settings.aimWhileLeaning && this.isLeaning)
+      camera.scopeOpen = aims && camera.mode === 'TPP' && settings.directScope
       this.aimPress = null
-      return rmb
+      return aims
     }
+    this.aimButton.drop()
     if (pressed) {
       this.aimPress = { time: 0, closes: camera.scopeOpen }
       camera.scopeOpen = false
     } else if (this.aimPress) {
       this.aimPress.time += dt
       if (released) {
-        if (this.aimPress.time < QUICK_PRESS && !this.aimPress.closes) camera.scopeOpen = true
+        if (this.aimPress.time < TAP_TIME && !this.aimPress.closes) camera.scopeOpen = true
         this.aimPress = null
       }
     }
     if (camera.scopeOpen) return true
     // A press that closes the scope doesn't aim unless it is held on.
-    return rmb && !(this.aimPress?.closes && this.aimPress.time < QUICK_PRESS)
+    return rmb && !(this.aimPress?.closes && this.aimPress.time < TAP_TIME)
   }
 
-  private act(clip: string, speed: number) {
+  /** Stop aiming, also after a tap. */
+  dropAim() {
+    this.aimButton.drop()
+    this.aimPress = null
+    this.camera.stopAiming()
+  }
+
+  /** Play a clip on the arms, here and for everyone else. */
+  act(clip: string, speed: number) {
     this.character.animator.playArmAction(clip, speed)
     this.onAction?.(clip, speed)
   }
