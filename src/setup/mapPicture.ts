@@ -6,8 +6,12 @@ import { readCanvas } from './readCanvas'
 const SIZE = 1024
 const CAMERA_HEIGHT = 200
 
-/** The map seen from straight above, north (-z) up, for the minimap. Leaves out what is in `hidden`. */
-export async function drawMapPicture(gl: WebGLRenderer, scene: Scene, halfExtent: number, hidden: Object3D[]): Promise<HTMLCanvasElement> {
+/**
+ * The map seen from straight above, north (-z) up, for the minimap. Leaves out what is in `hidden`.
+ * `onProgress` is about the shaders. Drawing then freezes the page for seconds, because it sends all
+ * pictures to the graphics chip; doing that bit by bit takes even longer.
+ */
+export async function drawMapPicture(gl: WebGLRenderer, scene: Scene, halfExtent: number, hidden: Object3D[], onProgress?: (done: number) => void, beforeDrawing?: () => Promise<void>): Promise<HTMLCanvasElement> {
   const camera = new OrthographicCamera(-halfExtent, halfExtent, halfExtent, -halfExtent, 1, CAMERA_HEIGHT * 2)
   camera.position.set(0, CAMERA_HEIGHT, 0)
   camera.up.set(0, 0, -1)
@@ -16,9 +20,10 @@ export async function drawMapPicture(gl: WebGLRenderer, scene: Scene, halfExtent
   const target = new WebGLRenderTarget(SIZE, SIZE, { samples: 4 })
   // Drawing into a picture takes shaders of its own.
   gl.setRenderTarget(target)
-  const prepared = prepareShaders(gl, scene.three, camera)
+  const prepared = prepareShaders(gl, scene.three, camera, onProgress)
   gl.setRenderTarget(null)
   await prepared
+  await beforeDrawing?.()
   const visible = hidden.map((object) => object.visible)
   const { fog } = scene.three
   const { toneMapping } = gl

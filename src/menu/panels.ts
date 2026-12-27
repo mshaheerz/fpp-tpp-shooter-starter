@@ -6,8 +6,7 @@ import { el, slider, stepper } from './dom'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
 
-/** The options shared by the main menu and the pause menu. */
-export function createSettingsPanel(): HTMLElement {
+function createSoundPanel(): HTMLElement {
   return el(
     'div',
     'options',
@@ -19,6 +18,13 @@ export function createSettingsPanel(): HTMLElement {
       min: 0, max: 1, step: 0.05, value: settings.ambience, format: percent,
       onInput: (ambience) => updateSettings({ ambience }),
     }),
+  )
+}
+
+function createGamePanel(): HTMLElement {
+  return el(
+    'div',
+    'options',
     slider('Mouse sensitivity', {
       min: MIN_SENSITIVITY, max: MAX_SENSITIVITY, step: 0.1, value: settings.sensitivity,
       format: (value) => value.toFixed(1),
@@ -44,11 +50,11 @@ function stepped<T>(choices: readonly T[], current: T, direction: -1 | 1): T {
 }
 
 /** How good the picture looks, for slow and fast computers. */
-export function createGraphicsPanel(): HTMLElement {
+function createGraphicsPanel(): HTMLElement {
   const panel = el(
     'div',
     'options',
-    stepper('Graphics', {
+    stepper('Quality', {
       get: () => {
         const level = graphicsLevel()
         return level ? NAMES[level] : 'Custom'
@@ -77,36 +83,71 @@ export function createGraphicsPanel(): HTMLElement {
   return panel
 }
 
-const CONTROLS: Array<[action: string, ...keys: string[]]> = [
-  ['Move', 'W', 'A', 'S', 'D'],
-  ['Sprint', 'Shift'],
-  ['Jump, climb', 'Space'],
-  ['Crouch', 'C'],
-  ['Lie down and crawl, get up', 'Z'],
-  ['Slide', 'C while sprinting'],
-  ['Lean (hold)', 'Q', 'E'],
-  ['Shoot', 'Left mouse'],
-  ['Aim', 'Hold right mouse'],
-  ['Scope in third person', 'Quick right click'],
-  ['Reload', 'R'],
-  ['Your two guns', '1', '2'],
-  ['Pistol, knife', '3', '4'],
-  ['Bag and scopes', 'B'],
-  ['Change guns', 'B after dying'],
-  ['Pick up, drive or get out', 'F'],
-  ['Use med kit', 'H'],
-  ['Whole map, players online', 'Hold Tab'],
-  ['Torch (at night)', 'T'],
-  ['Change view', 'V'],
-  ['Watch others after dying', 'Left click', 'Right click'],
-  ['Pause', 'Esc'],
+type Control = [action: string, ...keys: string[]]
+
+const CONTROLS: Array<[group: string, controls: Control[]]> = [
+  ['Moving', [
+    ['Move', 'W', 'A', 'S', 'D'],
+    ['Sprint', 'Shift'],
+    ['Jump, climb', 'Space'],
+    ['Crouch', 'C'],
+    ['Slide', 'C while sprinting'],
+    ['Lie down and crawl, get up', 'Z'],
+    ['Lean (hold)', 'Q', 'E'],
+  ]],
+  ['Fighting', [
+    ['Shoot', 'Left mouse'],
+    ['Aim', 'Hold right mouse'],
+    ['Scope in third person', 'Quick right click'],
+    ['Reload', 'R'],
+    ['Your two guns', '1', '2'],
+    ['Pistol, knife', '3', '4'],
+    ['Use med kit', 'H'],
+  ]],
+  ['Everything else', [
+    ['Bag and scopes', 'B'],
+    ['Pick up, drive or get out', 'F'],
+    ['Change view', 'V'],
+    ['Whole map, players online', 'Hold Tab'],
+    ['Torch (at night)', 'T'],
+    ['Pause', 'Esc'],
+  ]],
+  ['After dying', [
+    ['Change guns', 'B'],
+    ['Watch others', 'Left click', 'Right click'],
+  ]],
 ]
 
-export function createControlsList(): HTMLElement {
-  const list = el('dl', 'controls')
-  for (const [action, ...keys] of CONTROLS) {
-    const names = el('dd', '', ...keys.map((key) => el('kbd', '', key)))
-    list.append(el('div', '', el('dt', '', action), names))
+function createControlsList(): HTMLElement {
+  return el('div', 'controls', ...CONTROLS.map(([group, controls]) => {
+    const list = el('dl')
+    for (const [action, ...keys] of controls) {
+      list.append(el('div', '', el('dt', '', action), el('dd', '', ...keys.map((key) => el('kbd', '', key)))))
+    }
+    return el('section', '', el('h3', 'step-title', group), list)
+  }))
+}
+
+/** All settings, one group at a time. The main menu and the pause menu each have one. */
+export function createSettings(): HTMLElement {
+  const groups = ([
+    ['Graphics', createGraphicsPanel()],
+    ['Sound', createSoundPanel()],
+    ['Game', createGamePanel()],
+    ['Controls', createControlsList()],
+  ] as const).map(([name, panel]) => {
+    const button = el('button', 'group-button', name)
+    button.type = 'button'
+    button.dataset.nav = ''
+    button.addEventListener('click', () => open(panel))
+    return { button, panel }
+  })
+  const open = (chosen: HTMLElement) => {
+    for (const { button, panel } of groups) {
+      button.setAttribute('aria-pressed', String(panel === chosen))
+      panel.classList.toggle('hidden', panel !== chosen)
+    }
   }
-  return list
+  open(groups[0].panel)
+  return el('div', 'settings', el('nav', 'group-list', ...groups.map(({ button }) => button)), el('div', 'settings-panel', ...groups.map(({ panel }) => panel)))
 }

@@ -6,7 +6,7 @@ import {
 } from '../net/room'
 import type { RoomClient } from '../net/RoomClient'
 import type { ConditionsChoice } from '../weather/conditions'
-import { el, menuItem, stepper } from './dom'
+import { el, stepper } from './dom'
 
 const NAME_KEY = 'fppandtpp:name'
 const CODE_LENGTH = 5
@@ -25,7 +25,6 @@ export interface OnlineLobbyOptions {
   getSoldier: () => string
   /** Show the place to join from, or the room. */
   open: (screen: 'online' | 'room') => void
-  back: () => void
   showMap: (mapId: string) => void
   onStart: (room: RoomState) => void
   /** Shows the player's guns and opens the page to change them. */
@@ -64,17 +63,22 @@ export class OnlineLobby {
     this.code.input.addEventListener('keydown', ({ code }) => { if (code === 'Enter') this.join() })
     for (const notice of [this.joinNotice, this.roomNotice]) notice.setAttribute('role', 'status')
 
-    const small = (label: string, onClick: () => void) => {
-      const item = menuItem(label, onClick)
-      item.classList.add('is-small')
-      return item
+    const action = (label: string, onClick: () => void) => {
+      const button = el('button', 'action-button', label)
+      button.type = 'button'
+      button.dataset.nav = ''
+      button.addEventListener('click', onClick)
+      return button
     }
     this.joinScreen = el(
-      'section', 'menu-screen',
-      el('h2', 'screen-title', 'Play online'),
-      el('div', 'options', this.name.row, this.code.row),
+      'section', 'menu-screen join-screen',
+      el('div', 'options', this.name.row),
+      el(
+        'div', 'join-ways',
+        el('section', 'card', el('h2', 'card-title', 'Make a room'), el('p', '', 'You choose the map and the mode, and get a link to send to your friends.'), action('Make a room', () => this.create())),
+        el('section', 'card', el('h2', 'card-title', 'Join a friend'), el('p', '', 'Type the code of their room.'), this.code.row, action('Join room', () => this.join())),
+      ),
       this.joinNotice,
-      el('nav', 'menu-list', small('Join room', () => this.join()), small('Make a room', () => this.create()), small('Back', options.back)),
     )
 
     this.link.readOnly = true
@@ -87,7 +91,10 @@ export class OnlineLobby {
     copy.addEventListener('click', () => void this.copyLink(copy))
 
     this.settings = this.buildSettings()
-    this.start = menuItem('Start', () => this.connection.send({ t: 'start' }))
+    const leave = action('Leave room', () => this.leave())
+    leave.classList.add('is-quiet')
+    this.start = action('Start', () => this.connection.send({ t: 'start' }))
+    this.start.classList.add('start-button')
     this.roomScreen = el(
       'section', 'menu-screen room-screen',
       el('div', 'room-head', el('h2', 'screen-title', 'Room ', this.roomCode), el('div', 'room-invite', this.link, copy)),
@@ -97,7 +104,7 @@ export class OnlineLobby {
         el('div', 'options', ...this.settings.map(({ row }) => row), options.gunsRow),
       ),
       this.roomNotice,
-      el('nav', 'menu-list', this.start, this.waiting, small('Leave room', () => this.leave())),
+      el('nav', 'room-actions', this.start, this.waiting, leave),
     )
 
     connection.onRoom = (room) => this.showRoom(room)

@@ -17,9 +17,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 /** Marks what the arrow keys can move to. */
 const NAV = '[data-nav]'
 
-/** A large menu entry. */
-export function menuItem(label: string, onClick: () => void): HTMLButtonElement {
+/** A large menu entry, with what is behind it if the name doesn't say enough. */
+export function menuItem(label: string, onClick: () => void, hint = ''): HTMLButtonElement {
   const button = el('button', 'menu-item', el('span', '', label))
+  if (hint) button.append(el('small', '', hint))
   button.type = 'button'
   button.dataset.nav = ''
   button.addEventListener('click', onClick)

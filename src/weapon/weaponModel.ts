@@ -14,6 +14,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { WEAPONS, type WeaponId, type WeaponMount } from './WeaponData'
 import { dlog } from '../debug/log'
+import { noteDownload } from '../setup/downloads'
 
 /**
  * Weapon models, shared by the player and the enemies.
@@ -62,7 +63,7 @@ async function loadTemplate(id: WeaponId): Promise<Object3D> {
   const { modelUrl, name, mount } = WEAPONS[id]
   let raw: Object3D
   try {
-    raw = (await loader.loadAsync(modelUrl)).scene
+    raw = (await loader.loadAsync(modelUrl, noteDownload(modelUrl))).scene
   } catch (error) {
     console.warn(`[weapon] could not load ${modelUrl}, using a placeholder`, error)
     raw = buildPlaceholderWeapon(id)

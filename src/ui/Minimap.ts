@@ -14,11 +14,11 @@ export interface MinimapFrame {
   mates?: Vector3[]
 }
 
-const NAVY = 'rgba(22, 32, 47, 0.85)'
-const WHITE = '#f6f8fb'
-const YELLOW = '#ffc233'
+const NAVY = 'rgba(12, 23, 25, 0.85)'
+const WHITE = '#eef5f3'
+const GLOW = '#3fe6c0'
 const ORANGE = '#ff6b2c'
-const RED = '#e8432f'
+const RED = '#f2483d'
 const BLUE = '#5fb4ff'
 const GREEN = '#7fe08a'
 /** Seconds that someone who fired stays on the map. */
@@ -92,7 +92,7 @@ export class Minimap {
       ctx.arc(x, y, letter === 'N' ? 13 : 10, 0, Math.PI * 2)
       ctx.fill()
       ctx.font = this.font(letter === 'N' ? 20 : 15)
-      ctx.fillStyle = letter === 'N' ? YELLOW : WHITE
+      ctx.fillStyle = letter === 'N' ? GLOW : WHITE
       ctx.fillText(letter, x, y + 1)
     }
     ctx.restore()
@@ -132,7 +132,7 @@ export class Minimap {
       this.drawCircle(ctx, circles.next, WHITE, 2.5 * pixel)
     }
     for (const { x, z } of vehicles) {
-      ctx.fillStyle = '#16202f'
+      ctx.fillStyle = '#0c1719'
       ctx.fillRect(x - 5.5 * pixel, z - 5.5 * pixel, 11 * pixel, 11 * pixel)
       ctx.fillStyle = BLUE
       ctx.fillRect(x - 3.5 * pixel, z - 3.5 * pixel, 7 * pixel, 7 * pixel)
@@ -143,7 +143,7 @@ export class Minimap {
       ctx.fillStyle = GREEN
       ctx.fill()
       ctx.lineWidth = 2 * pixel
-      ctx.strokeStyle = '#16202f'
+      ctx.strokeStyle = '#0c1719'
       ctx.stroke()
     }
     for (const { x, z, age } of this.shots.values()) {
@@ -176,9 +176,9 @@ export class Minimap {
     ctx.lineTo(-size * 0.75, size * 0.8)
     ctx.closePath()
     ctx.lineWidth = 3
-    ctx.strokeStyle = '#16202f'
+    ctx.strokeStyle = '#0c1719'
     ctx.stroke()
-    ctx.fillStyle = YELLOW
+    ctx.fillStyle = GLOW
     ctx.fill()
   }
 }

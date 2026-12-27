@@ -16,7 +16,7 @@ import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { loadCharacterAssets, type CharacterAssets } from '../character/characterAssets'
 import { getCharacterDefinition } from '../character/characterRegistry'
 import { findBoneByAnySuffix } from '../character/rigHelpers'
-import { WEAPONS } from '../weapon/WeaponData'
+import { WEAPONS, type WeaponId } from '../weapon/WeaponData'
 import { createWeaponModel, mountWeapon } from '../weapon/weaponModel'
 
 /** Resting angle of the soldier, turned a little toward the menu. */
@@ -45,6 +45,8 @@ export class CharacterPreview {
   private canvas: HTMLCanvasElement | null = null
 
   private current: Object3D | null = null
+  private gun: Object3D | null = null
+  private gunId: WeaponId = 'ak47'
   private mixer: AnimationMixer | null = null
   private idleAction: AnimationAction | null = null
 
@@ -143,8 +145,7 @@ export class CharacterPreview {
     this.current = model
     this.angle = REST_ANGLE
 
-    const hand = findBoneByAnySuffix(model, ['RightHand'])
-    if (hand) void createWeaponModel('ak47').then((gun) => mountWeapon(gun, hand, WEAPONS.ak47.mount))
+    void this.holdGun()
 
     const clip = assets.clips.get('idle') ?? assets.clips.values().next().value ?? null
     if (clip) {
@@ -154,6 +155,25 @@ export class CharacterPreview {
     }
 
     this.frameCamera(model)
+  }
+
+  /** Put another gun in the soldier's hands. */
+  setGun(id: WeaponId) {
+    if (id === this.gunId) return
+    this.gunId = id
+    void this.holdGun()
+  }
+
+  private async holdGun() {
+    const { current: model, gunId } = this
+    if (!model) return
+    const gun = await createWeaponModel(gunId)
+    // Another soldier or gun was picked meanwhile.
+    if (model !== this.current || gunId !== this.gunId) return
+    this.gun?.removeFromParent()
+    this.gun = gun
+    const hand = findBoneByAnySuffix(model, ['RightHand'])
+    if (hand) mountWeapon(gun, hand, WEAPONS[gunId].mount)
   }
 
   /** Fit the model from the knees up, so it stands large in the menu. */

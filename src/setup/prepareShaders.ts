@@ -10,19 +10,28 @@ const INTERVAL = 15
  * things included. It works in the background, while drawing right away would
  * freeze the page until each one is done. The lights must be as they will be.
  */
-export async function prepareShaders(gl: WebGLRenderer, scene: Scene, camera: Camera) {
+export async function prepareShaders(gl: WebGLRenderer, scene: Scene, camera: Camera, onProgress?: (done: number) => void) {
   gl.compile(scene, camera)
   const giveUp = performance.now() + PATIENCE * 1000
-  while (!areReady(gl) && performance.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, INTERVAL))
+  // Those from before are ready already, and would make it look further than it is.
+  const waiting = unready(gl)
+  let left = waiting
+  while (left > 0 && performance.now() < giveUp) {
+    onProgress?.(1 - left / waiting)
+    await new Promise((resolve) => setTimeout(resolve, INTERVAL))
+    left = unready(gl)
+  }
+  onProgress?.(1)
 }
 
-function areReady({ info }: WebGLRenderer): boolean {
+/** How many shaders the driver is still working on. */
+function unready({ info }: WebGLRenderer): number {
   // three's types leave out `isReady`.
-  return (info.programs ?? []).every((program) => (program as WebGLProgram & { isReady(): boolean }).isReady())
+  return (info.programs ?? []).filter((program) => !(program as WebGLProgram & { isReady(): boolean }).isReady()).length
 }
 
 /** Send the scene's pictures to the graphics chip, a few at a time so the page stays responsive. */
-export async function uploadTextures(gl: WebGLRenderer, scene: Scene) {
+export async function uploadTextures(gl: WebGLRenderer, scene: Scene, onProgress?: (done: number) => void) {
   const textures = new Set<Texture>()
   scene.traverse((node) => {
     for (const material of [(node as Mesh).material ?? []].flat()) {
@@ -30,7 +39,9 @@ export async function uploadTextures(gl: WebGLRenderer, scene: Scene) {
     }
   })
   let start = performance.now()
+  let sent = 0
   for (const texture of textures) {
+    onProgress?.(sent++ / textures.size)
     if (texture.image) gl.initTexture(texture)
     if (performance.now() - start < 30) continue
     await new Promise((resolve) => setTimeout(resolve))
