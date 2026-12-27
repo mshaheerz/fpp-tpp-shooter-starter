@@ -276,7 +276,7 @@ async function main() {
   })
   const shooter = new WeaponShooter(physics, weapons, muzzleFx, decals, shells, weaponHitHandlers.onHit, weaponHitHandlers.onMuzzle,
     (from, direction, muzzle, stats) => {
-      audio.play(stats.sound, { volume: 1.2, rate: 0.55 })
+      audio.play(stats.sound)
       rockets.launch(from, direction, muzzle, player, player.body)
       getSquad().hearGunshot(from, direction, 0)
       getOnline()?.shot(stats, muzzle, direction, 0)
@@ -579,7 +579,7 @@ async function main() {
       onStep: onlineEffects.step,
       onShot: (shooter, weapon, muzzle, direction, length) => {
         if (weapon.isLauncher) {
-          audio.play(weapon.sound, { position: muzzle, volume: 1.2, rate: 0.55 })
+          audio.play(weapon.sound, { position: muzzle })
           rockets.launch(muzzle, direction, shooter.muzzle(new Vector3()), shooter, shooter.body)
           return
         }

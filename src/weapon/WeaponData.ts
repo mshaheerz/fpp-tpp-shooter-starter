@@ -37,7 +37,7 @@ export interface WeaponStats {
   /** What it is loaded with, or null for a blade. */
   ammo: AmmoKind | null
   /** What a shot sounds like. */
-  sound: 'ak47' | 'pistol' | 'sniper'
+  sound: 'ak47' | 'pistol' | 'sniper' | 'rocketLaunch'
   /** Fires rockets, which hurt by blowing up, instead of bullets. */
   isLauncher?: boolean
   /** The bolt is worked by hand after each shot: seconds until that begins, and how long it takes. */
@@ -177,7 +177,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     name: 'M7 rocket',
     stance: 'rifle',
     ammo: 'rocket',
-    sound: 'ak47',
+    sound: 'rocketLaunch',
     isLauncher: true,
     modelUrl: './assets/weapons/launcher.glb',
     magSize: 1,

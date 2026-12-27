@@ -120,6 +120,18 @@ export function explosion(rate: number): Samples {
   return sound.finish()
 }
 
+/** A rocket leaves its tube: a hollow pop, the roar of the motor, and a hiss that flies away. */
+export function rocketLaunch(rate: number): Samples {
+  const flies = (length: number) => (t: number) => Math.min(1, t / 0.07) * decay(t, length) * (0.85 + 0.15 * Math.sin(t * 173) * Math.sin(t * 91))
+  return new Sound(rate, 2.2, 81)
+    .tone(0, 0.22, 150, 48, 0.6, 0.003)
+    .noise(0, 0.12, 120, 1400, 0.5, (t) => decay(t, 0.07))
+    .noise(0.03, 1.6, 90, 700, 1.5, flies(1.1))
+    .noise(0.04, 1.9, 700, 3200, 1.3, flies(1.4))
+    .noise(0.05, 2.15, 2500, 8000, 0.4, flies(2))
+    .finish()
+}
+
 /** The ring is pulled out of a grenade and the lever springs off. */
 export function pin(rate: number): Samples {
   return new Sound(rate, 0.5, 78)
