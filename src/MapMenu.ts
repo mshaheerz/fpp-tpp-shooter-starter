@@ -5,6 +5,7 @@ import { clamp } from './common/math'
 import type { GameMode, SessionConfig } from './modes/session'
 import { CONDITIONS, type ConditionsChoice } from './weather/conditions'
 import { CharacterPreview } from './menu/CharacterPreview'
+import { createAbout, MAKER } from './menu/about'
 import { el, enableMenuKeys, focusEntry, menuItem, stepper } from './menu/dom'
 import { createGunPicker, createGunsRow } from './menu/GunPicker'
 import { OnlineLobby } from './menu/OnlineLobby'
@@ -30,7 +31,7 @@ export interface MenuSelection {
   session: SessionConfig
 }
 
-type Screen = 'home' | 'play' | 'online' | 'room' | 'loadout' | 'settings'
+type Screen = 'home' | 'play' | 'online' | 'room' | 'loadout' | 'settings' | 'about'
 
 /** The pages one can go to from anywhere in the menu, with what the home page says about them. */
 const ALL_PAGES: Array<{ screen: Screen; name: string; summary: string }> = [
@@ -38,6 +39,7 @@ const ALL_PAGES: Array<{ screen: Screen; name: string; summary: string }> = [
   { screen: 'online', name: 'Play online', summary: 'With friends, in a room' },
   { screen: 'loadout', name: 'Loadout', summary: 'Your guns and soldiers' },
   { screen: 'settings', name: 'Settings', summary: 'Graphics, sound, game and controls' },
+  { screen: 'about', name: 'About', summary: '' },
 ]
 const PAGES = ALL_PAGES.filter(({ screen }) => HAS_ONLINE || screen !== 'online')
 /** Pages with the soldier on them. */
@@ -105,6 +107,7 @@ export class MapMenu {
       room: this.lobby.roomScreen,
       loadout: this.buildLoadout(),
       settings: el('section', 'menu-screen settings-screen', createSettings()),
+      about: createAbout(),
     }
     this.buildTabs()
     this.root.append(this.tabs, ...Object.values(this.screens))
@@ -202,15 +205,21 @@ export class MapMenu {
   }
 
   private buildHome(): HTMLElement {
+    const maker = el('button', 'maker-line', `Made by ${MAKER}`, el('span', '', 'About'))
+    maker.type = 'button'
+    maker.dataset.nav = ''
+    maker.dataset.opens = 'about'
+    maker.addEventListener('click', () => this.goTo('about'))
     return el(
       'section',
       'menu-screen home-screen',
       el('h1', 'game-title', 'Ravok'),
-      el('nav', 'menu-list', ...PAGES.map(({ screen, name, summary }) => {
+      el('nav', 'menu-list', ...PAGES.filter(({ screen }) => screen !== 'about').map(({ screen, name, summary }) => {
         const item = menuItem(name, () => this.goTo(screen), summary)
         item.dataset.opens = screen
         return item
       })),
+      maker,
     )
   }
 

@@ -280,6 +280,21 @@ kbd + kbd { margin-left: 4px; }
 .controls dt { color: var(--muted); }
 .controls dd { margin: 0; white-space: nowrap; }
 
+/* About: who made the game, and whose work is in it. */
+#map-menu .maker-line, .maker-line { align-self: flex-start; margin: 0; padding: 6px 0; font-size: 18px; color: var(--muted); }
+.maker-line span { margin-left: 12px; color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
+#map-menu .maker-line:focus { color: var(--white); }
+#map-menu .maker-line:focus span { color: var(--glow); }
+.about-screen .card { width: min(860px, 100%); }
+.about-screen .card + .card { margin-top: 16px; }
+.about-screen p { margin-top: 10px; }
+.about-screen a { color: var(--white); text-underline-offset: 3px; }
+#map-menu .about-screen a:focus { background: var(--white); color: var(--ink); }
+.about-screen dl { margin: 10px 0 0; }
+.about-screen dl div { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+.about-screen dt { color: var(--muted); }
+.about-screen dd { margin: 0; }
+
 /* ── Playing online ──────────────────────────────────────────────────────── */
 
 .menu-screen.join-screen { display: grid; align-content: safe center; justify-items: start; gap: 20px; }
@@ -562,6 +577,8 @@ body:has(#bag-screen:not(.hidden), #gun-screen:not(.hidden)) #hud { opacity: 0.3
   .menu-screen { padding-block: 10px; }
 
   .menu-screen.home-screen { gap: 10px; }
+  #map-menu .maker-line, .maker-line { padding: 4px 0; font-size: 15px; }
+  .about-screen dl div { grid-template-columns: 150px minmax(0, 1fr); padding: 4px 0; }
   .game-title { font-size: 42px; }
   #map-menu .menu-item, #pause-menu .menu-item { min-width: 260px; margin-left: -14px; padding: 6px 30px 7px 14px; font-size: 24px; }
   .menu-item small { font-size: 14px; }

@@ -1,4 +1,5 @@
 import type AudioManager from '../audio/AudioManager'
+import { MAKER } from './about'
 import { el, enableMenuKeys, focusEntry, menuItem } from './dom'
 import { createSettings } from './panels'
 
@@ -22,7 +23,7 @@ export class PauseMenu {
     this.restart = menuItem('Restart', actions.restart)
     this.quit = menuItem('Quit to menu', actions.quit)
     this.root.append(
-      el('div', 'pause-main', this.title, el('nav', 'menu-list', menuItem('Resume', actions.resume), this.settingsItem, this.restart, this.quit)),
+      el('div', 'pause-main', this.title, el('nav', 'menu-list', menuItem('Resume', actions.resume), this.settingsItem, this.restart, this.quit), el('p', 'maker-line', `Ravok, made by ${MAKER}`)),
       this.settings,
     )
     enableMenuKeys(this.root, audio)
