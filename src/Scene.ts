@@ -970,7 +970,7 @@ export interface MapBuilder {
   /**
    * Drop a pre-authored monolithic GLB into the map. Per-mesh trimesh colliders
    * are built automatically. Use for Blender / SketchUp scenes you exported as
-   * one file (e.g. `RP_MAP_1.glb`). `scale` / `yOffset` adjust if the source
+   * one file (e.g. `my_map.glb`). `scale` / `yOffset` adjust if the source
    * units or pivot are off.
    */
   loadGlb: (url: string, opts?: { scale?: number; yOffset?: number }) => Promise<void>

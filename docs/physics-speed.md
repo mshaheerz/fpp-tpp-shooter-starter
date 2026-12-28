@@ -31,4 +31,4 @@ is running, so numbers from different days don't match.
 
 `--json <file>` also saves the paths the player walks, how the car drives and the answers to all queries,
 to check that a new engine behaves the same and not only runs faster. Besides that, walk and crouch up the
-stairs of Team deathmatch 2 (x -5, z -18), which is the first thing to break.
+metal stairs in Scrap Yard. Stairs are the first thing to break.

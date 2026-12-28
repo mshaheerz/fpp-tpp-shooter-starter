@@ -66,12 +66,6 @@ export const MAPS: MapMeta[] = [
     description: 'A walled arena packed with containers and ramps.',
     modes: ['tdm'],
   },
-  {
-    id: 'deathmatch2',
-    name: 'Team deathmatch 2',
-    description: 'A wide scrapyard with towers and wrecks to climb.',
-    modes: ['tdm'],
-  },
   ...CUSTOM_MAPS.map((map) => ({
     id: map.id,
     name: map.name,
@@ -106,8 +100,6 @@ export async function loadMap(id: string): Promise<MapDefinition | null> {
         return (await import('./industrialYard')).industrialYard
       case 'deathmatch1':
         return (await import('./deathmatch1')).deathMatch1
-      case 'deathmatch2':
-        return (await import('./deathmatch2')).deathMatch2
       default: {
         const custom = CUSTOM_MAPS.find((map) => map.id === id)
         if (custom) return (await import('./customMap')).defineCustomMap(custom)

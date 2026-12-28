@@ -50,7 +50,6 @@ All CC0. The recordings were cut, mixed and levelled for the game.
 | File | Source | License |
 | --- | --- | --- |
 | `lowpoly__fps__tdm__game__map_by_resoforge.glb` | [LOWPOLY \| FPS \| TDM \| GAME \| MAP by ResoForge](https://sketchfab.com/3d-models/lowpoly-fps-tdm-game-map-by-resoforge-d41a19f699ea421a9aa32b407cb7537b) by [ResoForge](https://sketchfab.com/aslbekburonbey) (Space_One). Its size is changed in the game | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| `RP_MAP_1.glb` | Not known yet. If you made it or know where it's from, please open an issue | Not known yet |
 
 The other maps were made for this game from the models below.
 
