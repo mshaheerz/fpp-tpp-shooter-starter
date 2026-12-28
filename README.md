@@ -2,7 +2,7 @@
 
 Ravok is an open source **first-person and third-person shooter (FPS / TPS) that runs in the browser, on computers and phones**, written in TypeScript with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine. It has online multiplayer rooms, a battle royale mode, bots that take cover, drivable cars and a tank, a race track, weather, ragdolls, foot IK and its own map editor. Play it, learn from it, or use it as a starter for your own web game.
 
-**[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play on a phone](#playing-on-a-phone) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md)
+**[Play the demo](https://fpp-tpp-shooter-starter.vercel.app)** · [Run it yourself](#quick-start) · [Play on a phone](#playing-on-a-phone) · [Play with friends](#playing-online) · [How it works](#how-it-works) · [Contribute](CONTRIBUTING.md) · [Support](#support-ravok)
 
 The demo is for playing alone against bots. Online rooms need the [game's own server](#playing-online).
 
@@ -523,6 +523,15 @@ public/assets/     Models, animations, sounds and map layouts
 ## Contributing
 
 Bug reports, ideas, maps and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. If you find the project useful, a star helps others find it.
+
+## Support Ravok
+
+Ravok is free. If you enjoy it, you can help pay for its development:
+
+- [Buy me a coffee](https://buymeacoffee.com/mshaheerz)
+- [Play or donate on itch.io](https://mshaheerz.itch.io/ravok)
+
+A star on GitHub, or telling a friend about the game, helps too.
 
 ## License and credits
 
