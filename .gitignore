@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-game-sites
+ravok-game-sites.zip
 .DS_Store
 *.log
 .vite

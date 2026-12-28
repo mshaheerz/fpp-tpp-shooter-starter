@@ -72,6 +72,7 @@ import { loadLayout } from './maps/layoutLoader'
 import { findPlayerSpawn } from './maps/playerSpawn'
 import type { MapLayout } from './maps/layoutTypes'
 import { createOnlineEffects, showHit } from './setup/onlineEffects'
+import { HAS_ONLINE } from './net/hasOnline'
 import { OnlineMatch } from './net/OnlineMatch'
 import { RoomClient } from './net/RoomClient'
 import { createBackgroundTimer } from './net/backgroundTimer'
@@ -150,7 +151,7 @@ async function main() {
     initialSelection = await pickInitialMap(mapMenu, loadMap, ({ mapId, session }) => {
       void input.capture()
       beginLoading(LOADING_PLANS.firstMatch, mapId, session)
-    }, params.get('join'))
+    }, HAS_ONLINE ? params.get('join') : null)
   }
 
   let selectedCharacters = initialSelection.characterSelection

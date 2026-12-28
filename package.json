@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:game-sites": "tsc --noEmit && vite build --mode game-sites",
     "preview": "vite preview",
     "start": "tsx server/index.ts",
     "online": "node --import tsx scripts/online.ts",

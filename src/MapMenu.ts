@@ -8,6 +8,7 @@ import { CharacterPreview } from './menu/CharacterPreview'
 import { el, enableMenuKeys, focusEntry, menuItem, stepper } from './menu/dom'
 import { createGunPicker, createGunsRow } from './menu/GunPicker'
 import { OnlineLobby } from './menu/OnlineLobby'
+import { HAS_ONLINE } from './net/hasOnline'
 import type { RoomClient } from './net/RoomClient'
 import { mapPicture, MODES } from './menu/modes'
 import { createSettings } from './menu/panels'
@@ -32,12 +33,13 @@ export interface MenuSelection {
 type Screen = 'home' | 'play' | 'online' | 'room' | 'loadout' | 'settings'
 
 /** The pages one can go to from anywhere in the menu, with what the home page says about them. */
-const PAGES: Array<{ screen: Screen; name: string; summary: string }> = [
+const ALL_PAGES: Array<{ screen: Screen; name: string; summary: string }> = [
   { screen: 'play', name: 'Play', summary: 'On your own, against bots' },
   { screen: 'online', name: 'Play online', summary: 'With friends, in a room' },
   { screen: 'loadout', name: 'Loadout', summary: 'Your guns and soldiers' },
   { screen: 'settings', name: 'Settings', summary: 'Graphics, sound, game and controls' },
 ]
+const PAGES = ALL_PAGES.filter(({ screen }) => HAS_ONLINE || screen !== 'online')
 /** Pages with the soldier on them. */
 const WITH_SOLDIER: Screen[] = ['home', 'loadout']
 

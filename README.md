@@ -498,6 +498,7 @@ public/assets/     Models, animations, sounds and map layouts
 |---|---|
 | `npm run dev` | Development server with the game, rooms and Studio |
 | `npm run build` | Checks the types and builds into `dist/` |
+| `npm run build:game-sites` | Makes `ravok-game-sites.zip` for sites such as itch.io, without the Map Studio and online play |
 | `npm start` | Serves the built game and online rooms |
 | `npm run online` | Builds and serves the game, with a public Cloudflare link |
 | `npm run studio` | Opens the Map Studio |
