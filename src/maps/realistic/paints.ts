@@ -167,9 +167,8 @@ export const NAMED: Record<string, Paint> = {
   grass: ['grass', 0x9fb070],
 }
 
-/** The one-file arenas: by the name of the part and its colour, or by the colour alone. */
+/** The one-file arena, Team deathmatch 1: by the name of the part and its colour, or by the colour alone. */
 const ARENA: [RegExp, Paint][] = [
-  // Team deathmatch 1
   [/^BigBox.*:material_9/, ['corrugated', 0xa4472f]],
   [/^BigBox.*:material_6/, ['corrugated', 0xa87a34]],
   [/^Box.*:material_6/, ['wood', 0xd8a870]],
@@ -182,21 +181,7 @@ const ARENA: [RegExp, Paint][] = [
   [/:(material_8|stair|barier)$/, ['concrete', 0xe0ddd6]],
   [/:material_11$/, ['concrete', 0x8e8c88]],
   [/:(material|3\.0|3010|3015|Point)/, ['wood', 0xffffff]],
-  // Team deathmatch 2
-  [/^(Cube|Pallet|Wood).*:ORANGE$/, ['wood', 0xe0b48a]],
-  [/^Concrete_Barrier/, ['concrete', 0xf0ede6]],
-  [/^(Cylinder).*:DARK/, ['rubber', 0x333130]],
-  [/^(Wall|Room|Cube).*:WHITE-EF$/, ['concrete', 0xe0ddd6]],
-  [/^CAR/, ['rust', 0xa8402e]],
-  [/:YELLOW$/, ['brick', 0xc8b4a6]],
-  [/:WHITE-EF$/, ['rust', 0xd0d0cc]],
-  [/:(DARK-2|DARK)$/, ['rust', 0x4c4c4a]],
-  [/:BLUE$/, ['rust', 0x2f6590]],
-  [/:RED$/, ['rust', 0xb4382a]],
-  [/:ORANGE$/, ['rust', 0xb8622a]],
-  [/:WOOD$/, ['wood', 0xffffff]],
-  [/:D-W-50$/, ['slabs', 0xd8d6d0]],
-  [/:(plane|PLANE)$/, ['asphalt', 0xffffff]],
+  [/:plane$/, ['asphalt', 0xffffff]],
 ]
 
 export const arenaPaint = (part: string, color: string): Paint =>

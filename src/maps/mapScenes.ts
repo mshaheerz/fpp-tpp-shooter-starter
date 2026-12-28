@@ -31,7 +31,6 @@ export const MAP_SCENES = {
   suburbanStreet: { kind: 'props', groundSize: 260, groundColor: 0x7a8a66, realistic: { surface: 'grass', tint: 0xa8c078 } },
   industrialYard: { kind: 'props', groundSize: 220, groundColor: 0x595c52, realistic: { surface: 'gravel', tint: 0xb4b2ae } },
   deathmatch1: { kind: 'glb', file: 'lowpoly__fps__tdm__game__map_by_resoforge.glb', scale: 4, realistic: true },
-  deathmatch2: { kind: 'glb', file: 'RP_MAP_1.glb', scale: 0.7, realistic: true },
 } as const satisfies Record<string, MapScene>
 
 export interface CustomMap {

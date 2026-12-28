@@ -62,7 +62,7 @@ Open http://localhost:5173, choose **Play**, pick a mode and a map, and press **
 | **A timed lap on the race track** | **The whole map with the next safe zone (Tab)** |
 | ![White race car on the race track, coming up to a bend, with the lap time on top](docs/images/race-track.webp) | ![Map of Pine Valley with roads, houses, woods and the safe zone circle](docs/images/battleground-map.webp) |
 | **Choosing a mode and a map** | **Choosing guns and soldiers** |
-| ![Play page of the menu with four modes, six maps and the match options](docs/images/menu.webp) | ![Loadout page with four main guns and a soldier](docs/images/loadout.webp) |
+| ![Play page of the menu with four modes, five maps and the match options](docs/images/menu.webp) | ![Loadout page with four main guns and a soldier](docs/images/loadout.webp) |
 
 **One place in six kinds of weather:** real clouds, sunset, night, rain, fog and rainy night.
 
@@ -88,7 +88,6 @@ Before free roam and team deathmatch, offline or online, you pick two main guns 
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
 | Team deathmatch 1 | Team deathmatch | A walled arena with containers and ramps |
-| Team deathmatch 2 | Team deathmatch | A wide scrapyard with towers and wrecks |
 
 Maps made in the Studio are drafts, which the menu leaves out until you press **Publish** there. Those with a play area of 120 m or more, measured from the middle, are offered for Battleground and get cars. Smaller ones are offered for Team deathmatch.
 
