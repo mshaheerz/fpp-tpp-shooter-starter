@@ -168,7 +168,7 @@ export class Scene {
     this.bounced.begin()
     this.contactShadows.update(this.three, camera.position)
     // Don't draw what the haze hides anyway.
-    const far = Math.min(CAMERA_FAR, (this.three.fog as Fog).far + BEHIND_HAZE)
+    const far = settings.endAtHaze ? Math.min(CAMERA_FAR, (this.three.fog as Fog).far + BEHIND_HAZE) : CAMERA_FAR
     if (camera.far === far) return
     camera.far = far
     camera.updateProjectionMatrix()

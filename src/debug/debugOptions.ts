@@ -112,6 +112,7 @@ export function createOptions({ renderer: { gl }, scene, cam, weather, logic }: 
     (value) => tryOut({ resolution: Number(value) as Graphics['resolution'] }), chosen('resolution'))
   choice('VIEW_DISTANCE', 'View distance', VIEW_DISTANCES, () => settings.viewDistance,
     (value) => tryOut({ viewDistance: value as Graphics['viewDistance'] }), chosen('viewDistance'))
+  toggle('END_AT_HAZE', 'Stop drawing at the haze', () => settings.endAtHaze, (endAtHaze) => tryOut({ endAtHaze }), chosen('endAtHaze'))
   const textures = createTextureSharpness()
   number('TEXTURE_SHARPNESS', 'Slanted textures (0 = usual)', [0, gl.capabilities.getMaxAnisotropy(), 1], () => textures.current, (value) => textures.set(scene, value), { isSlow: true })
 

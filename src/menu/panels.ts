@@ -168,6 +168,10 @@ function createGraphicsPanel(): HTMLElement {
       get: () => NAMES[settings.viewDistance],
       step: (direction) => updateSettings({ viewDistance: stepped(VIEW_DISTANCES, settings.viewDistance, direction) }),
     }),
+    stepper('Stop drawing at the haze', {
+      get: () => (settings.endAtHaze ? 'On' : 'Off'),
+      step: () => updateSettings({ endAtHaze: !settings.endAtHaze }),
+    }),
   )
   // One row changes the others, and there is a panel in both menus.
   watchSettings(() => { for (const row of panel.children) row.dispatchEvent(new Event('refresh')) })
