@@ -54,8 +54,10 @@ const SHADOW_HALF_SIZE = 40
 const SHADOW_MAP_SIZE = { low: 1024, high: 2048 }
 /** Where the haze starts and hides everything (m). Maps with a larger play area get more. */
 const FOG = { near: 30, far: 160 }
-/** Beyond this the camera draws nothing, so the haze must end before it. */
+/** The camera never draws beyond `CAMERA_FAR`, so the haze must end before it. */
 const MAX_FOG_FAR = 340
+/** How far (m) behind the end of the haze the camera still draws. */
+const BEHIND_HAZE = 5
 /** How much closer the haze is with the short view distance. */
 const NEAR_VIEW = 0.6
 const TRUNK_RADIUS = 0.3
@@ -165,8 +167,8 @@ export class Scene {
   beforeDraw(camera: PerspectiveCamera) {
     this.bounced.begin()
     this.contactShadows.update(this.three, camera.position)
-    // With the short view distance, don't draw what the haze hides anyway.
-    const far = settings.viewDistance === 'near' ? (this.three.fog as Fog).far + 5 : CAMERA_FAR
+    // Don't draw what the haze hides anyway.
+    const far = Math.min(CAMERA_FAR, (this.three.fog as Fog).far + BEHIND_HAZE)
     if (camera.far === far) return
     camera.far = far
     camera.updateProjectionMatrix()
