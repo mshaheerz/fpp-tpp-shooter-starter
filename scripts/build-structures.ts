@@ -33,6 +33,7 @@ const COLORS = {
   sackDark: 0x9d8b62,
   grass: 0x6f8a4e,
   earth: 0x7f8f55,
+  rope: 0xb99d6b,
 } as const
 type Color = keyof typeof COLORS
 
@@ -68,6 +69,18 @@ class Model {
     this.quad(color, c, d, h, g)
     this.quad(color, b, c, g, f)
     this.quad(color, d, a, e, h)
+  }
+
+  /** An upright column with flat sides; `topRadius` differs for a cone. */
+  column(color: Color, [x, y1, z]: Vec, y2: number, radius: number, sides: number, topRadius = radius) {
+    const ring = (y: number, r: number, i: number): Vec => {
+      const angle = (i / sides) * Math.PI * 2
+      return [x + r * Math.cos(angle), y, z - r * Math.sin(angle)]
+    }
+    for (let i = 0; i < sides; i++) {
+      this.quad(color, ring(y1, radius, i), ring(y1, radius, i + 1), ring(y2, topRadius, i + 1), ring(y2, topRadius, i))
+      this.triangle(color, [x, y2, z], ring(y2, topRadius, i), ring(y2, topRadius, i + 1))
+    }
   }
 
   save(name: string) {
@@ -275,6 +288,147 @@ function hill(name: keyof typeof HILLS) {
   model.save(name)
 }
 
+// The parkour parts. People walk along z, and a course is 1 m high.
+const COURSE = 1
+
+/** Narrow wood to balance on. Its ends rest on trestles, platforms or containers. */
+function plank(name: string, width: number, length: number, thick: number) {
+  const model = new Model()
+  model.box('plank', [-width / 2, 0, -length / 2], [width / 2, thick, length / 2])
+  model.save(name)
+}
+
+/** A narrow way up, high at -z. */
+function beamRamp() {
+  const model = new Model()
+  const [half, length] = [0.2, 4]
+  model.box('plank', [-half, COURSE - 0.1, -length / 2], [half, COURSE, length / 2], COURSE)
+  // Cleats across it, low enough to walk over.
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8
+    const y = COURSE * (1 - t)
+    model.box('plankDark', [-half, y, -length / 2 + t * length - 0.03], [half, y + 0.025, -length / 2 + t * length + 0.03])
+  }
+  model.box('beam', [-half, 0, -length / 2 + 0.02], [half, COURSE - 0.1, -length / 2 + 0.12])
+  model.save('ramp-beam-wood')
+}
+
+/** Holds up planks: the top is one thickness below the course. */
+function trestle() {
+  const model = new Model()
+  const top = COURSE - 0.12
+  model.box('beam', [-0.6, top - 0.14, -0.15], [0.6, top, 0.15])
+  for (const x of [-0.55, 0.43]) for (const z of [-0.3, 0.18]) model.box('beam', [x, 0, z], [x + 0.12, top - 0.14, z + 0.12])
+  for (const x of [-0.55, 0.43]) model.box('plankDark', [x, 0.3, -0.18], [x + 0.12, 0.4, 0.18])
+  model.save('trestle-wood')
+}
+
+/** Planks with gaps that hang between two ends, with a rope on each side. */
+function hangingBridge() {
+  const model = new Model()
+  const [length, half, sag, boards] = [8, 0.6, 0.55, 26]
+  const low = (z: number) => sag * (z / (length / 2)) ** 2
+  for (let i = 0; i < boards; i++) {
+    const z = -length / 2 + ((i + 0.5) * length) / boards
+    const y = low(z)
+    model.box(i % 3 === 1 ? 'plankDark' : 'plank', [-half, y, z - 0.125], [half, y + 0.06, z + 0.125])
+  }
+  const pieces = 16
+  for (const side of [-1, 1]) {
+    const x = side * (half + 0.03)
+    for (let i = 0; i < pieces; i++) {
+      const [z1, z2] = [-length / 2 + (i * length) / pieces, -length / 2 + ((i + 1) * length) / pieces]
+      for (const [lift, thick] of [[0, 0.05], [0.95, 0.05]]) {
+        model.box('rope', [x - 0.025, low(z1) + lift, z1], [x + 0.025, low(z1) + lift + thick, z2], low(z1) - low(z2))
+      }
+      if (i) model.box('rope', [x - 0.012, low(z1), z1 - 0.012], [x + 0.012, low(z1) + 0.95, z1 + 0.012])
+    }
+    for (const z of [-length / 2, length / 2 - 0.1]) model.box('beam', [x - 0.05, sag - 0.25, z], [x + 0.05, sag + 1.1, z + 0.1])
+  }
+  model.save('bridge-hanging-wood')
+}
+
+/** A closed plywood box with battens, to vault, climb and stack. */
+function block(name: string, width: number, height: number, depth: number) {
+  const model = new Model()
+  const [x, z] = [width / 2, depth / 2]
+  model.box('plank', [-x + 0.02, 0, -z + 0.02], [x - 0.02, height - 0.06, z - 0.02])
+  model.box('plankDark', [-x, height - 0.06, -z], [x, height, z])
+  for (const sx of [-x, x - 0.1]) for (const sz of [-z, z - 0.1]) model.box('beam', [sx, 0, sz], [sx + 0.1, height - 0.06, sz + 0.1])
+  model.save(name)
+}
+
+/** A slope to run up; the high end is at -z. */
+function wedge() {
+  const model = new Model()
+  const [x, z] = [1, 1.2]
+  model.quad('plank', [-x, 0, z], [x, 0, z], [x, COURSE, -z], [-x, COURSE, -z])
+  model.quad('plankDark', [x, 0, -z], [-x, 0, -z], [-x, COURSE, -z], [x, COURSE, -z])
+  model.triangle('plankDark', [x, 0, z], [x, 0, -z], [x, COURSE, -z])
+  model.triangle('plankDark', [-x, 0, -z], [-x, 0, z], [-x, COURSE, -z])
+  model.save('wedge-wood')
+}
+
+function post(name: string, height: number, radius: number, sides: number, color: Color, topRadius = radius) {
+  const model = new Model()
+  model.column(color, [0, 0, 0], height, radius, sides, topRadius)
+  model.save(name)
+}
+
+/** Steps of different heights and depths, up and down again. */
+function unevenSteps() {
+  const model = new Model()
+  const steps = [[0.14, 0.5], [0.38, 0.45], [0.5, 0.7], [0.82, 0.4], [1, 1.1], [0.72, 0.5], [0.55, 0.35], [0.2, 0.6]]
+  let z = steps.reduce((sum, [, depth]) => sum + depth, 0) / 2
+  steps.forEach(([height, depth], i) => {
+    model.box(i % 2 ? 'concreteDark' : 'concrete', [-1, 0, z - depth], [1, height, z])
+    z -= depth
+  })
+  model.save('steps-uneven')
+}
+
+/** A low round hill of concrete. */
+function dome() {
+  const model = new Model()
+  const [radius, height, rings, sides] = [1.8, 0.8, 8, 24]
+  const at = (ring: number, side: number): Vec => {
+    const [t, angle] = [ring / rings, (side / sides) * Math.PI * 2]
+    return [t * radius * Math.cos(angle), height * Math.cos((t * Math.PI) / 2), t * radius * Math.sin(angle)]
+  }
+  for (let ring = 0; ring < rings; ring++) {
+    for (let side = 0; side < sides; side++) model.quad('concrete', at(ring, side), at(ring, side + 1), at(ring + 1, side + 1), at(ring + 1, side))
+  }
+  model.save('dome-concrete')
+}
+
+/** A pipe that lies across the way. */
+function pipe() {
+  const model = new Model()
+  const [half, radius, sides] = [1.5, 0.45, 20]
+  const at = (x: number, i: number): Vec => {
+    const angle = (i / sides) * Math.PI * 2
+    return [x, radius + radius * Math.sin(angle), radius * Math.cos(angle)]
+  }
+  for (let i = 0; i < sides; i++) {
+    model.quad('concrete', at(-half, i + 1), at(-half, i), at(half, i), at(half, i + 1))
+    model.triangle('concreteDark', [half, radius, 0], at(half, i + 1), at(half, i))
+    model.triangle('concreteDark', [-half, radius, 0], at(-half, i), at(-half, i + 1))
+  }
+  model.save('pipe-concrete')
+}
+
+/** A wall with one opening to climb through, `sill` above the ground. */
+function windowWall(name: string, sill: number) {
+  const model = new Model()
+  const [x, z, top, half] = [1.5, 0.12, 3.1, 0.65]
+  const head = sill + 1.3
+  model.box('plank', [-x, 0, -z], [x, sill, z])
+  model.box('plank', [-x, head, -z], [x, top, z])
+  model.box('plankDark', [-x, sill, -z], [-half, head, z])
+  model.box('plankDark', [half, sill, -z], [x, head, z])
+  model.save(name)
+}
+
 mkdirSync(OUT, { recursive: true })
 rampWood()
 rampConcrete()
@@ -285,4 +439,25 @@ bridgeWood()
 container('container-red', 'red', 'redDark')
 container('container-blue', 'blue', 'blueDark')
 sandbags()
+plank('plank-wood', 0.4, 4, 0.06)
+plank('beam-wood', 0.25, 4, 0.12)
+plank('beam-long-wood', 0.3, 8, 0.2)
+beamRamp()
+trestle()
+hangingBridge()
+block('block-wood-low', 2, 0.5, 1)
+block('block-wood-middle', 2, 1, 1)
+block('block-wood-high', 2, 1.6, 1.4)
+block('block-wood-tall', 2, 2.2, 1.4)
+block('hurdle-wood', 2.4, 0.9, 0.2)
+wedge()
+post('post-wood', COURSE, 0.25, 16, 'beam')
+post('post-wood-low', 0.4, 0.3, 16, 'beam')
+post('post-hexagon', 0.7, 0.6, 6, 'concrete')
+post('cone-concrete', 0.6, 0.9, 20, 'concreteDark', 0.35)
+unevenSteps()
+dome()
+pipe()
+windowWall('window-wood', 1)
+windowWall('window-wood-high', 1.5)
 for (const name of Object.keys(HILLS) as (keyof typeof HILLS)[]) hill(name)

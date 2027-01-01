@@ -6975,14 +6975,6 @@
       "asset": "prototype/Models/GLB format/wall.glb",
       "x": -94,
       "y": 0,
-      "z": 98.313,
-      "rotY": 0,
-      "scale": 4
-    },
-    {
-      "asset": "prototype/Models/GLB format/wall.glb",
-      "x": -94,
-      "y": 0,
       "z": 102.188,
       "rotY": 0,
       "scale": 4
@@ -7424,60 +7416,876 @@
       "scale": 7.5
     },
     {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -102.535,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 73.088,
-      "rotY": 0.503,
-      "scale": 6.5
+      "z": 31.95,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -103.166,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 109.286,
-      "rotY": 5.905,
-      "scale": 6.5
+      "z": 35.85,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
-      "x": -102.725,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 89.66,
-      "rotY": 1.527,
-      "scale": 6.5
+      "z": 39.75,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -100.672,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 55.01,
-      "rotY": 0.807,
-      "scale": 6.5
+      "z": 43.65,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineDefaultA.glb",
-      "x": -105.354,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 45.349,
-      "rotY": 0.828,
-      "scale": 6.5
+      "z": 47.55,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_oak.glb",
-      "x": -100.583,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 100.119,
-      "rotY": 5.077,
-      "scale": 6.5
+      "z": 51.45,
+      "rotY": 0,
+      "scale": 4
     },
     {
-      "asset": "nature/Models/GLB format/tree_pineRoundA.glb",
-      "x": -107.781,
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
       "y": 0,
-      "z": 64.423,
-      "rotY": 0.05,
-      "scale": 6.5
+      "z": 55.35,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 59.25,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 63.15,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 67.05,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 70.95,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 74.85,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 78.75,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 82.65,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 86.55,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 90.45,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 94.35,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 98.25,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 102.15,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -117,
+      "y": 0,
+      "z": 106.05,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -115.083,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -111.25,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -107.417,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -103.583,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -99.75,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -95.917,
+      "y": 0,
+      "z": 30,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -115.083,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -111.25,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -107.417,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -103.583,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -99.75,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -95.917,
+      "y": 0,
+      "z": 108,
+      "rotY": 1.571,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 32,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 36,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 40,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "prototype/Models/GLB format/wall.glb",
+      "x": -94,
+      "y": 0,
+      "z": 44,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-wood.glb",
+      "x": -113.5,
+      "y": 0,
+      "z": 94,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -113.5,
+      "y": 0,
+      "z": 89.4,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-long-wood.glb",
+      "x": -113.5,
+      "y": 2.6,
+      "z": 83.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -113.5,
+      "y": 0,
+      "z": 77.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/bridge-hanging-wood.glb",
+      "x": -113.5,
+      "y": 1.99,
+      "z": 71.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/platform-wood.glb",
+      "x": -113.5,
+      "y": 0,
+      "z": 65.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/stairs-metal.glb",
+      "x": -113.5,
+      "y": 0,
+      "z": 61.835,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-beam-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 94,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 91.9,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 88,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 84,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 80,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 73,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 65,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-wood.glb",
+      "x": -109,
+      "y": 0.88,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-wood.glb",
+      "x": -109,
+      "y": 0.88,
+      "z": 86,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/plank-wood.glb",
+      "x": -109,
+      "y": 0.88,
+      "z": 82,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-wood.glb",
+      "x": -108,
+      "y": 0.88,
+      "z": 78.25,
+      "rotY": -0.524,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/trestle-wood.glb",
+      "x": -107,
+      "y": 0,
+      "z": 76.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-wood.glb",
+      "x": -108,
+      "y": 0.88,
+      "z": 74.75,
+      "rotY": 0.524,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/bridge-hanging-wood.glb",
+      "x": -109,
+      "y": 0.39,
+      "z": 69,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 64.3,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -108.8,
+      "y": 0,
+      "z": 63.45,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -109.2,
+      "y": 0,
+      "z": 62.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -108.8,
+      "y": 0,
+      "z": 61.75,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -109.2,
+      "y": 0,
+      "z": 60.9,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -108.8,
+      "y": 0,
+      "z": 60.05,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 59.2,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/ramp-beam-wood.glb",
+      "x": -109,
+      "y": 0,
+      "z": 57,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-low.glb",
+      "x": -104,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/hurdle-wood.glb",
+      "x": -104,
+      "y": 0,
+      "z": 84.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -104,
+      "y": 0,
+      "z": 79,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/sandbags.glb",
+      "x": -104,
+      "y": 0,
+      "z": 73.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/window-wood.glb",
+      "x": -104,
+      "y": 0,
+      "z": 68,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/pipe-concrete.glb",
+      "x": -104,
+      "y": 0,
+      "z": 62,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/window-wood-high.glb",
+      "x": -104,
+      "y": 0,
+      "z": 56.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-high.glb",
+      "x": -104,
+      "y": 0,
+      "z": 51.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-tall.glb",
+      "x": -104,
+      "y": 0,
+      "z": 50.1,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -104,
+      "y": 0,
+      "z": 48.9,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/steps-uneven.glb",
+      "x": -98,
+      "y": 0,
+      "z": 90,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/dome-concrete.glb",
+      "x": -98,
+      "y": 0,
+      "z": 85,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/cone-concrete.glb",
+      "x": -98,
+      "y": 0,
+      "z": 81.3,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-hexagon.glb",
+      "x": -98.55,
+      "y": 0,
+      "z": 78.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-hexagon.glb",
+      "x": -97.45,
+      "y": 0,
+      "z": 78.1,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-hexagon.glb",
+      "x": -98.3,
+      "y": 0,
+      "z": 77.2,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-hexagon.glb",
+      "x": -97.2,
+      "y": 0,
+      "z": 76.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/wedge-wood.glb",
+      "x": -98,
+      "y": 0,
+      "z": 73.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/wedge-wood.glb",
+      "x": -98,
+      "y": 0,
+      "z": 71.2,
+      "rotY": 3.142,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -98.15,
+      "y": 0,
+      "z": 68.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -97.85,
+      "y": 0,
+      "z": 67.55,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -98.15,
+      "y": 0,
+      "z": 66.6,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -97.85,
+      "y": 0,
+      "z": 65.65,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -98.15,
+      "y": 0,
+      "z": 64.7,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/post-wood-low.glb",
+      "x": -97.85,
+      "y": 0,
+      "z": 63.75,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-low.glb",
+      "x": -98,
+      "y": 0,
+      "z": 61,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -98,
+      "y": 0,
+      "z": 60,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-high.glb",
+      "x": -98,
+      "y": 0,
+      "z": 58.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "survival/Models/GLB format/resource-planks.glb",
+      "x": -98,
+      "y": 0,
+      "z": 55.5,
+      "rotY": 0,
+      "scale": 4
+    },
+    {
+      "asset": "nature/Models/GLB format/log.glb",
+      "x": -98,
+      "y": 0,
+      "z": 52.535,
+      "rotY": 1.571,
+      "scale": 4.5
+    },
+    {
+      "asset": "structures/Models/GLB format/pipe-concrete.glb",
+      "x": -98,
+      "y": 0,
+      "z": 49.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-red.glb",
+      "x": -111,
+      "y": 0,
+      "z": 44,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/container-blue.glb",
+      "x": -111,
+      "y": 0,
+      "z": 35.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-long-wood.glb",
+      "x": -112,
+      "y": 2.6,
+      "z": 39.75,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/beam-long-wood.glb",
+      "x": -109.6,
+      "y": 2.6,
+      "z": 39.75,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -107.5,
+      "y": 0,
+      "z": 44,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-high.glb",
+      "x": -107.3,
+      "y": 0,
+      "z": 35.5,
+      "rotY": 1.571,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-tall.glb",
+      "x": -102.5,
+      "y": 0,
+      "z": 42,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-high.glb",
+      "x": -100.5,
+      "y": 0,
+      "z": 42,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -98.5,
+      "y": 0,
+      "z": 42,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-low.glb",
+      "x": -98.5,
+      "y": 0,
+      "z": 41,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/wedge-wood.glb",
+      "x": -102.5,
+      "y": 0,
+      "z": 36.5,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/block-wood-middle.glb",
+      "x": -102.5,
+      "y": 0,
+      "z": 34.8,
+      "rotY": 0,
+      "scale": 1
+    },
+    {
+      "asset": "structures/Models/GLB format/dome-concrete.glb",
+      "x": -98,
+      "y": 0,
+      "z": 35.5,
+      "rotY": 0,
+      "scale": 1
     }
   ],
   "soft": [

@@ -150,6 +150,7 @@ export const NAMED: Record<string, Paint> = {
   plank: ['wood', 0xffffff],
   plankDark: ['wood', 0xcfc6ba],
   beam: ['wood', 0x9c8a78],
+  rope: ['sack', 0xd8c49a],
   concrete: ['concrete', 0xffffff],
   concreteDark: ['concrete', 0xd2cec8],
   steel: ['rust', 0x8d918f],

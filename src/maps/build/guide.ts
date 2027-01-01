@@ -47,6 +47,7 @@ Settings for enemies: "face", "turn", "health" (default 100), "territory" (how f
 - Add height: ramps, stairs, platforms, containers and hills. Enemies use them too, if a ramp or stairs lead up.
 - Platforms, containers, ramps and stairs are all 2.6 m high. The front (+z) of ramps and stairs is the low end. Put the high end against a platform: at turn 0, a platform-wood at [0, 0] takes a ramp-wood at [0, 4.6] or stairs-metal at [0, 3.95].
 - For things on top, set "y": 2.6 on a platform, 5.2 on a second storey. A bridge-wood goes at "y": 2.6 with its ends on two containers, or at 2.35 between two platforms 8 m apart.
+- Parkour: people walk along z. A plank-wood or beam-wood goes at "y": 0.88 with its ends on two trestle-wood 4 m apart, a ramp-beam-wood leads up to them, and a bridge-hanging-wood goes at 0.39 beside them, or at 1.99 between two platforms 8 m apart.
 - Hills are 2.4, 5.5 and 3 m high (small, large, long) with a flat top of about a fifth of their width. Clear the place first, and give what stands on them a "y".
 
 ## Example

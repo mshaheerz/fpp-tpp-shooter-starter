@@ -116,6 +116,29 @@ export const CATALOG: Record<string, { label: string; asset: string }[]> = {
     'Hill large': 'hill-large',
     'Hill long': 'hill-long',
   }),
+  'Parkour': kit('structures', {
+    'Plank': 'plank-wood',
+    'Beam': 'beam-wood',
+    'Beam long': 'beam-long-wood',
+    'Beam ramp': 'ramp-beam-wood',
+    'Trestle': 'trestle-wood',
+    'Hanging bridge': 'bridge-hanging-wood',
+    'Block low': 'block-wood-low',
+    'Block middle': 'block-wood-middle',
+    'Block high': 'block-wood-high',
+    'Block tall': 'block-wood-tall',
+    'Hurdle': 'hurdle-wood',
+    'Wedge': 'wedge-wood',
+    'Post': 'post-wood',
+    'Post low': 'post-wood-low',
+    'Post six-sided': 'post-hexagon',
+    'Cone': 'cone-concrete',
+    'Uneven steps': 'steps-uneven',
+    'Dome': 'dome-concrete',
+    'Pipe': 'pipe-concrete',
+    'Window low': 'window-wood',
+    'Window high': 'window-wood-high',
+  }),
   'Vehicles': kit('cars', {
     'Sedan': 'sedan',
     'SUV': 'suv',
@@ -171,7 +194,7 @@ export const isRoadTile = (asset: string) => /\/(road-|tile-)/.test(asset)
 export const ROAD_TILE_Y = -0.05
 
 /** Things to walk on, whose shape is far from the box around them. */
-export const isClimbable = (asset: string) => /structures\/.*\/(ramp|stairs|platform|bridge|hill)-/.test(asset)
+export const isClimbable = (asset: string) => /structures\/.*\/(ramp|stairs|platform|bridge|hill|plank|beam|trestle|block|wedge|post|steps|dome)-/.test(asset)
 
 export const REACTIVE_HP: Record<Reactive, number> = { crate: 70, barrel: 120, target: 40 }
 

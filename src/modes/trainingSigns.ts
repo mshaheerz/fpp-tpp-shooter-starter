@@ -32,6 +32,12 @@ const SIGNS: SignPlace[] = [
   { title: 'Grenades', hint: isTouch ? 'Tap it, hold fire, let go' : 'G, then hold and let go left click', at: [-55.2, 89], width: 3.4, turn: Math.PI / 2 },
   { title: 'Smoke', hint: isTouch ? 'Tap the arrow for smoke' : 'X, then left click', at: [-84, 86.5], width: 3.4 },
   { title: 'Grenades', hint: '15, 25 and 35 m', at: [-64, 86.5], width: 3.4 },
+  { title: 'Parkour', hint: 'Through the grenade yard', at: [-52.8, 102.6], width: 3.4, turn: Math.PI / 2 },
+  { title: 'Parkour', hint: 'Jump to climb, sprint to flow', at: [-92.4, 102.6], width: 3.4, turn: Math.PI / 2 },
+  { title: 'High bridge', hint: 'Mind the edge', at: [-113.5, 97.2], width: 2.6 },
+  { title: 'Balance', hint: 'Walk slowly on the beams', at: [-109, 97.2], width: 2.6 },
+  { title: 'Run and climb', hint: 'Sprint, jump at each one', at: [-104, 97.2], width: 2.6 },
+  { title: 'Steps and shapes', hint: 'Watch your feet', at: [-98, 97.2], width: 2.6 },
   { title: 'Race track', hint: 'F to drive', at: [51, 91], width: 3.4, turn: -Math.PI / 2 },
 ]
 

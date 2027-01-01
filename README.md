@@ -83,7 +83,7 @@ Before free roam and team deathmatch, offline or online, you pick two main guns 
 |---|---|---|
 | Pine Valley | Free roam, Battleground | Farms, a factory and pine woods between hills, with cars on the roads |
 | Scrap Yard | Free roam, Team deathmatch | Tight lanes between walls, containers and wrecks |
-| Training Ground | Training | A firing range, courses for sliding, leaning and climbing, a yard for grenades, and a race track |
+| Training Ground | Training | A firing range, courses for sliding, leaning and climbing, a parkour area with beams and hanging bridges, a yard for grenades, and a race track |
 | Shooting Range | Free roam, Team deathmatch | Crossroads with targets, crates and barrels |
 | Suburban Street | Team deathmatch | Close fights between houses, gardens and fences |
 | Industrial Yard | Team deathmatch | An open yard with low cover, ringed by factories |
