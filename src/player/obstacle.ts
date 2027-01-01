@@ -50,6 +50,8 @@ const WINDOW_HEIGHT = 2.8
 const TUCKED = { radius: 0.24, half: 0.16 }
 /** Where the body comes down behind it, past its back edge: first the place for someone who runs. */
 const LAND_FAR = 0.85
+const LAND_FURTHEST = 1.3
+const LONG_DROP = 1.1
 const LAND_NEAR = CAPSULE_RADIUS + 0.1
 /** How far past the edge a runner ends up on top. */
 const PERCH_FAR = 0.85
@@ -61,10 +63,11 @@ const SIDE_PROBE = 0.16
 /**
  * Measure what is in front of a player whose feet are at `feet` and who wants to go in `direction`
  * (horizontal, length 1). Null if there is nothing to climb within `reach` of the middle of the body.
- * Someone `running` comes down further behind it if there is room.
+ * Someone `running` comes down further behind it if there is room. Lower than `minHeight` above the feet,
+ * it is no obstacle.
  */
 export function measureObstacle(
-  physics: PhysicsSystem, body: RAPIER.RigidBody, feet: Point, direction: Point, reach: number, running = false, maxHeight = CLIMB_MAX_HEIGHT,
+  physics: PhysicsSystem, body: RAPIER.RigidBody, feet: Point, direction: Point, reach: number, running = false, minHeight = STEP_MAX_HEIGHT,
 ): Obstacle | null {
   const at = (from: Point, along: number, y: number, way: Point = direction) => ({ x: from.x + way.x * along, y, z: from.z + way.z * along })
   const look = (height: number, far: number) => {
@@ -74,7 +77,9 @@ export function measureObstacle(
 
   // The front: what is closest, from above a step up to the chest.
   let front = null
-  for (const height of [STEP_MAX_HEIGHT + 0.06, 0.66, 0.9, 1.2, 1.5]) {
+  const heights = [STEP_MAX_HEIGHT + 0.06, 0.66, 0.9, 1.2, 1.5]
+  if (minHeight < STEP_MAX_HEIGHT) heights.unshift(minHeight + 0.02, 0.2, 0.33)
+  for (const height of heights) {
     const hit = look(height, reach)
     if (hit && (!front || hit.toi < front.toi - 0.02)) front = hit
   }
@@ -87,7 +92,7 @@ export function measureObstacle(
   const wall = front.toi
   let top: Point | null = null
   let room = 0
-  for (let height = STEP_MAX_HEIGHT + 0.02; height <= maxHeight + PROBE_STEP; height += PROBE_STEP) {
+  for (let height = minHeight + 0.02; height <= CLIMB_MAX_HEIGHT + PROBE_STEP; height += PROBE_STEP) {
     const from = { x: feet.x, y: feet.y + height, z: feet.z }
     if (physics.raycastMap(from, direction, wall + HOLD_DEPTH + 0.06)) continue
     const inside = at(front.point, HOLD_DEPTH, feet.y + height, ahead)
@@ -102,7 +107,7 @@ export function measureObstacle(
   }
   if (!top) return null
   const height = top.y - feet.y
-  if (height <= STEP_MAX_HEIGHT || height > maxHeight) return null
+  if (height <= minHeight || height > CLIMB_MAX_HEIGHT) return null
 
   const edge = new Vector3(front.point.x, top.y, front.point.z)
   const depth = measureDepth(physics, edge, ahead)
@@ -110,7 +115,9 @@ export function measureObstacle(
   const perchAt = (along: number) => findPerch(physics, body, edge, ahead, depth, room, along)
   const perch = (running && depth > 1.2 && perchAt(PERCH_FAR)) || perchAt(Math.min(CAPSULE_RADIUS + 0.1, depth / 2))
   const across = (behind: number) => findWayAcross(physics, body, edge, ahead, depth, room, behind)
-  const beyond = depth >= MAX_DEPTH ? null : (running && across(LAND_FAR)) || across(LAND_NEAR)
+  let beyond = depth >= MAX_DEPTH ? null : (running && across(LAND_FAR)) || across(LAND_NEAR)
+  // On a longer way down, a runner gets further.
+  if (running && beyond && beyond.drop > LONG_DROP) beyond = across(LAND_FURTHEST) ?? beyond
   if (!perch && !beyond) return null
   // The body has to get up there in front of it.
   const rise = edge.y + 0.5 - (feet.y + CAPSULE_HALF_HEIGHT + CAPSULE_RADIUS)
