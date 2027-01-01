@@ -41,6 +41,15 @@ const magnifiedFov = (fov: number, zoom: number) => MathUtils.radToDeg(2 * Math.
 /** `value` after moving toward 1 or 0, which takes `up` or `down` seconds from end to end. */
 const approach = (value: number, on: boolean, up: number, down: number, dt: number) => MathUtils.clamp(value + (on ? dt / up : -dt / down), 0, 1)
 
+/** Room (m) the view over the shoulder needs on all sides, so that it never sees into a wall. */
+const SHOULDER_ROOM = 0.12
+/** It stops this far (m) short of touching a wall, or it couldn't move along it. */
+const WALL_GAP = 0.02
+/** After a wall beside the player ends, the view goes back out at this speed (m/s). */
+const SHOULDER_RETURN = 1.2
+/** With the view closer (m) than this to the middle of the head, the head would fill the picture. */
+const HEAD_SIZE = 0.3
+
 /** Behind someone lying down, the camera is this much (m) higher, to see over the body. */
 const PRONE_RISE = 0.32
 
@@ -109,6 +118,10 @@ export class CameraRig {
   scopeView: ScopeView | null = null
   /** 0 behind the shoulder, 1 at the eye, which is where scopes are used in third person, too. */
   private glide = 0
+  /** How much closer (m) to the head a wall beside the player keeps the view. */
+  private pulledIn = 0
+  /** In third person, walls have pushed the view right up to the head. */
+  private isSqueezed = false
   /** Like `adsFactor`, for aiming without a scope. */
   private ironSight = 0
 
@@ -203,6 +216,11 @@ export class CameraRig {
     return this.mode === 'FPP' || this.glide > AT_HEAD
   }
 
+  /** The head would be in the way of the view. */
+  get hidesHead(): boolean {
+    return this.isAtHead || this.isSqueezed
+  }
+
   shake(amount: number) {
     this.shakeAmount = Math.min(0.5, this.shakeAmount + amount)
   }
@@ -286,8 +304,10 @@ export class CameraRig {
     if (this.mode === 'FPP') {
       this.three.position.copy(eye)
     } else {
+      this.pulledIn = Math.max(0, this.pulledIn - SHOULDER_RETURN * dt)
       if (glideBefore !== this.glide) this.keepAim(glideBefore, eye, playerPos, physics, playerBody)
       this.placeBetween(this.three.position, this.glide, eye, playerPos, physics, playerBody)
+      this.isSqueezed = this.three.position.distanceTo(_anchor.copy(playerPos).add(this.eyeOffset)) < HEAD_SIZE
     }
     // Over the shoulder the picture stays level.
     const lean = this.mode === 'FPP' ? 1 : smooth(this.glide, AT_HEAD - 0.1, 1)
@@ -328,28 +348,32 @@ export class CameraRig {
     const right = _right.copy(forward).cross(_up.set(0, 1, 0)).normalize()
     const anchor = _anchor.copy(playerPos).add(this.eyeOffset)
     if (this.prone > 0) anchor.y += physics.spherecast(anchor, _up.set(0, 1, 0), this.tppShapecastRadius, PRONE_RISE * this.prone, playerBody)
+    // Each way is checked for walls: a bullet fired from inside one would hit it.
     anchor.addScaledVector(right, this.shoulderSide(anchor, right, physics, playerBody))
-      .addScaledVector(_up.set(0, 1, 0), this.shoulderOffset.y)
+    const up = _up.set(0, 1, 0)
+    anchor.addScaledVector(up, this.freeWay(anchor, up, this.shoulderOffset.y, physics, playerBody))
 
-    // Push the camera back from there, but not into walls.
     const backDir = _back.copy(forward).multiplyScalar(-1)
     const reach = MathUtils.lerp(settings.cameraDistance, this.tppAimDistance, this.ironSight)
-    const toi = physics.spherecast(anchor, backDir, this.tppShapecastRadius, reach, playerBody)
-    out.copy(anchor).addScaledVector(backDir, Math.max(0.4, toi - 0.05) * (1 - smooth(glide, 0, AT_HEAD)))
+    const back = this.freeWay(anchor, backDir, reach, physics, playerBody)
+    out.copy(anchor).addScaledVector(backDir, back * (1 - smooth(glide, 0, AT_HEAD)))
     return out.lerp(eye, smooth(glide, AT_HEAD - 0.1, 1))
   }
 
-  /** How far to the right of the head the shoulder view is. Leaning takes it out to that side, but not into a wall. */
+  /** How far to the right of the head the shoulder view is. Leaning takes it out to that side. Walls keep it closer. */
   private shoulderSide(head: Vector3, right: Vector3, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody): number {
-    const usual = this.shoulderOffset.x
-    if (this.lean === 0) return usual
-    const side = Math.sign(this.lean)
-    const wanted = MathUtils.lerp(usual, side * (LEAN_REACH + LEAN_CAMERA), Math.abs(this.lean))
-    // Still on the way across from the right shoulder.
-    if (wanted * side <= 0) return wanted
-    const free = physics.spherecast(head, _side.copy(right).multiplyScalar(side), this.tppShapecastRadius, wanted * side, playerBody)
-    // Upright, the right shoulder isn't checked for walls, so come to that bit by bit.
-    return side > 0 ? MathUtils.lerp(Math.max(free, usual), free, this.lean) : -free
+    const wanted = MathUtils.lerp(this.shoulderOffset.x, Math.sign(this.lean) * (LEAN_REACH + LEAN_CAMERA), Math.abs(this.lean))
+    const side = Math.sign(wanted)
+    const distance = Math.abs(wanted)
+    const free = this.freeWay(head, _side.copy(right).multiplyScalar(side), distance, physics, playerBody)
+    this.pulledIn = Math.max(this.pulledIn, distance - free)
+    return side * Math.max(0, distance - this.pulledIn)
+  }
+
+  /** How far the view can go from `from` before it gets to a wall, up to `distance`. */
+  private freeWay(from: Vector3, direction: Vector3, distance: number, physics: PhysicsSystem, playerBody?: RAPIER.RigidBody): number {
+    const free = physics.spherecast(from, direction, SHOULDER_ROOM, distance + WALL_GAP, playerBody)
+    return Math.max(0, free - WALL_GAP)
   }
 
   /**

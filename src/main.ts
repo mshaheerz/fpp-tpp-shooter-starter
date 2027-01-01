@@ -307,7 +307,7 @@ async function main() {
   }
 
   const applyMode = () => {
-    showHead(!cam.isAtHead)
+    showHead(!cam.hidesHead)
     character.weight.enabled = cam.mode === 'TPP'
     updateStance()
   }
@@ -914,7 +914,7 @@ async function main() {
     throwing.showPath()
     // The view may just have moved into the head.
     if (cam.scoped) character.object.visible = false
-    if (player.alive && isHeadShown === cam.isAtHead) showHead(!cam.isAtHead)
+    if (player.alive && isHeadShown === cam.hidesHead) showHead(!cam.hidesHead)
     playerSounds.update(dt, cam.three.position, cam.getForward(_forwardTmp))
     hitFx.eye.copy(cam.three.position)
     weather.update(dt, cam.three, garage.driving, player.alive, () => (getOnline()?.others ?? getSquad().members).flatMap(({ torch }) => torch ?? []))
