@@ -147,7 +147,10 @@ async function make(url: string, simple: Object3D, scale: number, kind: number):
   const maker = PLANTS[name]?.[kind] ?? MAKERS[name]
   if (maker) {
     const { min, max } = boundsOf(simple, scale)
-    return build(maker(max.sub(min)), scale)
+    const group = await build(maker(max.sub(min)), scale)
+    // Makers put the ground at 0, but some simple props begin below their origin and are raised by that much.
+    for (const mesh of group.children) mesh.position.y = min.y / scale
+    return group
   }
   const shape = new Shape()
   const paint = painterFor(url)
