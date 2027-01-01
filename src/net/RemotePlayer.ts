@@ -5,10 +5,11 @@ import { StepTracker } from '../audio/StepTracker'
 import type { Blow } from '../character/Ragdoll'
 import { getCharacterDefinition } from '../character/characterRegistry'
 import { disposeSkeletons } from '../character/rigHelpers'
-import { ThirdPersonCharacter } from '../character/ThirdPersonCharacter'
+import { ThirdPersonCharacter, type LedgePose } from '../character/ThirdPersonCharacter'
 import { lerp, wrapAngle } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { MAX_ARMOR, takenByVest } from '../Player'
+import { keepsGun } from '../player/climbMotion'
 import { headShift } from '../player/lean'
 import { LyingBody, type Lying } from '../player/prone'
 import { CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS, EYE_HEIGHT_FRACTION, PLAYER_MAX_HP, PRONE_HALF_HEIGHT } from '../player/movementConstants'
@@ -69,6 +70,8 @@ export class RemotePlayer implements Combatant {
   private readonly poses = new Timeline<PersonPose>(DELAY)
   private readonly steps = new StepTracker()
   private pose: PersonPose | null = null
+  /** What they hold on to, with the time in it blended like their place. */
+  private ledge: LedgePose | undefined
   private pitch = 0
   /** They just died; the body falls once it can be seen. */
   private falls: { blow?: Blow } | null = null
@@ -197,7 +200,7 @@ export class RemotePlayer implements Combatant {
     this.advance()
     this.body.setNextKinematicTranslation(this.position)
     const speed = Math.hypot(this.velocity.x, this.velocity.z)
-    const walks = this.alive && !this.car && !this.pose?.ledge && this.has(POSE_FLAGS.grounded) && !this.has(POSE_FLAGS.sliding)
+    const walks = this.alive && !this.car && !this.ledge && this.has(POSE_FLAGS.grounded) && !this.has(POSE_FLAGS.sliding)
     if (this.steps.update(speed, walks && !this.lying, dt)) this.deps.onStep(this, speed * (this.has(POSE_FLAGS.crouching) ? 0.4 : 1))
   }
 
@@ -213,6 +216,8 @@ export class RemotePlayer implements Combatant {
     const t = jumps ? 1 : sample.t
     // What doesn't blend changes halfway.
     this.pose = t < 0.5 ? from : to
+    this.ledge = this.pose.ledge && { ...this.pose.ledge }
+    if (this.ledge && from.ledge?.climb && to.ledge?.climb && !jumps && to.ledge.time > from.ledge.time) this.ledge.time = lerp(from.ledge.time, to.ledge.time, t)
     this.position.set(lerp(from.p[0], to.p[0], t), lerp(from.p[1], to.p[1], t), lerp(from.p[2], to.p[2], t))
     this.velocity.set(lerp(from.v[0], to.v[0], t), lerp(from.v[1], to.v[1], t), lerp(from.v[2], to.v[2], t))
     if (overdue > STALE) this.velocity.set(0, 0, 0)
@@ -263,17 +268,18 @@ export class RemotePlayer implements Combatant {
     }
     if (pose.w !== this.weapon) this.hold(pose.w)
     weapons.setScope(pose.w, pose.s ?? null)
-    character.animator.setArmPose(pose.ledge ? null : pose.arms)
+    const { ledge } = this
+    const holdsGun = !ledge || (!!ledge.climb && keepsGun(ledge.climb))
+    character.animator.setArmPose(ledge ? null : pose.arms)
     const throws = pose.arms?.startsWith('throw') ?? false
-    weapons.setVisible(!pose.ledge && !throws)
+    weapons.setVisible(holdsGun && !throws)
     weapons.update(dt)
     character.update(
       this.position, this.velocity, this.has(POSE_FLAGS.grounded), this.has(POSE_FLAGS.jumping), this.yaw, dt,
-      pose.ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding), lying: this.lying, aiming: this.has(POSE_FLAGS.aiming) },
+      ledge, this.bodyTop, this.has(POSE_FLAGS.crouching), { lean: this.lean, sliding: this.has(POSE_FLAGS.sliding), lying: this.lying, aiming: this.has(POSE_FLAGS.aiming) },
     )
-    if (pose.ledge) return
-    character.applySpineAim(this.pitch)
-    if (!throws) character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
+    if (!ledge) character.applySpineAim(this.pitch)
+    if (holdsGun && !throws) character.holdWeapon(weapons.getCurrentObject(), weapons.getCurrentId())
   }
 
   private hold(id: WeaponId) {

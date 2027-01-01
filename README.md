@@ -129,7 +129,7 @@ Maps made in the Studio are drafts, which the menu leaves out until you press **
 | Left / right click, or arrow keys, after dying | Watch the next / previous player still alive; the mouse looks around |
 | Esc / M | Pause: resume, restart, settings, quit to menu |
 
-**Climbing:** hold W at a wall while in the air to grab its edge and climb. Let go of W to stay hanging, then use A / D to move along, W or Space to climb up, and S or Ctrl to drop.
+**Climbing:** press Space in front of something up to 2.45 m high. Depending on its height you step up, push yourself up with your hands or climb it. Running at something low takes you over it, and windows are climbed through. At a taller wall, hold W while in the air to grab its edge and climb. Let go of W to stay hanging, then use A / D to move along, W or Space to climb up, and S or Ctrl to drop.
 
 **Driving:** W A S D to drive, Space for the handbrake.
 
@@ -340,7 +340,7 @@ The player is a capsule in the physics engine. While it stands on the ground, gr
 
 ![Soldier hanging from the edge of a red container](docs/images/ledge.webp)
 
-Taller edges can be grabbed and climbed ([ledge.ts](src/player/ledge.ts)). The numbers are in [movementConstants.ts](src/player/movementConstants.ts).
+What is in the way is measured first ([obstacle.ts](src/player/obstacle.ts)): its height, its depth, the room above it and the ground behind it. That decides how the player gets onto, over or through it ([climbMotion.ts](src/player/climbMotion.ts)), and hands and feet are placed on it ([ClimbPose.ts](src/character/ClimbPose.ts)). Taller edges can be grabbed and climbed ([ledge.ts](src/player/ledge.ts)). Standing at an edge, the feet look for solid ground ([foothold.ts](src/character/foothold.ts)). The numbers are in [movementConstants.ts](src/player/movementConstants.ts).
 
 ### Bots
 

@@ -281,7 +281,7 @@ export class OnlineMatch implements Match {
 
   private ownPose(): PersonPose {
     const { player, cam, logic, garage } = this.deps
-    const { mode } = player
+    const { climb } = player
     const flags = (player.grounded ? POSE_FLAGS.grounded : 0) | (player.jumping ? POSE_FLAGS.jumping : 0) | (player.crouching ? POSE_FLAGS.crouching : 0)
       | (player.slide.active ? POSE_FLAGS.sliding : 0) | (logic.isAiming ? POSE_FLAGS.aiming : 0) | (this.deps.isTorchOn() ? POSE_FLAGS.torch : 0)
     return {
@@ -289,8 +289,8 @@ export class OnlineMatch implements Match {
       f: flags, b: brief(player.capsuleBottomOffset), w: logic.current, s: logic.scopes.on(logic.current) ?? undefined, arms: logic.armPose,
       lean: brief(player.lean) || undefined,
       lie: player.prone.active ? [brief(player.prone.yaw), brief(player.prone.slope)] : undefined,
-      ledge: mode === 'hanging' || mode === 'climbing'
-        ? { mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined,
+      // The position is that of the last step, so the time must be, too.
+      ledge: player.ledgePose && { ...player.ledgePose, ...(climb.current && { time: brief(climb.time) }) },
       car: garage.driving ? [garage.driving.id, packAll(garage.driving.pose)] : undefined,
     }
   }

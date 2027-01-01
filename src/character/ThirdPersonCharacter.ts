@@ -25,11 +25,13 @@ import { HandGrip } from './HandGrip'
 import { LegIK } from './LegIK'
 import { SLIDE_HIPS, SlidePose } from './SlidePose'
 import { PronePose } from './PronePose'
+import { ClimbPose } from './ClimbPose'
 import { Ragdoll, type Fall } from './Ragdoll'
 import { BodyWeight } from './BodyWeight'
 import type { Lying } from '../player/prone'
+import { RUNNING, type Climb } from '../player/climbMotion'
 import type { PhysicsSystem } from '../PhysicsSystem'
-import { clamp, wrapAngle } from '../common/math'
+import { clamp, smooth, wrapAngle } from '../common/math'
 import { CROUCHED_TOP, JUMP_VELOCITY, LEDGE_SHIMMY_SPEED } from '../player/movementConstants'
 
 // Three.js's GLTFLoader replaces ':' with '' in bone names by default, so the
@@ -41,6 +43,8 @@ const CHEST_LEVELLING = 0.7
 /** Leaning out: how far (m) the hips go to the side, and how far (radians) the back bends. */
 const LEAN_HIPS = 0.18
 const LEAN_BEND = 0.4
+/** Walking, the feet stay on an edge; from the second speed (m/s) on they run past it. */
+const EDGE_SPEEDS = [1.8, 3.2] as const
 
 /** What the body does on top of moving. */
 export interface BodyAction {
@@ -55,12 +59,14 @@ export interface BodyAction {
 const NO_ACTION: BodyAction = { lean: 0, sliding: false }
 
 export interface LedgePose {
-  mode: 'hanging' | 'climbing'
+  mode: 'hanging' | 'climbing' | 'crossing'
   yaw: number
   /** 1 moves to the left, -1 to the right. */
   shimmy: -1 | 0 | 1
-  /** Seconds into the climb clip. */
+  /** Seconds into the climb clip, or into `climb`. */
   time: number
+  /** What they get onto, over or through while `crossing`. */
+  climb?: Climb
 }
 
 /**
@@ -103,8 +109,12 @@ export class ThirdPersonCharacter {
   readonly weight = new BodyWeight()
   private readonly slide = new SlidePose()
   private prone: PronePose
+  private climb: ClimbPose
   private ragdoll: Ragdoll | null = null
   private soleY = 0
+  /** The middle of the body, and the seconds since the last frame. */
+  private readonly middle = new Vector3()
+  private stepTime = 0
   private aimYaw = 0
   /** Share of leaning out of cover; see `BodyAction`. */
   private leanOut = 0
@@ -131,6 +141,7 @@ export class ThirdPersonCharacter {
     this.legIK = new LegIK(ph.root)
     this.handGrip = new HandGrip(ph.root)
     this.prone = new PronePose(ph.root)
+    this.climb = new ClimbPose(ph.root)
     this.animator = new CharacterAnimator(ph.root)
   }
 
@@ -154,6 +165,7 @@ export class ThirdPersonCharacter {
     this.handGrip = new HandGrip(baseRoot)
     this.firstPersonBody = new FirstPersonBody(baseRoot)
     this.prone = new PronePose(baseRoot)
+    this.climb = new ClimbPose(baseRoot)
     this.head = findBoneByAnySuffix(baseRoot, ['Head', 'mixamorigHead'])
 
     // Fresh animator bound to the new skinned mesh root; load the shared clips.
@@ -226,12 +238,19 @@ export class ThirdPersonCharacter {
       this.locomotion = next
       this.jump = null
       this.airTime = 0
-      this.lastMove = { state: 'idle', speed: 0, legYaw: 0 }
-      this.animator.setLocomotion(next, ledge.shimmy !== 0 ? LEDGE_SHIMMY_SPEED : null)
+      // Someone who climbs at a run goes on running after it.
+      const runs = ledge.climb && ledge.climb.speed > RUNNING
+      this.lastMove = { state: runs ? 'run' : 'idle', speed: 0, legYaw: 0 }
+      if (ledge.climb) next = this.lastMove.state
+      this.animator.setLocomotion(next, ledge.shimmy !== 0 ? LEDGE_SHIMMY_SPEED : runs ? ledge.climb!.speed : null)
       this.animator.update(dt)
+      if (ledge.climb) this.climb.apply(ledge.climb, ledge.time, playerPos, dt)
+      else this.climb.reset()
       return
     }
     this.wasClimbing = false
+    this.middle.copy(playerPos)
+    this.stepTime = dt
     this.weight.update(playerPos, velocity, grounded, crouching, dt)
 
     // (rest of the normal-mode update follows)
@@ -293,6 +312,7 @@ export class ThirdPersonCharacter {
       minHips: this.slide.isShown ? SLIDE_HIPS : undefined,
       shift: { x: -Math.cos(this.yaw) * hipShift, z: Math.sin(this.yaw) * hipShift },
       aim: this.slide.isShown && !this.jump ? this.slide.aim : undefined,
+      keepOn: lying || sliding ? 0 : 1 - smooth(Math.hypot(velocity.x, velocity.z), ...EDGE_SPEEDS),
       placeFeet: this.jump ? undefined
         : this.slide.isShown ? (ankles) => this.slide.placeFeet(ankles, soleY)
         : this.weight.placeFeet,
@@ -348,6 +368,7 @@ export class ThirdPersonCharacter {
     const { forward, right } = this.lean
     this.spineAim.apply(this.object.rotation.y, pitch + forward * CHEST_LEVELLING, -this.legYaw, right * CHEST_LEVELLING, this.leanOut * LEAN_BEND)
     this.prone.apply(this.object, { soleY: this.soleY, aimYaw: this.aimYaw, lean: this.leanOut })
+    if (this.climb.isShown) this.climb.apply(null, 0, this.middle, this.stepTime)
   }
 
   /**
@@ -356,7 +377,7 @@ export class ThirdPersonCharacter {
    */
   holdWeapon(model: Object3D | null, id: WeaponId | null, target: GunTarget | null = null) {
     const still = target ? 1 : 1 - this.animator.armActionShare
-    this.handGrip.apply(model, id, 1, still * (1 - this.prone.leftHandShare), target)
+    this.handGrip.apply(model, id, 1, still * (1 - this.prone.leftHandShare) * (1 - this.climb.leftHandShare), target)
   }
 
   /** Fall over at `place`, the middle of the body, and stay down until `revive()`. */
@@ -383,6 +404,7 @@ export class ThirdPersonCharacter {
   /** Back to the pose of the clips alone. */
   private undoPose() {
     this.handGrip.restore()
+    this.climb.restore()
     this.prone.restore()
     this.spineAim.restore()
     this.legIK.restore()
@@ -391,6 +413,7 @@ export class ThirdPersonCharacter {
   /** Get back up at once, for a new life. */
   revive() {
     this.endFall()
+    this.climb.reset()
     this.animator.revive()
     this.jump = null
     this.airTime = 0

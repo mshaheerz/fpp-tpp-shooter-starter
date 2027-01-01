@@ -5,6 +5,7 @@ import type { InputManager } from './InputManager'
 import type { CameraRig } from './Camera'
 import { ZONE_TEAM, type Combatant, type Team } from './ai/DamageSystem'
 import type { Blow } from './character/Ragdoll'
+import type { LedgePose } from './character/ThirdPersonCharacter'
 import { lerp } from './common/math'
 import { dlog } from './debug/log'
 import { hasHeadroom, updateCrouch } from './player/crouch'
@@ -12,6 +13,8 @@ import { settings } from './settings'
 import { headShift, LeanKeys, stepLean } from './player/lean'
 import { LyingBody, Prone } from './player/prone'
 import { Slide } from './player/slide'
+import { ObstacleClimb } from './player/climb'
+import { eyesAt } from './player/climbMotion'
 import { PlayerMode, releaseLedge, tryGrabLedge, updateClimbing, updateHanging } from './player/ledge'
 import { findGroundGap, followGround } from './player/ground'
 import {
@@ -44,6 +47,7 @@ import {
 const _hVel = new Vector3()
 const _wishDir = new Vector3()
 const _temp = new Vector3()
+const _ahead = new Vector3()
 
 /** Part of the damage a vest takes. */
 const ARMOR_SHARE = 0.5
@@ -160,6 +164,8 @@ export class Player implements Combatant {
   /** Seconds into the climb clip while climbing, or spent holding W on a ledge. */
   ledgeTimer = 0
   regrabCooldown = 0
+  /** Getting onto, over or through something. */
+  readonly climb = new ObstacleClimb()
 
   constructor(readonly physics: PhysicsSystem, spawn = new Vector3(0, 5, 0)) {
     const { body, collider } = physics.createCapsule(
@@ -236,6 +242,7 @@ export class Player implements Combatant {
   interpolate(alpha: number) {
     this.renderPosition.lerpVectors(this.previousPosition, this.position, alpha)
     this.renderLean = this.previousLean + (this.lean - this.previousLean) * alpha
+    this.climb.interpolate(alpha)
   }
 
   update(dt: number, input: InputManager, camera: CameraRig) {
@@ -246,8 +253,10 @@ export class Player implements Combatant {
       this.regrabCooldown = Math.max(0, this.regrabCooldown - dt)
     }
 
-    if (updateClimbing(this, dt) || updateHanging(this, input, dt)) {
+    if (this.climb.update(this, dt) || updateClimbing(this, dt) || updateHanging(this, input, dt)) {
       this.jumping = false
+      // Pressed just before the end, Space counts for what comes next.
+      this.jumpBuffer = input.wasPressedInStep('Space') ? JUMP_BUFFER_TIME : Math.max(0, this.jumpBuffer - dt)
       this.slide.stop()
       this.prone.reset()
       this.lyingBody.place(null, 0)
@@ -362,6 +371,14 @@ export class Player implements Combatant {
     // Crouching suppresses the jump (you must stand first), but a slide can end in one.
     const canJump = !this.crouching || (this.slide.active && hasHeadroom(this, this.body.translation()))
     if (canJump && !this.jumping && this.jumpBuffer > 0 && this.coyoteTimer <= COYOTE_TIME) {
+      // In front of something to climb, Space climbs it. Going backwards or sideways along it, it is a jump.
+      _ahead.set(-sinY, 0, -cosY)
+      const goesAhead = wLen === 0 || _wishDir.dot(_ahead) > 0.5
+      if (!this.slide.active && goesAhead && this.climb.tryStart(this, wLen > 0 ? _wishDir : _ahead)) {
+        this.jumpBuffer = 0
+        this.stepSmoothOffset = 0
+        return
+      }
       if (this.slide.active) this.slide.leap(_hVel)
       this.velocity.y = JUMP_VELOCITY
       this.grounded = false
@@ -412,17 +429,13 @@ export class Player implements Combatant {
     this.debugMesh.position.set(ft.x, this.position.y, ft.z)
 
     // 5) Ledge grab detection. Only while airborne (so the player can't grab
-    // a chest-high ledge while already standing on the ground), not while
-    // rising fast (still ascending mid-jump), and not for a brief moment
-    // after releasing a ledge (so dropping off doesn't immediately re-grab).
-    if (
-      !this.grounded &&
-      !this.prone.active &&
-      this.velocity.y <= 1.5 &&
-      this.regrabCooldown <= 0 &&
-      !input.isDown('KeyS')
-    ) {
-      tryGrabLedge(this, t, _wishDir)
+    // a chest-high ledge while already standing on the ground), and not for a
+    // brief moment after releasing a ledge (so dropping off doesn't
+    // immediately re-grab). What someone jumps at can be climbed on the way up
+    // already; hanging on to an edge comes once they no longer rise fast.
+    if (!this.grounded && !this.prone.active && this.regrabCooldown <= 0 && !input.isDown('KeyS')) {
+      const hangs = this.velocity.y <= 1.5 && tryGrabLedge(this, t, _wishDir)
+      if (!hangs && _wishDir.lengthSq() > 0.01) this.climb.tryStart(this, _wishDir)
     }
   }
 
@@ -482,11 +495,20 @@ export class Player implements Combatant {
 
   /** Eye offset above the capsule center, in metres (tracks crouch). */
   get eyeOffsetY(): number {
-    return this.capsuleBottomOffset * this.eyeHeightFraction
+    const standing = this.capsuleBottomOffset * this.eyeHeightFraction
+    const { current, renderTime } = this.climb
+    return current ? eyesAt(current, renderTime, standing) : standing
   }
 
   get bodyTop(): number {
     return this.capsuleBottomOffset
+  }
+
+  /** How the player holds on to what they climb, or undefined on their own feet. */
+  get ledgePose(): LedgePose | undefined {
+    const { mode, climb } = this
+    if (mode === 'crossing' && climb.current) return { mode, yaw: this.ledgeYaw, shimmy: 0, time: climb.renderTime, climb: climb.current }
+    return mode === 'hanging' || mode === 'climbing' ? { mode, yaw: this.ledgeYaw, shimmy: this.ledgeShimmyDir, time: this.ledgeTimer } : undefined
   }
 
   /** Distance from capsule center down to the feet, in metres (tracks crouch).
@@ -567,6 +589,7 @@ export class Player implements Combatant {
     if (this.hp <= 0) {
       this.alive = false
       this.jumping = false
+      this.climb.stop(this)
       releaseLedge(this)
       this.onDeath?.(blow)
       return true
@@ -596,6 +619,7 @@ export class Player implements Combatant {
 
   /** Get into a car: from now on `ride` says where the player is. */
   board() {
+    this.climb.stop(this)
     releaseLedge(this)
     this.mode = 'driving'
     this.jumping = false
@@ -629,6 +653,7 @@ export class Player implements Combatant {
     this.standUp()
     this.standStraight()
     this.stepSmoothOffset = 0
+    this.climb.stop(this)
     releaseLedge(this)
     this.teleport(pos.x, pos.y, pos.z)
   }

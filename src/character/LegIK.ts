@@ -2,6 +2,7 @@ import { Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../common/math'
 import type { PhysicsSystem } from '../PhysicsSystem'
 import { trackContact, type BodyContact } from './ContactShadows'
+import { findFoothold } from './foothold'
 import { findBoneByAnySuffix } from './rigHelpers'
 import { furthest, solePoints } from './soles'
 
@@ -21,6 +22,11 @@ const STANDS_BELOW = [0.03, 0.08]
 const FLAT_BELOW = [0.14, 0.32]
 /** Unless told otherwise, the hips stay at least this far (m) above the soles. */
 const MIN_HIPS_HEIGHT = 0.34
+/** At an edge: furthest (m) the hips go back over the feet, and how quickly (1/s). */
+const MAX_BALANCE = 0.34
+const BALANCE_RATE = 9
+/** Footholds are looked for again once a foot has moved this far (m). */
+const LOOK_AGAIN = 0.02
 /** From the head bone to the top of the head (m), helmet included. */
 const HEAD_TOP = 0.21
 /** From the head bone to the middle of the head (m). */
@@ -61,6 +67,11 @@ interface Leg {
   ankleHeight: number
   /** Where the clip put the ankle. */
   readonly animated: Vector3
+  /** At an edge, how far it moves to stand on something (only X and Z), and where that is going. */
+  readonly move: Vector3
+  readonly moveTo: Vector3
+  /** Where the foot was when that was worked out. */
+  readonly lookedAt: Vector3
 }
 
 /** Where the knee and the toes of a leg point, as world directions of length 1. */
@@ -83,6 +94,8 @@ export interface LegPose {
   minHips?: number
   /** Move the hips by this much (m) along world X and Z; the feet stay. */
   shift?: { x: number; z: number }
+  /** How much (0 to 1) feet over an edge go back onto solid ground instead of hanging in the air, and the hips over them. */
+  keepOn?: number
   /** Moves the ankles (world positions) from where the clip has them. */
   placeFeet?: (ankles: Vector3[]) => void
   /** Turns the left and the right leg away from how the clip holds them, by `share` (0 to 1). */
@@ -100,6 +113,8 @@ export class LegIK {
   private readonly head: Object3D | null
   private readonly legs: Leg[] = []
   private drop = 0
+  /** How far the hips go back from an edge. */
+  private readonly balance = new Vector3()
   private duck = 0
   /** Animated pose from before `apply` changed it. */
   private readonly savedHips = new Vector3()
@@ -115,7 +130,7 @@ export class LegIK {
       const foot = findBoneByAnySuffix(root, [`${side}Foot`])
       const toes = findBoneByAnySuffix(root, [`${side}ToeBase`])
       if (thigh && shin && foot) {
-        this.legs.push({ thigh, shin, foot, toes, offset: 0, tilt: new Quaternion(), flat: new Quaternion(), sole: solePoints(root, [foot, toes]), ankleHeight: 0.1, animated: new Vector3() })
+        this.legs.push({ thigh, shin, foot, toes, offset: 0, tilt: new Quaternion(), flat: new Quaternion(), sole: solePoints(root, [foot, toes]), ankleHeight: 0.1, animated: new Vector3(), move: new Vector3(), moveTo: new Vector3(), lookedAt: new Vector3(0, Infinity, 0) })
       }
     }
     const chest = findBoneByAnySuffix(root, ['Spine2'])
@@ -144,14 +159,15 @@ export class LegIK {
     this.saved = null
   }
 
-  apply({ physics, soleY, planted, maxHeight, sink = 0, minHips = MIN_HIPS_HEIGHT, shift, placeFeet, aim }: LegPose, dt: number) {
+  apply({ physics, soleY, planted, maxHeight, sink = 0, minHips = MIN_HIPS_HEIGHT, shift, keepOn = 0, placeFeet, aim }: LegPose, dt: number) {
     if (!this.hips?.parent || this.legs.length < 2) return
     const follow = 1 - Math.exp(-FOLLOW_RATE * dt)
     this.root.updateMatrixWorld(true)
 
     for (const leg of this.legs) leg.foot.getWorldPosition(leg.animated)
     placeFeet?.(this.legs.map((leg) => leg.animated))
-    let lowest = 0
+    this.stayOn(physics, soleY, planted && !aim ? keepOn : 0, dt)
+    let lowest = Infinity
     for (const [i, leg] of this.legs.entries()) {
       const ground = planted ? footing(physics, leg.animated, soleY) : null
       this.contact.feet[i].ground = ground && { y: ground.point.y, normal: new Vector3().copy(ground.normal as Vector3) }
@@ -168,6 +184,8 @@ export class LegIK {
       leg.tilt.slerp(_level, follow)
       lowest = Math.min(lowest, leg.offset)
     }
+    // The body only goes up with its feet at an edge, where its round end has sunk past the top.
+    if (this.balance.lengthSq() < 1e-4) lowest = Math.min(0, lowest)
     this.drop += (-lowest - this.drop) * follow
 
     this.hips.getWorldPosition(_hip)
@@ -183,19 +201,53 @@ export class LegIK {
     const lowered = this.drop + Math.min(this.duck + sink, room)
     const isLevel = this.legs.every(({ offset, tilt, flat }) => Math.abs(offset) < 0.004 && Math.abs(flat.w) > 0.99999 && Math.abs(tilt.w) > 0.99999)
     const moved = this.legs.some(({ foot, animated }) => foot.getWorldPosition(_to).distanceToSquared(animated) > 1e-6)
-    const shifts = !!shift && Math.hypot(shift.x, shift.z) > 0.002
-    if (isLevel && !moved && !shifts && lowered < 0.004) return
+    const shiftX = (shift?.x ?? 0) + this.balance.x
+    const shiftZ = (shift?.z ?? 0) + this.balance.z
+    const shifts = Math.hypot(shiftX, shiftZ) > 0.002
+    if (isLevel && !moved && !shifts && Math.abs(lowered) < 0.004) return
 
     this.savedHips.copy(this.hips.position)
     this.saved = this.bones().map((bone) => bone.quaternion.clone())
     _hip.y -= lowered
     if (shifts) {
-      _hip.x += shift.x
-      _hip.z += shift.z
+      _hip.x += shiftX
+      _hip.z += shiftZ
     }
     this.hips.position.copy(this.hips.parent.worldToLocal(_hip))
     this.hips.updateMatrixWorld(true)
     this.legs.forEach((leg, i) => this.place(leg, aim?.legs[i], aim?.share))
+  }
+
+  /** Find solid ground for feet that would hang over an edge, and bring the hips over them. */
+  private stayOn(physics: PhysicsSystem, soleY: number, share: number, dt: number) {
+    const ease = 1 - Math.exp(-BALANCE_RATE * dt)
+    if (share > 0 && this.legs.some(({ animated, lookedAt }) => _to.copy(animated).setY(soleY).distanceTo(lookedAt) > LOOK_AGAIN)) {
+      // First the foot that is closer to solid ground, then the other one beside it.
+      const found = this.legs.map((leg) => ({ leg, move: this.footholdOf(physics, leg, soleY, null) }))
+      found.sort((a, b) => length(a.move) - length(b.move))
+      const [near, far] = found
+      const nearAt = { x: near.leg.animated.x + (near.move?.x ?? 0), z: near.leg.animated.z + (near.move?.z ?? 0) }
+      if (far.move) far.move = this.footholdOf(physics, far.leg, soleY, nearAt) ?? far.move
+      for (const { leg, move } of found) {
+        leg.moveTo.set(move?.x ?? 0, 0, move?.z ?? 0)
+        leg.lookedAt.copy(leg.animated).setY(soleY)
+      }
+    }
+    if (share <= 0) for (const { lookedAt } of this.legs) lookedAt.y = Infinity
+    _to.set(0, 0, 0)
+    for (const { animated, move, moveTo } of this.legs) {
+      move.lerp(_from.copy(moveTo).multiplyScalar(share), ease)
+      if (move.lengthSq() < 1e-7) move.set(0, 0, 0)
+      animated.add(move)
+      _to.add(move)
+    }
+    this.balance.copy(_to.multiplyScalar(1 / this.legs.length).clampLength(0, MAX_BALANCE))
+  }
+
+  private footholdOf(physics: PhysicsSystem, { foot, toes, animated }: Leg, soleY: number, other: { x: number; z: number } | null) {
+    _ahead.set(0, 0, 1)
+    if (toes) toes.getWorldPosition(_ahead).sub(foot.getWorldPosition(_ankle)).setY(0).normalize()
+    return findFoothold(physics, animated, _ahead, soleY, other)
   }
 
   private bones() {
@@ -263,6 +315,8 @@ function setDown({ foot, toes, sole, animated, flat }: Leg, soleY: number) {
   const height = animated.y + _tip.applyQuaternion(flat).y - soleY
   animated.y -= height * fade(height, STANDS_BELOW)
 }
+
+const length = (move: { x: number; z: number } | null) => (move ? Math.hypot(move.x, move.z) : 0)
 
 /** 1 up to the first value, 0 from the second on. */
 const fade = (value: number, [from, to]: number[]) => 1 - clamp((value - from) / (to - from), 0, 1)

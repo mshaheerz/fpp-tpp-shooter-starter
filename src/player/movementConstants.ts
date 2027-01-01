@@ -102,3 +102,14 @@ export const LEDGE_SETTLE_RATE = 14
 /** Holding W this long (s) while hanging climbs up. */
 export const LEDGE_HOLD_TO_CLIMB = 0.3
 export const LEDGE_SHIMMY_SPEED = 0.4
+
+// ── Climbing over and onto things ──────────────────────────────────────────
+/** Highest top (m above the feet) climbed from where the player is; higher ones are jumped at and hung from. */
+export const CLIMB_MAX_HEIGHT = 2.45
+/** How far (m) from the middle of the body something may be, and how much further for each m/s. */
+export const CLIMB_REACH = 0.85
+export const CLIMB_REACH_PER_SPEED = 0.08
+/** Highest top (m) that is swung over; higher ones are climbed onto if there is room on top. */
+export const VAULT_MAX_HEIGHT = 1.55
+/** Things less deep (m) than this are always crossed, because there is hardly room to stand on them. */
+export const VAULT_THIN = 0.3

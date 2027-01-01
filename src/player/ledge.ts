@@ -21,7 +21,8 @@ import {
   PLAYER_GRAVITY_SCALE,
 } from './movementConstants'
 
-export type PlayerMode = 'normal' | 'hanging' | 'climbing' | 'driving'
+/** `crossing` is getting onto, over or through something without hanging from it first; see `ObstacleClimb`. */
+export type PlayerMode = 'normal' | 'hanging' | 'climbing' | 'crossing' | 'driving'
 
 export interface PlayerLedgeCtx {
   body: RAPIER.RigidBody
@@ -90,15 +91,6 @@ function climbPoint(ctx: PlayerLedgeCtx, time: number): Vector3 {
   return ledgePoint(ctx, lerp(rise0, rise1, f), lerp(depth0, depth1, f))
 }
 
-/** Time in the climb at which the body is `rise` above the wall top. */
-function climbTimeAt(rise: number): number {
-  const next = CLIMB_PATH.findIndex(([, r]) => r > rise)
-  if (next < 1) return 0
-  const [t0, rise0] = CLIMB_PATH[next - 1]
-  const [t1, rise1] = CLIMB_PATH[next]
-  return lerp(t0, t1, (rise - rise0) / (rise1 - rise0))
-}
-
 /** Move the body to `target`, closing the remaining gap smoothly. */
 function placeBody(ctx: PlayerLedgeCtx, target: Vector3, dt: number) {
   ctx.ledgeError.multiplyScalar(Math.exp(-LEDGE_SETTLE_RATE * dt))
@@ -110,15 +102,15 @@ function placeBody(ctx: PlayerLedgeCtx, target: Vector3, dt: number) {
   ctx.debugMesh.position.copy(ctx.position)
 }
 
-function enter(ctx: PlayerLedgeCtx, mode: 'hanging' | 'climbing', time: number) {
+function enter(ctx: PlayerLedgeCtx, mode: 'hanging' | 'climbing') {
   ctx.mode = mode
-  ctx.ledgeTimer = time
+  ctx.ledgeTimer = 0
   ctx.body.setGravityScale(0, true)
   // The body moves close to the wall and over its edge, so contacts must not
   // push it away. Bullets still hit it.
   ctx.collider.setSensor(true)
   ctx.ledgeError.copy(ctx.position)
-  ctx.ledgeError.sub(mode === 'climbing' ? climbPoint(ctx, time) : ledgePoint(ctx, HANG_RISE, HANG_DEPTH))
+  ctx.ledgeError.sub(mode === 'climbing' ? climbPoint(ctx, 0) : ledgePoint(ctx, HANG_RISE, HANG_DEPTH))
 }
 
 /** Hand the body back to normal movement. */
@@ -151,7 +143,7 @@ export function updateHanging(ctx: PlayerLedgeCtx, input: InputManager, dt: numb
   ctx.ledgeTimer = input.isDown('KeyW') ? ctx.ledgeTimer + dt : 0
   if (input.wasPressedInStep('Space') || ctx.ledgeTimer >= LEDGE_HOLD_TO_CLIMB) {
     if (canStandOn(ctx)) {
-      enter(ctx, 'climbing', 0)
+      enter(ctx, 'climbing')
       return true
     }
   }
@@ -214,16 +206,15 @@ function canStandOn(ctx: PlayerLedgeCtx): boolean {
 }
 
 /**
- * Grab a wall the player is moving into. Tall walls are hung from; walls too low
- * to hang from are climbed straight away, joining the pull-up at the height the
- * player is already at.
+ * Hang from the top of a wall the player is moving into. False if there is none, or
+ * it is too low to hang from; `ObstacleClimb` gets onto those.
  */
 export function tryGrabLedge(
   ctx: PlayerLedgeCtx,
   t: { x: number; y: number; z: number },
   wishDir: Vector3,
-) {
-  if (wishDir.lengthSq() < 0.01) return
+): boolean {
+  if (wishDir.lengthSq() < 0.01) return false
 
   const findWall = (height: number) =>
     ctx.physics.raycast(
@@ -237,13 +228,13 @@ export function tryGrabLedge(
     wall = findWall(height)
     if (wall) break
   }
-  if (!wall || Math.abs(wall.normal.y) > LEDGE_WALL_NORMAL_MAX_Y) return
+  if (!wall || Math.abs(wall.normal.y) > LEDGE_WALL_NORMAL_MAX_Y) return false
 
   const normalLength = Math.hypot(wall.normal.x, wall.normal.z)
   const nx = wall.normal.x / normalLength
   const nz = wall.normal.z / normalLength
   // Only when heading at the wall, not when brushing along it.
-  if (wishDir.x * nx + wishDir.z * nz > -0.5) return
+  if (wishDir.x * nx + wishDir.z * nz > -0.5) return false
 
   const top = ctx.physics.raycast(
     { x: wall.point.x - nx * 0.05, y: t.y + LEDGE_TOP_MAX_RELATIVE + 0.05, z: wall.point.z - nz * 0.05 },
@@ -252,7 +243,7 @@ export function tryGrabLedge(
     ctx.body,
   )
   // A ray starting inside a taller wall hits at once, facing any direction.
-  if (!top || top.toi < 0.01 || top.normal.y < 0.7) return
+  if (!top || top.toi < 0.01 || top.normal.y < 0.7) return false
 
   ctx.ledgeWallNormal.set(nx, 0, nz)
   ctx.ledgeAnchor.set(wall.point.x, top.point.y, wall.point.z)
@@ -260,7 +251,7 @@ export function tryGrabLedge(
   ctx.position.set(t.x, t.y, t.z)
 
   // Without room on top the player would get stuck there.
-  if (!canStandOn(ctx)) return
-  if (hasRoomToHang(ctx)) enter(ctx, 'hanging', 0)
-  else enter(ctx, 'climbing', climbTimeAt(t.y - top.point.y))
+  if (!canStandOn(ctx) || !hasRoomToHang(ctx)) return false
+  enter(ctx, 'hanging')
+  return true
 }

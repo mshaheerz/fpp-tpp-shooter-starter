@@ -74,6 +74,7 @@ import type { MapLayout } from './maps/layoutTypes'
 import { createOnlineEffects, showHit } from './setup/onlineEffects'
 import { HAS_ONLINE } from './net/hasOnline'
 import { OnlineMatch } from './net/OnlineMatch'
+import { keepsGun } from './player/climbMotion'
 import { RoomClient } from './net/RoomClient'
 import { createBackgroundTimer } from './net/backgroundTimer'
 import type { SessionConfig } from './modes/session'
@@ -863,13 +864,15 @@ async function main() {
     if (isDriving) return
     logic.isProne = player.prone.active
     logic.isLeaning = player.wantedLean !== 0
-    if (player.mode === 'hanging' || player.mode === 'climbing') throwing.cancel()
-    else throwing.update(dt)
-    if (player.mode !== 'hanging' && player.mode !== 'climbing') logic.update(dt)
-    const ledgeInfo = player.mode === 'hanging' || player.mode === 'climbing'
-      ? { mode: player.mode, yaw: player.ledgeYaw, shimmy: player.ledgeShimmyDir, time: player.ledgeTimer } : undefined
-    // Both hands are needed on the wall.
-    weapons.setVisible(!ledgeInfo && !throwing.isBusy)
+    const ledgeInfo = player.ledgePose
+    if (ledgeInfo) throwing.cancel()
+    else {
+      throwing.update(dt)
+      logic.update(dt)
+    }
+    // Some climbs leave a hand for the gun.
+    const holdsGun = !ledgeInfo || (!!ledgeInfo.climb && keepsGun(ledgeInfo.climb))
+    weapons.setVisible(holdsGun && !throwing.isBusy)
     weapons.update(dt)
     if (ledgeInfo) cam.stopAiming()
     // Looking through a scope, the eye would be inside the head.
@@ -877,9 +880,8 @@ async function main() {
     character.weight.enabled = !cam.isAtHead
     character.update(player.renderPosition, player.velocity, player.grounded, player.jumping, cam.yaw, dt, ledgeInfo, player.capsuleBottomOffset, player.crouching,
       { lean: player.renderLean, sliding: player.slide.active, lying: player.prone.active ? player.prone : null, aiming: logic.isAiming })
-    if (ledgeInfo) return
-    character.applySpineAim(cam.pitch)
-    handsFree = !throwing.isBusy
+    if (!ledgeInfo) character.applySpineAim(cam.pitch)
+    handsFree = holdsGun && !throwing.isBusy
   }
 
   /** Once the view is where it will be drawn from: in first person the gun follows it. */
